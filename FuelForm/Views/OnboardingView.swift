@@ -32,7 +32,7 @@ struct OnboardingView: View {
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
                     .animation(.easeInOut, value: step)
-                    nextButton(profile: profile)
+                    bottomBar(profile: profile)
                         .padding(20)
                 }
             }
@@ -236,6 +236,30 @@ struct OnboardingView: View {
         aboutError = ""
         profile.heightCm = height
         return true
+    }
+
+    /// Every step after the first gets a visible Back button —
+    /// swiping between pages works, but a setup flow must never
+    /// rely on an invisible gesture to go back.
+    private func bottomBar(profile: UserProfile) -> some View {
+        HStack(spacing: 12) {
+            if step > 0 {
+                Button {
+                    aboutError = ""
+                    step -= 1
+                } label: {
+                    Text("Back")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.ffTextPrimary)
+                        .frame(minWidth: 96, minHeight: 52)
+                        .background(Color.ffSurfaceRaised)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
+            }
+            nextButton(profile: profile)
+        }
     }
 
     private func nextButton(profile: UserProfile) -> some View {

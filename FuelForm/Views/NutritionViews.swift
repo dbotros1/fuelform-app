@@ -378,8 +378,18 @@ struct PhotoLogView: View {
     @State private var items: [ParsedFoodItem] = []
     @State private var meal: MealType = .lunch
     @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+
+    /// A description, parsed items, edited numbers, or an attached
+    /// photo must never vanish silently: leaving with input present
+    /// asks first (the same pattern as the live workout logger's
+    /// discard confirmation).
+    private var hasUnsavedInput: Bool {
+        !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !items.isEmpty || photoItem != nil
+    }
 
     var body: some View {
         NavigationStack {
@@ -439,9 +449,18 @@ struct PhotoLogView: View {
             .navigationTitle("Log by photo")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard this meal?", isPresented: $confirmDiscard) {
+                Button("Discard meal", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("Your description and edits will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
         }
     }
 
@@ -532,6 +551,20 @@ struct CustomFoodEditor: View {
     @State private var sugar = ""
     @State private var sodium = ""
     @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+    @State private var initialSnapshot: String? = nil
+
+    /// Entered values must never vanish silently: leaving with any
+    /// field changed from its starting value asks first (the same
+    /// pattern as the live workout logger's discard confirmation).
+    private var fieldSnapshot: String {
+        [name, serving, calories, protein, carbs, fat, fiber, sugar, sodium]
+            .joined(separator: "\u{1}")
+    }
+    private var hasUnsavedInput: Bool {
+        guard let initialSnapshot else { return false }
+        return fieldSnapshot != initialSnapshot
+    }
 
     var body: some View {
         NavigationStack {
@@ -565,9 +598,18 @@ struct CustomFoodEditor: View {
             .navigationTitle(food == nil ? "New food" : "Edit food")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard these changes?", isPresented: $confirmDiscard) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("The food details you entered will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
             .onAppear {
                 if let f = food {
                     name = f.name; serving = f.servingDescription
@@ -576,6 +618,7 @@ struct CustomFoodEditor: View {
                     fiber = String(f.fiber100); sugar = String(f.sugar100)
                     sodium = String(f.sodium100)
                 }
+                initialSnapshot = fieldSnapshot
             }
         }
     }
@@ -678,6 +721,19 @@ struct RecipeEditor: View {
     @State private var ingredientCalories = ""
     @State private var ingredientProtein = ""
     @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+
+    /// Entered values must never vanish silently: leaving with a
+    /// name, an ingredient, or a half-typed ingredient present asks
+    /// first (the same pattern as the live workout logger's discard
+    /// confirmation).
+    private var hasUnsavedInput: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty
+            || !ingredients.isEmpty
+            || !ingredientName.trimmingCharacters(in: .whitespaces).isEmpty
+            || !ingredientCalories.trimmingCharacters(in: .whitespaces).isEmpty
+            || !ingredientProtein.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -742,9 +798,18 @@ struct RecipeEditor: View {
             .navigationTitle("New recipe")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard this recipe?", isPresented: $confirmDiscard) {
+                Button("Discard recipe", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("The recipe you entered will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
         }
     }
 

@@ -138,6 +138,11 @@ struct WaterLogView: View {
             .padding(20)
             .ffScreen()
             .navigationTitle("Water")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
         }
     }
 }
@@ -150,8 +155,17 @@ struct LogWeightView: View {
     @State private var weightText = ""
     @State private var bodyFatText = ""
     @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
+
+    /// Typed values must never vanish silently: leaving with input
+    /// present asks first (the same pattern as the live workout
+    /// logger's discard confirmation).
+    private var hasUnsavedInput: Bool {
+        !weightText.trimmingCharacters(in: .whitespaces).isEmpty
+            || !bodyFatText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -179,9 +193,18 @@ struct LogWeightView: View {
             .navigationTitle("Log weight")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard this entry?", isPresented: $confirmDiscard) {
+                Button("Discard entry", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("The weight you entered will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
         }
     }
 
@@ -214,8 +237,16 @@ struct TypedWorkoutView: View {
     @State private var text = ""
     @State private var parsed: ParsedWorkout? = nil
     @State private var error: String? = nil
+    @State private var confirmDiscard = false
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
+
+    /// Typed text must never vanish silently: leaving with input
+    /// present asks first (the same pattern as the live workout
+    /// logger's discard confirmation).
+    private var hasUnsavedInput: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -260,9 +291,18 @@ struct TypedWorkoutView: View {
             .navigationTitle("Type a workout")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
+                Button("Discard workout", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("The workout text you typed will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
         }
     }
 
@@ -340,6 +380,14 @@ struct TypedFoodView: View {
     @State private var meal: MealType = .lunch
     @State private var items: [ParsedFoodItem] = []
     @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+
+    /// Typed text and parsed items must never vanish silently:
+    /// leaving with input present asks first (the same pattern as
+    /// the live workout logger's discard confirmation).
+    private var hasUnsavedInput: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !items.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -394,9 +442,18 @@ struct TypedFoodView: View {
             .navigationTitle("Type a meal")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard this meal?", isPresented: $confirmDiscard) {
+                Button("Discard meal", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("The meal text you typed will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
         }
     }
 

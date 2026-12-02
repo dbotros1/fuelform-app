@@ -230,6 +230,10 @@ struct LiveWorkoutView: View {
                 RestTimerView()
                     .presentationDetents([.medium])
             }
+            // A swipe down must not silently drop a draft either:
+            // with exercises present, leaving goes through Cancel
+            // and its discard confirmation above.
+            .interactiveDismissDisabled(!draft.exercises.isEmpty)
         }
     }
 
