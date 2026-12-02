@@ -22,7 +22,17 @@ struct FuelFormApp: App {
     /// the launched app's environment).
     static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || ProcessInfo.processInfo.environment["__XCTestConfigurationFilePath"] != nil
             || NSClassFromString("XCTestCase") != nil
+    }
+
+    /// True when the binary carries an embedded provisioning profile.
+    /// Every signed build (device, TestFlight, App Store, Xcode run)
+    /// has one. An unsigned build (CI: CODE_SIGNING_ALLOWED=NO) has
+    /// none — and no entitlements either, so attempting a
+    /// CloudKit-backed store there traps the process.
+    static var hasEmbeddedProvisioningProfile: Bool {
+        Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
     }
 
     /// Builds the app's ModelContainer without ever trapping.
@@ -47,7 +57,7 @@ struct FuelFormApp: App {
             if let c = try? ModelContainer(for: schema, configurations: [memoryConfig]) {
                 return c
             }
-        } else {
+        } else if hasEmbeddedProvisioningProfile {
             let cloudConfig = ModelConfiguration(
                 schema: schema,
                 cloudKitDatabase: .private("iCloud.com.fuelform.app"))
