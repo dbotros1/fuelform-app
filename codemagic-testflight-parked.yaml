@@ -1,0 +1,50 @@
+# PARKED Dec 2, 2026 — the ios-testflight workflow is parked in this
+# file because the app_store_credentials group does not exist yet;
+# Codemagic rejects codemagic.yaml while it references a missing
+# group. Restore by merging this workflow back into codemagic.yaml
+# once the app_store_credentials group is created.
+workflows:
+  ios-testflight:
+    name: FuelForm iOS to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      groups:
+        # APPLE_ID and APP_SPECIFIC_PASSWORD (same values as the other
+        # apps' Codemagic variable group).
+        - app_store_credentials
+      vars:
+        # Numeric App Store Connect app ID for FuelForm.
+        # REPLACE after the ASC app record exists (see BUILD.md step 2).
+        APP_STORE_APP_ID: "6841997938"
+        XCODE_PROJECT: "FuelForm.xcodeproj"
+        XCODE_SCHEME: "FuelForm"
+        BUNDLE_ID: "com.fuelformapp.app"
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.fuelformapp.app
+      xcode: latest
+    scripts:
+      - name: Set up a temporary keychain
+        script: |
+          keychain initialize
+      - name: Add the uploaded signing certificate to the keychain
+        script: |
+          keychain add-certificates
+      - name: Apply provisioning profiles to the project
+        script: |
+          xcode-project use-profiles
+      - name: Build the .ipa
+        script: |
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        # Upload only (no submit_to_testflight): Codemagic needs an ASC
+        # API key for the beta-review submit step, and API access is not
+        # enabled on this account. An uploaded build still appears in
+        # TestFlight for internal testing.
+        apple_id: $APPLE_ID
+        password: $APP_SPECIFIC_PASSWORD

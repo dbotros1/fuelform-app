@@ -78,6 +78,11 @@ is "done" only after **two consecutive fully clean runs**.
    split, the parent clears compliance; the build coordinator only
    uploads and reports the build number.)
 
+- Dec 2, 2026: the `ios-testflight` workflow is parked in
+  `codemagic-testflight-parked.yaml` (Codemagic rejects `codemagic.yaml`
+  while it references the not-yet-created `app_store_credentials`
+  group); merge it back into `codemagic.yaml` once that group exists.
+
 ## Notes
 
 - Deployment targets: iOS 17.0 / watchOS 10.0. Do not lower them —
