@@ -78,9 +78,29 @@
 		FF0000000000000000000028 /* FuelFormWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuelFormWidgets.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		FF00000000000000000000C1 /* Exceptions for "FuelForm" folder in "FuelForm" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FF0000000000000000000031 /* FuelForm */;
+		};
+		FF00000000000000000000C2 /* Exceptions for "FuelFormWatchWidgets" folder in "FuelFormWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FF0000000000000000000033 /* FuelFormWatchWidgets */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		FF0000000000000000000011 /* FuelForm */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FF00000000000000000000C1 /* Exceptions for "FuelForm" folder in "FuelForm" target */,
+			);
 			path = FuelForm;
 			sourceTree = "<group>";
 		};
@@ -91,6 +111,9 @@
 		};
 		FF0000000000000000000013 /* FuelFormWatchWidgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FF00000000000000000000C2 /* Exceptions for "FuelFormWatchWidgets" folder in "FuelFormWatchWidgets" target */,
+			);
 			path = FuelFormWatchWidgets;
 			sourceTree = "<group>";
 		};
