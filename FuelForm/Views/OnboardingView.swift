@@ -10,6 +10,7 @@ struct OnboardingView: View {
     @State private var step = 0
     @State private var weightText = ""
     @State private var heightText = ""
+    @State private var aboutError = ""
 
     private var profile: UserProfile? { profiles.first }
 
@@ -88,6 +89,13 @@ struct OnboardingView: View {
                     Text("kg").tag(WeightUnit.kg.rawValue)
                 }
                 .pickerStyle(.segmented)
+            }
+            if !aboutError.isEmpty {
+                Section {
+                    Text(aboutError)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.ffWarning)
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -176,19 +184,24 @@ struct OnboardingView: View {
 
     private func targetsStep(profile: UserProfile) -> some View {
         let weightKg = WeightUnit.kg(from: Double(weightText) ?? 0, unit: profile.unit)
-        let effectiveWeight = weightKg > 0 ? weightKg : 80
-        let t = appState.targets(profile: profile, currentWeightKg: effectiveWeight)
         return VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Text("Your starting targets")
                 .font(.system(size: 28, weight: .bold))
-            targetRow("Calories", "\(t.calories.ffRounded) kcal")
-            targetRow("Protein", "\(t.protein.ffRounded) g")
-            targetRow("Carbs", "\(t.carbs.ffRounded) g")
-            targetRow("Fat", "\(t.fat.ffRounded) g")
-            Text("Calculated from your size and activity (Mifflin-St Jeor). FuelForm adjusts these from your real weight trend as you log. You can override them any time in Profile.")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.ffTextSecondary)
+            if weightKg > 0 {
+                let t = appState.targets(profile: profile, currentWeightKg: weightKg)
+                targetRow("Calories", "\(t.calories.ffRounded) kcal")
+                targetRow("Protein", "\(t.protein.ffRounded) g")
+                targetRow("Carbs", "\(t.carbs.ffRounded) g")
+                targetRow("Fat", "\(t.fat.ffRounded) g")
+                Text("Calculated from your size and activity (Mifflin-St Jeor). FuelForm adjusts these from your real weight trend as you log. You can override them any time in Profile.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.ffTextSecondary)
+            } else {
+                Text("Go back and enter your height and weight, and FuelForm will calculate your targets from them. Your targets are never guessed from a default weight.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
             Spacer()
         }
         .padding(20)
@@ -206,10 +219,29 @@ struct OnboardingView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
+    /// Height and weight are required: every target FuelForm shows is
+    /// calculated from them, so onboarding must not complete on empty
+    /// or implausible values (and never on a silent default weight).
+    private func aboutIsValid(profile: UserProfile) -> Bool {
+        let height = Double(heightText) ?? 0
+        let weightKg = WeightUnit.kg(from: Double(weightText) ?? 0, unit: profile.unit)
+        guard height >= 100, height <= 250 else {
+            aboutError = "Enter your height in centimeters, between 100 and 250."
+            return false
+        }
+        guard weightKg >= 30, weightKg <= 400 else {
+            aboutError = "Enter your current weight so your targets can be calculated."
+            return false
+        }
+        aboutError = ""
+        profile.heightCm = height
+        return true
+    }
+
     private func nextButton(profile: UserProfile) -> some View {
         FFPrimaryButton(title: step == 4 ? "Start using FuelForm" : "Continue") {
             if step == 1 {
-                if let h = Double(heightText), h > 0 { profile.heightCm = h }
+                guard aboutIsValid(profile: profile) else { return }
             }
             if step < 4 {
                 step += 1
@@ -221,6 +253,13 @@ struct OnboardingView: View {
 
     private func finish(profile: UserProfile) {
         let weightKg = WeightUnit.kg(from: Double(weightText) ?? 0, unit: profile.unit)
+        guard weightKg > 0 else {
+            // Weight was cleared after the About step: send the user
+            // back rather than completing with no starting weight.
+            aboutError = "Enter your current weight so your targets can be calculated."
+            step = 1
+            return
+        }
         if weightKg > 0 {
             let entry = WeightEntry()
             entry.date = Date()

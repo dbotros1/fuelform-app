@@ -125,7 +125,7 @@ struct ProfileView: View {
             NavigationLink { EmailSignInView(profile: profile) } label: {
                 Text("Use email instead")
             }
-            Text("Email profiles stay on this device only — there is no FuelForm server, so email sign-in cannot sync between devices. Sign in with Apple syncs privately through your iCloud.")
+            Text("There is no FuelForm server. Your profile and logs are stored on this device and in your own private iCloud, whichever way you sign in, so they stay yours and sync between your devices. Email sign-in simply labels this profile with your email address.")
                 .font(.system(size: 13))
                 .foregroundStyle(Color.ffTextSecondary)
         }
@@ -136,6 +136,7 @@ struct EmailSignInView: View {
     let profile: UserProfile
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
+    @State private var saveError: String? = nil
 
     var body: some View {
         Form {
@@ -146,9 +147,18 @@ struct EmailSignInView: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
             }
+            if let saveError {
+                Section {
+                    Text(saveError).foregroundStyle(Color.ffWarning)
+                }
+            }
             Section {
                 FFPrimaryButton(title: "Save email profile") {
-                    guard email.contains("@"), email.contains(".") else { return }
+                    guard email.contains("@"), email.contains(".") else {
+                        saveError = "Enter a valid email address, for example you@example.com."
+                        return
+                    }
+                    saveError = nil
                     profile.accountKind = "email"
                     profile.accountEmail = email
                     dismiss()
@@ -326,6 +336,7 @@ struct WhoopConnectView: View {
     @EnvironmentObject private var appState: AppState
     @State private var status: String = ""
     @State private var busy = false
+    @State private var connected = false
     private let api = WhoopAPI()
 
     var body: some View {
@@ -335,7 +346,7 @@ struct WhoopConnectView: View {
                     Label("WHOOP connection is not set up yet", systemImage: "exclamationmark.circle")
                     Text("FuelForm needs a free WHOOP developer app (client ID and secret) before anyone can connect. Once those exist, connecting here takes one sign-in. The app works fully without WHOOP.")
                         .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
-                } else if api.isConnected {
+                } else if connected {
                     Label("Connected to WHOOP", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.ffAccent)
                     Button("Sync now") {
@@ -343,7 +354,7 @@ struct WhoopConnectView: View {
                         Task { await appState.syncWhoop(); busy = false }
                     }
                     Button("Disconnect WHOOP", role: .destructive) {
-                        Task { await api.disconnect() }
+                        Task { await api.disconnect(); connected = false }
                     }
                 } else {
                     Text("Connect your WHOOP to bring recovery, strain, sleep, and total daily burn into your deficit numbers.")
@@ -358,6 +369,7 @@ struct WhoopConnectView: View {
             }
         }
         .navigationTitle("WHOOP")
+        .task { connected = await api.isConnected }
     }
 
     private func connect() {
@@ -369,6 +381,7 @@ struct WhoopConnectView: View {
                 let code = try await coordinator.connect()
                 try await api.exchangeCode(code)
                 await appState.syncWhoop()
+                connected = true
                 status = "Connected. Your WHOOP data is syncing."
             } catch {
                 status = "WHOOP sign-in did not finish. Nothing was changed — try again."
@@ -429,6 +442,7 @@ struct TrendsView: View {
     @State private var range: Int = 30
     @State private var measureKind = "waist"
     @State private var measureValue = ""
+    @State private var measureError = ""
 
     private var smoothed: [(date: Date, kg: Double)] {
         let cutoff = Calendar.current.date(byAdding: .day, value: -range, to: Date()) ?? Date()
@@ -474,13 +488,22 @@ struct TrendsView: View {
                     TextField("Value in cm", text: $measureValue)
                         .keyboardType(.decimalPad)
                     Button("Add") {
-                        guard let v = Double(measureValue), v > 0 else { return }
+                        guard let v = Double(measureValue), v > 0, v < 500 else {
+                            measureError = "Enter a measurement above 0 cm."
+                            return
+                        }
+                        measureError = ""
                         let m = MeasurementEntry()
                         m.date = Date(); m.kind = measureKind; m.valueCm = v
                         context.insert(m)
                         try? context.save()
                         measureValue = ""
                     }
+                }
+                if !measureError.isEmpty {
+                    Text(measureError)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.ffWarning)
                 }
             }
             Section("Recent measurements") {
@@ -510,7 +533,7 @@ struct ProgressPhotosView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Progress photos are private. They stay in your FuelForm data on your devices and are never shared or uploaded anywhere else.")
+                Text("Progress photos are private. They are stored with the rest of your FuelForm data on your devices and in your own private iCloud. They are never shared with anyone.")
                     .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Label("Add progress photo", systemImage: "plus")
@@ -617,7 +640,10 @@ struct ExportView: View {
         if let url = CSVExport.writeTempFile(name: name, contents: csv) {
             ShareLink(item: url) { Label(title, systemImage: "doc.text.fill") }
         } else {
-            Text(title)
+            // Never render a row that looks tappable but does nothing.
+            Label("\(title) — export failed, reopen this screen to retry",
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Color.ffTextSecondary)
         }
     }
 }
@@ -625,8 +651,10 @@ struct ExportView: View {
 struct DeleteAccountView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
     @State private var confirmText = ""
     @State private var deleted = false
+    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -642,9 +670,10 @@ struct DeleteAccountView: View {
             Section {
                 Button("Delete everything", role: .destructive) {
                     guard confirmText == "DELETE" else { return }
-                    deleteAll()
+                    deleting = true
+                    Task { await deleteAll() }
                 }
-                .disabled(confirmText != "DELETE")
+                .disabled(confirmText != "DELETE" || deleting)
             }
             if deleted {
                 Text("Deleted. FuelForm will restart with a fresh profile.")
@@ -653,7 +682,7 @@ struct DeleteAccountView: View {
         .navigationTitle("Delete account")
     }
 
-    private func deleteAll() {
+    private func deleteAll() async {
         try? context.delete(model: FoodEntry.self)
         try? context.delete(model: WorkoutSession.self)
         try? context.delete(model: ExerciseSetEntry.self)
@@ -667,11 +696,27 @@ struct DeleteAccountView: View {
         try? context.delete(model: WhoopDay.self)
         try? context.delete(model: UserProfile.self)
         try? context.save()
-        Task { await WhoopAPI().disconnect() }
+        // Awaited, not fire-and-forget: the WHOOP tokens must actually
+        // be gone (and access revoked server-side) before we report
+        // the account as deleted.
+        await WhoopAPI().disconnect()
+        // Preference keys the app wrote outside SwiftData.
+        let standard = UserDefaults.standard
+        standard.removeObject(forKey: "ff.health.requested")
+        standard.removeObject(forKey: "ff.whoop.dataSource")
+        // Shared caches and exported files hold health data too.
+        URLCache.shared.removeAllCachedResponses()
+        let temp = FileManager.default.temporaryDirectory
+        for name in ["fuelform-food.csv", "fuelform-workouts.csv", "fuelform-weights.csv"] {
+            try? FileManager.default.removeItem(at: temp.appendingPathComponent(name))
+        }
+        // Clear the shared nutrition values and the Watch's copies.
+        appState.phoneLink.sendAccountDeletedContext()
         let fresh = UserProfile()
         context.insert(fresh)
         SeedData.seedTemplatesIfNeeded(context: context)
         try? context.save()
+        deleting = false
         deleted = true
     }
 }

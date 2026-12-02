@@ -106,6 +106,33 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
         return values
     }
 
+    /// True when a phone payload is the account-deletion notice.
+    nonisolated static func isDeletionNotice(_ payload: [String: Any]) -> Bool {
+        (payload["type"] as? String) == "accountDeleted"
+    }
+
+    /// Account deletion on the phone: drop the mirrored nutrition
+    /// values (published + app group) and cancel queued workout
+    /// transfers so a deleted account's workout cannot be delivered
+    /// afterwards and re-created on the phone.
+    func clearAfterAccountDeletion() {
+        caloriesLeft = nil
+        proteinLeft = nil
+        caloriesGoal = nil
+        proteinGoal = nil
+        if let defaults = UserDefaults(suiteName: Self.appGroupSuiteName) {
+            for key in [Self.caloriesLeftKey, Self.proteinLeftKey, Self.caloriesGoalKey, Self.proteinGoalKey] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        if WCSession.isSupported() {
+            for transfer in WCSession.default.outstandingUserInfoTransfers {
+                transfer.cancel()
+            }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     func applyNutrition(_ values: [String: Double]) {
         guard !values.isEmpty else { return }
         if let value = values["caloriesLeft"] { caloriesLeft = value }
@@ -157,6 +184,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
                              activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
         guard activationState == .activated else { return }
+        if Self.isDeletionNotice(session.latestApplicationContext) {
+            Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
+            return
+        }
         let values = Self.nutritionValues(from: session.latestApplicationContext)
         guard !values.isEmpty else { return }
         Task { @MainActor [weak self] in
@@ -166,6 +197,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
 
     nonisolated func session(_ session: WCSession,
                              didReceiveApplicationContext applicationContext: [String: Any]) {
+        if Self.isDeletionNotice(applicationContext) {
+            Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
+            return
+        }
         let values = Self.nutritionValues(from: applicationContext)
         guard !values.isEmpty else { return }
         Task { @MainActor [weak self] in
@@ -175,6 +210,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
 
     nonisolated func session(_ session: WCSession,
                              didReceiveMessage message: [String: Any]) {
+        if Self.isDeletionNotice(message) {
+            Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
+            return
+        }
         let values = Self.nutritionValues(from: message)
         guard !values.isEmpty else { return }
         Task { @MainActor [weak self] in
@@ -184,6 +223,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
 
     nonisolated func session(_ session: WCSession,
                              didReceiveUserInfo userInfo: [String: Any]) {
+        if Self.isDeletionNotice(userInfo) {
+            Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
+            return
+        }
         let values = Self.nutritionValues(from: userInfo)
         guard !values.isEmpty else { return }
         Task { @MainActor [weak self] in

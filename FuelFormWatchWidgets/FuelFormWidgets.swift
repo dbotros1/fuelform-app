@@ -18,6 +18,11 @@ private func storedValue(forKey key: String) -> Double {
     return defaults.double(forKey: key)
 }
 
+private func hasStoredValue(forKey key: String) -> Bool {
+    guard let defaults = UserDefaults(suiteName: appGroupSuiteName) else { return false }
+    return defaults.object(forKey: key) != nil
+}
+
 // MARK: - Timeline entry
 
 struct FuelFormEntry: TimelineEntry {
@@ -26,9 +31,16 @@ struct FuelFormEntry: TimelineEntry {
     let proteinLeft: Double
     let caloriesGoal: Double
     let proteinGoal: Double
+    /// False until the phone/watch has written real values at least
+    /// once. A fresh install (or a cleared account) must render
+    /// "no data", never a fake-looking "0 left".
+    let hasData: Bool
 
+    /// Gallery/preview only — WidgetKit shows this in the widget
+    /// gallery, never on a real watch face.
     static var placeholder: FuelFormEntry {
-        FuelFormEntry(date: Date(), caloriesLeft: 0, proteinLeft: 0, caloriesGoal: 0, proteinGoal: 0)
+        FuelFormEntry(date: Date(), caloriesLeft: 850, proteinLeft: 62,
+                      caloriesGoal: 2200, proteinGoal: 160, hasData: true)
     }
 
     static func current() -> FuelFormEntry {
@@ -36,7 +48,9 @@ struct FuelFormEntry: TimelineEntry {
                       caloriesLeft: storedValue(forKey: "ff.caloriesLeft"),
                       proteinLeft: storedValue(forKey: "ff.proteinLeft"),
                       caloriesGoal: storedValue(forKey: "ff.caloriesGoal"),
-                      proteinGoal: storedValue(forKey: "ff.proteinGoal"))
+                      proteinGoal: storedValue(forKey: "ff.proteinGoal"),
+                      hasData: hasStoredValue(forKey: "ff.caloriesLeft")
+                            || hasStoredValue(forKey: "ff.proteinLeft"))
     }
 }
 
@@ -82,13 +96,13 @@ struct CaloriesLeftWidgetView: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Text("\(Int(entry.caloriesLeft.rounded()))")
+                Text(entry.hasData ? "\(Int(entry.caloriesLeft.rounded()))" : "—")
                     .font(.system(.title3, design: .rounded))
                     .fontWeight(.bold)
                     .foregroundStyle(lime)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("kcal left")
+                Text(entry.hasData ? "kcal left" : "no data")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -101,7 +115,7 @@ struct CaloriesLeftWidgetView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text("\(Int(entry.caloriesLeft.rounded())) left")
+                    Text(entry.hasData ? "\(Int(entry.caloriesLeft.rounded())) left" : "No data yet")
                         .font(.headline)
                         .fontWeight(.bold)
                         .foregroundStyle(lime)
@@ -110,7 +124,12 @@ struct CaloriesLeftWidgetView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-                if entry.caloriesGoal > 0 {
+                if !entry.hasData {
+                    Text("Open FuelForm to sync today")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if entry.caloriesGoal > 0 {
                     Text("of \(Int(entry.caloriesGoal.rounded())) kcal goal")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -136,13 +155,13 @@ struct ProteinLeftWidgetView: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Text("\(Int(entry.proteinLeft.rounded()))")
+                Text(entry.hasData ? "\(Int(entry.proteinLeft.rounded()))" : "—")
                     .font(.system(.title3, design: .rounded))
                     .fontWeight(.bold)
                     .foregroundStyle(lime)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("g protein")
+                Text(entry.hasData ? "g protein" : "no data")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

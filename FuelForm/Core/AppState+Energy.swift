@@ -14,7 +14,7 @@ extension AppState {
     public func syncWhoop(days: Int = 30) async {
         guard let context = modelContext, WhoopConfig.isConfigured else { return }
         let api = WhoopAPI()
-        guard api.isConnected else { return }
+        guard await api.isConnected else { return }
         let end = Date()
         guard let start = Calendar.current.date(byAdding: .day, value: -days, to: end) else { return }
         guard let bundles = try? await api.fetchDays(start: start, end: end) else { return }

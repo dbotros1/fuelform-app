@@ -31,6 +31,7 @@ Mock base: the deployed Netlify site origin (paths below are exact).
 | `GET /api/whoop/developer/v2/activity/workout` | `GET https://api.prod.whoop.com/developer/v2/activity/workout` | Paginated collection |
 | `GET /api/whoop/developer/v2/activity/sleep` | `GET https://api.prod.whoop.com/developer/v2/activity/sleep` | Paginated collection |
 | `GET /api/whoop/developer/v2/user/measurement/body` | `GET https://api.prod.whoop.com/developer/v2/user/measurement/body` | Single object, no envelope |
+| `GET /api/whoop/developer/v2/user/profile/basic` | `GET https://api.prod.whoop.com/developer/v2/user/profile/basic` | Single object, no envelope (demo user) |
 | `POST /api/whoop/test/fire-webhook` | — (mock only) | Real WHOOP *sends* webhooks; this endpoint fakes that send so the receiver path can be tested |
 
 Behavior matched to the real API:
@@ -54,7 +55,7 @@ Behavior matched to the real API:
 | `client_secret` | `fuelform-mock-secret` |
 | `redirect_uri` | `fuelform://whoop-callback` |
 | Demo user (consent page) | `sara.demo@example.com` |
-| Default scope | `read:recovery read:cycles read:workout read:sleep read:profile offline` |
+| Default scope | `read:cycles read:workout read:recovery read:sleep read:profile read:body_measurement offline` (matches the app's `WhoopConfig.scopes`) |
 | Webhook signing secret | `fuelform-mock-secret` (override with env `MOCK_WHOOP_WEBHOOK_SECRET`) |
 
 ### OAuth flow

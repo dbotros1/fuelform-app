@@ -149,6 +149,7 @@ struct LogWeightView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @State private var weightText = ""
     @State private var bodyFatText = ""
+    @State private var saveError: String? = nil
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
@@ -163,6 +164,11 @@ struct LogWeightView: View {
                 Section("Body fat % (optional)") {
                     TextField("Body fat", text: $bodyFatText)
                         .keyboardType(.decimalPad)
+                }
+                if let saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(Color.ffWarning)
+                    }
                 }
                 Section {
                     FFPrimaryButton(title: "Save weight") { save() }
@@ -180,7 +186,11 @@ struct LogWeightView: View {
     }
 
     private func save() {
-        guard let value = Double(weightText), value > 0, value < 1000 else { return }
+        guard let value = Double(weightText), value > 0, value < 1000 else {
+            saveError = "Enter a weight above 0 and below 1000."
+            return
+        }
+        saveError = nil
         let kg = WeightUnit.kg(from: value, unit: unit)
         let e = WeightEntry()
         e.date = Date()
@@ -266,6 +276,11 @@ struct TypedWorkoutView: View {
     }
 
     private func parse() {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parsed = nil
+            error = "Type a workout first, for example bench 185x8."
+            return
+        }
         let result = WorkoutParser.parse(text, inputUnit: unit)
         parsed = result
         error = nil
@@ -324,6 +339,7 @@ struct TypedFoodView: View {
     @State private var text = ""
     @State private var meal: MealType = .lunch
     @State private var items: [ParsedFoodItem] = []
+    @State private var saveError: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -367,6 +383,9 @@ struct TypedFoodView: View {
                                 .accessibilityLabel("Quantity for \(items[i].name)")
                             }
                         }
+                        if let saveError {
+                            Text(saveError).foregroundStyle(Color.ffWarning)
+                        }
                         Button("Save meal") { save() }
                             .font(.system(size: 17, weight: .semibold))
                     }
@@ -382,6 +401,11 @@ struct TypedFoodView: View {
     }
 
     private func save() {
+        guard items.contains(where: { $0.confidence > 0 }) else {
+            saveError = "Nothing here has nutrition yet. Search to add the unknown items, or edit the description."
+            return
+        }
+        saveError = nil
         let now = Date()
         var totals = NutrientSet()
         for item in items where item.confidence > 0 {

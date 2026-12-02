@@ -25,7 +25,7 @@ export const MOCK_CLIENT_ID = "fuelform-mock-client";
 export const MOCK_CLIENT_SECRET = "fuelform-mock-secret";
 export const MOCK_REDIRECT_URI = "fuelform://whoop-callback";
 export const DEFAULT_SCOPE =
-  "read:recovery read:cycles read:workout read:sleep read:profile offline";
+  "read:cycles read:workout read:recovery read:sleep read:profile read:body_measurement offline";
 
 import { EXPIRED_TOKEN_BASE } from "./whoop-data";
 

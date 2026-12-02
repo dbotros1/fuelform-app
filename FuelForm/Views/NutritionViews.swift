@@ -22,14 +22,22 @@ struct NutritionView: View {
             List {
                 Section {
                     HStack {
-                        Button { shiftDay(-1) } label: { Image(systemName: "chevron.left") }
+                        Button { shiftDay(-1) } label: {
+                            Image(systemName: "chevron.left")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Previous day")
                         Spacer()
                         Text(day, format: .dateTime.weekday(.wide).month().day())
                             .font(.system(size: 17, weight: .semibold))
                         Spacer()
-                        Button { shiftDay(1) } label: { Image(systemName: "chevron.right") }
+                        Button { shiftDay(1) } label: {
+                            Image(systemName: "chevron.right")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Next day")
                     }
@@ -369,6 +377,7 @@ struct PhotoLogView: View {
     @State private var description = ""
     @State private var items: [ParsedFoodItem] = []
     @State private var meal: MealType = .lunch
+    @State private var saveError: String? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
@@ -396,12 +405,31 @@ struct PhotoLogView: View {
                 if !items.isEmpty {
                     Section("Estimate — check and edit") {
                         ForEach(items.indices, id: \.self) { i in
-                            HStack {
-                                Text(items[i].name.capitalized)
-                                Spacer()
-                                Text(items[i].confidence == 0 ? "unknown" : "\(items[i].nutrients.calories.ffRounded) kcal")
-                                    .foregroundStyle(Color.ffTextSecondary)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(items[i].name.capitalized)
+                                    Spacer()
+                                    if items[i].confidence == 0 {
+                                        Text("unknown").foregroundStyle(Color.ffTextSecondary)
+                                    } else {
+                                        TextField("kcal", value: $items[i].nutrients.calories, format: .number)
+                                            .keyboardType(.decimalPad)
+                                            .multilineTextAlignment(.trailing)
+                                            .frame(width: 80)
+                                        Text("kcal").foregroundStyle(Color.ffTextSecondary)
+                                    }
+                                }
+                                if items[i].confidence > 0 {
+                                    HStack(spacing: 12) {
+                                        macroField("P", $items[i].nutrients.protein)
+                                        macroField("C", $items[i].nutrients.carbs)
+                                        macroField("F", $items[i].nutrients.fat)
+                                    }
+                                }
                             }
+                        }
+                        if let saveError {
+                            Text(saveError).foregroundStyle(Color.ffWarning)
                         }
                         Button("Save estimate") { save() }
                             .font(.system(size: 17, weight: .semibold))
@@ -417,7 +445,23 @@ struct PhotoLogView: View {
         }
     }
 
+    private func macroField(_ label: String, _ value: Binding<Double>) -> some View {
+        HStack(spacing: 4) {
+            Text(label).foregroundStyle(Color.ffTextSecondary)
+            TextField(label, value: value, format: .number)
+                .keyboardType(.decimalPad)
+                .frame(width: 48)
+            Text("g").foregroundStyle(Color.ffTextSecondary)
+        }
+        .font(.system(size: 13))
+    }
+
     private func save() {
+        guard items.contains(where: { $0.confidence > 0 }) else {
+            saveError = "Nothing here has nutrition yet. Describe a food FuelForm knows, or use search instead."
+            return
+        }
+        saveError = nil
         let now = Date()
         for item in items where item.confidence > 0 {
             let e = FoodEntry()
@@ -487,6 +531,7 @@ struct CustomFoodEditor: View {
     @State private var fiber = ""
     @State private var sugar = ""
     @State private var sodium = ""
+    @State private var saveError: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -505,6 +550,11 @@ struct CustomFoodEditor: View {
                     numField("Fiber (g)", $fiber)
                     numField("Sugar (g)", $sugar)
                     numField("Sodium (mg)", $sodium)
+                }
+                if let saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(Color.ffWarning)
+                    }
                 }
                 Section {
                     FFPrimaryButton(title: "Save custom food") { save() }
@@ -542,17 +592,38 @@ struct CustomFoodEditor: View {
         }
     }
 
+    /// Parses one numeric field. Empty means 0; anything else must be
+    /// a real non-negative number — a typo must never silently become
+    /// a 0-calorie food.
+    private func parseField(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return 0 }
+        guard let value = Double(trimmed), value >= 0 else { return nil }
+        return value
+    }
+
     private func save() {
-        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            saveError = "Give the food a name first."
+            return
+        }
+        guard let cal = parseField(calories), let pro = parseField(protein),
+              let carb = parseField(carbs), let fatV = parseField(fat),
+              let fib = parseField(fiber), let sug = parseField(sugar),
+              let sod = parseField(sodium) else {
+            saveError = "Check the numbers. Every field must be a number, or left empty for 0."
+            return
+        }
+        saveError = nil
         let target = food ?? CustomFood()
         if food == nil { context.insert(target) }
         target.name = name
         target.servingDescription = serving
         target.setPer100g(NutrientSet(
-            calories: Double(calories) ?? 0, protein: Double(protein) ?? 0,
-            carbs: Double(carbs) ?? 0, fat: Double(fat) ?? 0,
-            fiber: Double(fiber) ?? 0, sugar: Double(sugar) ?? 0,
-            sodium: Double(sodium) ?? 0))
+            calories: cal, protein: pro,
+            carbs: carb, fat: fatV,
+            fiber: fib, sugar: sug,
+            sodium: sod))
         try? context.save()
         Haptics.success()
         dismiss()
@@ -606,6 +677,7 @@ struct RecipeEditor: View {
     @State private var ingredientName = ""
     @State private var ingredientCalories = ""
     @State private var ingredientProtein = ""
+    @State private var saveError: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -621,11 +693,22 @@ struct RecipeEditor: View {
                     TextField("Calories", text: $ingredientCalories).keyboardType(.decimalPad)
                     TextField("Protein (g)", text: $ingredientProtein).keyboardType(.decimalPad)
                     Button("Add ingredient") {
-                        guard !ingredientName.isEmpty else { return }
+                        guard !ingredientName.trimmingCharacters(in: .whitespaces).isEmpty else {
+                            saveError = "Give the ingredient a name first."
+                            return
+                        }
+                        let calText = ingredientCalories.trimmingCharacters(in: .whitespaces)
+                        let proText = ingredientProtein.trimmingCharacters(in: .whitespaces)
+                        guard (calText.isEmpty || (Double(calText) ?? -1) >= 0),
+                              (proText.isEmpty || (Double(proText) ?? -1) >= 0) else {
+                            saveError = "Ingredient calories and protein must be numbers, or left empty for 0."
+                            return
+                        }
+                        saveError = nil
                         ingredients.append(RecipeIngredient(
                             name: ingredientName,
-                            nutrients: NutrientSet(calories: Double(ingredientCalories) ?? 0,
-                                                   protein: Double(ingredientProtein) ?? 0)))
+                            nutrients: NutrientSet(calories: Double(calText) ?? 0,
+                                                   protein: Double(proText) ?? 0)))
                         ingredientName = ""; ingredientCalories = ""; ingredientProtein = ""
                     }
                 }
@@ -645,6 +728,11 @@ struct RecipeEditor: View {
                             .font(.system(size: 15, weight: .semibold))
                     }
                 }
+                if let saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(Color.ffWarning)
+                    }
+                }
                 Section {
                     FFPrimaryButton(title: "Save recipe") { save() }
                         .listRowInsets(EdgeInsets())
@@ -661,7 +749,15 @@ struct RecipeEditor: View {
     }
 
     private func save() {
-        guard !name.isEmpty, !ingredients.isEmpty else { return }
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            saveError = "Give the recipe a name first."
+            return
+        }
+        guard !ingredients.isEmpty else {
+            saveError = "Add at least one ingredient before saving."
+            return
+        }
+        saveError = nil
         let r = Recipe()
         r.name = name
         r.servings = servings
@@ -736,6 +832,7 @@ struct SavedMealsView: View {
     @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
     @Environment(\.modelContext) private var context
     @State private var newName = ""
+    @State private var saveNote = ""
 
     var body: some View {
         List {
@@ -743,6 +840,11 @@ struct SavedMealsView: View {
                 TextField("Meal name (e.g. Usual breakfast)", text: $newName)
                 ForEach(MealType.allCases, id: \.self) { meal in
                     Button("Save \(meal.displayName)") { saveMeal(meal: meal) }
+                }
+                if !saveNote.isEmpty {
+                    Text(saveNote)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.ffWarning)
                 }
             }
             Section("Saved meals") {
@@ -780,7 +882,11 @@ struct SavedMealsView: View {
         let entries = allFood.filter {
             Calendar.current.isDate($0.dayStart, inSameDayAs: day) && $0.meal == meal && $0.waterML == 0
         }
-        guard !entries.isEmpty else { return }
+        guard !entries.isEmpty else {
+            saveNote = "Nothing is logged for \(meal.displayName.lowercased()) on this day yet, so there is nothing to save."
+            return
+        }
+        saveNote = ""
         let m = SavedMeal()
         m.name = newName.isEmpty ? "\(meal.displayName) — \(day.formatted(date: .abbreviated, time: .omitted))" : newName
         // Entry nutrients are already totals, so store servings = 1 to

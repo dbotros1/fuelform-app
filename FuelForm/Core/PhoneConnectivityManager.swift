@@ -37,6 +37,23 @@ public final class PhoneConnectivityManager: NSObject, ObservableObject {
             s.sendMessage(ctx, replyHandler: nil, errorHandler: nil)
         }
     }
+
+    /// Account deletion: removes the shared App Group nutrition values
+    /// on this phone and tells the Watch to clear its mirrored copies
+    /// and cancel any queued workout transfers, so nothing from the
+    /// deleted account survives on either device.
+    public func sendAccountDeletedContext() {
+        let defaults = UserDefaults(suiteName: "group.com.fuelform.app")
+        for key in ["ff.caloriesLeft", "ff.proteinLeft", "ff.caloriesGoal", "ff.proteinGoal"] {
+            defaults?.removeObject(forKey: key)
+        }
+        guard let s = session, s.activationState == .activated else { return }
+        let notice: [String: Any] = ["type": "accountDeleted"]
+        try? s.updateApplicationContext(notice)
+        if s.isReachable {
+            s.sendMessage(notice, replyHandler: nil, errorHandler: nil)
+        }
+    }
 }
 
 extension PhoneConnectivityManager: WCSessionDelegate {

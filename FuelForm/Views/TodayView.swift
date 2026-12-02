@@ -279,9 +279,11 @@ struct TodayView: View {
                 } label: {
                     Label("250 ml", systemImage: "plus")
                         .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .frame(minHeight: 44)
                         .background(Color.ffSurfaceRaised)
                         .clipShape(Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add 250 milliliters of water")

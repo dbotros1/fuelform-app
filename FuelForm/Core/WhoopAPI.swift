@@ -231,7 +231,20 @@ public final class WhoopAPI: @unchecked Sendable {
             ("client_secret", clientSecret),
             ("scope", "offline"),
         ]
-        let response = try await postToken(fields: fields)
+        let response: WhoopTokenResponse
+        do {
+            response = try await postToken(fields: fields)
+        } catch let error as WhoopError {
+            // A 400/401 from the token endpoint means the refresh
+            // token itself is dead (revoked or lapsed for good).
+            // Clear the stored pair so the app stops retrying a
+            // doomed refresh on every sync and instead surfaces
+            // "not connected", prompting a fresh sign-in.
+            if case .http(let status) = error, status == 400 || status == 401 {
+                await tokenStore.clear()
+            }
+            throw error
+        }
         await store(response)
     }
 
@@ -389,7 +402,7 @@ public final class WhoopAPI: @unchecked Sendable {
                 ("end", WhoopDateParser.string(from: end)),
                 ("limit", "25"),
             ]
-            if let nextToken { query.append(("nextToken", nextToken)) }
+            if let nextToken { query.append(("next_token", nextToken)) }
             let data = try await authorizedGET(path: path, query: query)
             let page: WhoopPage<Element>
             do {
@@ -413,7 +426,7 @@ public final class WhoopAPI: @unchecked Sendable {
         }
 
         var didRefresh = false
-        var backoffSeconds: UInt64 = 1
+        var rateLimitRetries = 0
 
         while true {
             var components = URLComponents(
@@ -442,10 +455,16 @@ public final class WhoopAPI: @unchecked Sendable {
                 didRefresh = true
                 try await performRefresh()
                 continue
-            case 429 where backoffSeconds <= 4:
-                // Exponential backoff: 1s, 2s, 4s — then give up.
-                try await Task.sleep(nanoseconds: backoffSeconds * 1_000_000_000)
-                backoffSeconds *= 2
+            case 429 where rateLimitRetries < 3:
+                // Honor the server's Retry-After when it sends one
+                // (capped at 30s); otherwise fall back to the
+                // exponential ladder 1s, 2s, 4s — then give up.
+                let ladder = UInt64(1 << rateLimitRetries)
+                let headerSeconds = http.value(forHTTPHeaderField: "Retry-After")
+                    .flatMap { UInt64($0.trimmingCharacters(in: .whitespaces)) }
+                let delay = min(headerSeconds ?? ladder, 30)
+                rateLimitRetries += 1
+                try await Task.sleep(nanoseconds: delay * 1_000_000_000)
                 continue
             case 429:
                 throw WhoopError.rateLimited

@@ -134,6 +134,8 @@ struct LiveWorkoutView: View {
     @State private var draft: LiveDraft
     @State private var showPicker = false
     @State private var showRestTimer = false
+    @State private var confirmDiscard = false
+    @State private var confirmEmptyFinish = false
     @State private var startedAt = Date()
 
     init(initialDraft: LiveDraft) {
@@ -196,8 +198,26 @@ struct LiveWorkoutView: View {
             .navigationTitle("Log workout")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if draft.exercises.isEmpty {
+                            dismiss()
+                        } else {
+                            confirmDiscard = true
+                        }
+                    }
                 }
+            }
+            .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
+                Button("Discard workout", role: .destructive) { dismiss() }
+                Button("Keep logging", role: .cancel) {}
+            } message: {
+                Text("The exercises and sets in this draft will be lost.")
+            }
+            .confirmationDialog("Save an empty workout?", isPresented: $confirmEmptyFinish) {
+                Button("Save anyway") { performFinish() }
+                Button("Keep logging", role: .cancel) {}
+            } message: {
+                Text("No sets have reps or weight yet, so this workout will be saved with no sets in it.")
             }
             .sheet(isPresented: $showPicker) {
                 ExercisePickerView { info in
@@ -214,6 +234,16 @@ struct LiveWorkoutView: View {
     }
 
     private func finish() {
+        let loggedSets = draft.exercises.flatMap(\.sets)
+            .filter { $0.reps > 0 || $0.weightKg > 0 }.count
+        guard loggedSets > 0 else {
+            confirmEmptyFinish = true
+            return
+        }
+        performFinish()
+    }
+
+    private func performFinish() {
         let session = WorkoutSession()
         session.startDate = startedAt
         session.endDate = Date()
@@ -297,10 +327,12 @@ struct ExercisePickerView: View {
     private func chip(_ label: String, _ value: String?) -> some View {
         Button(label) { group = value }
             .font(.system(size: 14, weight: .semibold))
-            .padding(.horizontal, 12).padding(.vertical, 7)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(minHeight: 44)
             .background(group == value ? Color.ffAccent : Color.ffSurfaceRaised)
             .foregroundStyle(group == value ? Color.black : Color.ffTextPrimary)
             .clipShape(Capsule())
+            .contentShape(Capsule())
             .buttonStyle(.plain)
     }
 }
@@ -323,8 +355,10 @@ struct RestTimerView: View {
                 ForEach([60, 90, 120, 180], id: \.self) { s in
                     Button("\(s)s") { secondsLeft = s; running = true }
                         .buttonStyle(.plain)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .frame(minHeight: 44)
                         .background(Color.ffSurfaceRaised).clipShape(Capsule())
+                        .contentShape(Capsule())
                 }
             }
             HStack(spacing: 12) {

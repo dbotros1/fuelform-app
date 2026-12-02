@@ -116,8 +116,9 @@ export interface WhoopSleep {
     };
     sleep_needed: {
       baseline_milli: number;
-      debt_milli: number;
-      strain_milli: number;
+      need_from_sleep_debt_milli: number;
+      need_from_recent_strain_milli: number;
+      need_from_recent_nap_milli: number;
     };
     respiratory_rate: number;
     sleep_performance_percentage: number;
@@ -522,8 +523,9 @@ export function generateDay(dateStr: string): DayRecords {
         },
         sleep_needed: {
           baseline_milli: Math.round(range(sleepRng, 7.1, 8.1) * 3_600_000),
-          debt_milli: Math.round(range(sleepRng, 0, 75) * 60_000),
-          strain_milli: Math.round(range(sleepRng, 0, 3) * 3_600_000),
+          need_from_sleep_debt_milli: Math.round(range(sleepRng, 0, 75) * 60_000),
+          need_from_recent_strain_milli: Math.round(range(sleepRng, 0, 3) * 3_600_000),
+          need_from_recent_nap_milli: 0,
         },
         respiratory_rate: round1(range(sleepRng, 13.5, 15.5)),
         sleep_performance_percentage: intRange(sleepRng, 62, 99),

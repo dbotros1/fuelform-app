@@ -29,6 +29,9 @@ public enum WorkoutDedupe {
     /// 25% — or both durations are under 60 seconds, where clock rounding
     /// makes a percentage comparison meaningless.
     public static func isDuplicate(_ a: WorkoutFingerprint, _ b: WorkoutFingerprint) -> Bool {
+        // A negative duration means corrupt data (end before start);
+        // such records are never duplicates of anything.
+        guard a.durationSec >= 0, b.durationSec >= 0 else { return false }
         guard a.kind.lowercased() == b.kind.lowercased() else { return false }
 
         let startGap = abs(a.start.timeIntervalSince(b.start))

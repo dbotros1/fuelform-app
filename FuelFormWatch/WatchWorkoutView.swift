@@ -9,6 +9,8 @@ struct WatchWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
 
     static let lime = Color(red: 0.639, green: 0.902, blue: 0.212)
+    // Matches ffWarning in the iOS DesignSystem (watch target is self-contained).
+    static let warning = Color(red: 0.949, green: 0.435, blue: 0.302)
 
     private var isStrength: Bool {
         liveWorkoutManager.kind == "strength"
@@ -59,7 +61,7 @@ struct WatchWorkoutView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
-                .background(Color.red)
+                .background(Self.warning)
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .padding(.top, 4)

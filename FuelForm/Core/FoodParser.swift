@@ -256,7 +256,10 @@ public enum FoodParser {
         let phrase = working.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !phrase.isEmpty else { return nil }
 
-        let quantityValue = quantity ?? 1
+        // Clamp absurd quantities ("99999 eggs") to a sane ceiling so
+        // a typo cannot create a seven-million-calorie log entry; the
+        // confirm screen still shows the clamped amount for editing.
+        let quantityValue = min(quantity ?? 1, 999)
 
         guard let food = matchFood(phrase) else {
             // Unknown food: report it, but never invent nutrient numbers.

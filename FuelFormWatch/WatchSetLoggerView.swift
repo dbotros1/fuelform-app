@@ -143,6 +143,14 @@ struct WatchSetLoggerView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .onDelete { offsets in
+                    // Swipe a logged set to remove it (calls the
+                    // manager's removeSet, which had no UI before).
+                    let sets = liveWorkoutManager.loggedSets
+                    for offset in offsets where sets.indices.contains(offset) {
+                        liveWorkoutManager.removeSet(id: sets[offset].id)
+                    }
+                }
             }
         }
     }

@@ -156,9 +156,18 @@ public struct WhoopCycle: Decodable, Equatable {
 
     /// Energy for the day in kcal, converted from the cycle's
     /// kilojoules. Nil when the cycle has no score yet — unscored
-    /// days contribute no energy figure.
+    /// days contribute no energy figure. Also nil for corrupt
+    /// kilojoules (zero, negative, or absurd): the same (0, 40000]
+    /// sanity rule WhoopDay.kcal applies, enforced here too so no
+    /// consumer of the API bundle can receive a negative or absurd
+    /// burn figure. The raw value stays on the score itself for the
+    /// developer debug view.
     public var kcal: Double? {
-        score.map { Reconciliation.kilojoulesToKcal($0.kilojoules) }
+        score.flatMap { s in
+            (s.kilojoules > 0 && s.kilojoules <= 40000)
+                ? Reconciliation.kilojoulesToKcal(s.kilojoules)
+                : nil
+        }
     }
 }
 

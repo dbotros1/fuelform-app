@@ -98,6 +98,15 @@ public enum NutritionMath {
         goal: GoalType,
         rateKgPerWeek: Double
     ) -> (newTarget: Double, explanation: String) {
+        // Non-finite inputs must never reach the Int() conversion in
+        // formatWholeNumber (Int(NaN) traps). Treat them as "no
+        // reliable data" and leave the target unchanged.
+        guard currentTarget.isFinite, avgDailyIntake.isFinite,
+              observedWeightChangeKgPerWeek.isFinite, rateKgPerWeek.isFinite else {
+            let safeTarget = currentTarget.isFinite ? currentTarget : 1200
+            return (newTarget: safeTarget,
+                    explanation: "Not enough reliable data to adjust your target yet, so it stays at \(formatWholeNumber(safeTarget)).")
+        }
         let estimatedTDEE = avgDailyIntake - observedWeightChangeKgPerWeek * 1100
 
         let rate = abs(rateKgPerWeek)

@@ -7,6 +7,7 @@
 //   GET /api/whoop/developer/v2/activity/workout
 //   GET /api/whoop/developer/v2/activity/sleep
 //   GET /api/whoop/developer/v2/user/measurement/body
+//   GET /api/whoop/developer/v2/user/profile/basic
 // (real base: https://api.prod.whoop.com/developer/v2)
 //
 // Behavior parity with the real API:
@@ -37,6 +38,7 @@ import {
   EXPIRED_TOKEN_BASE,
   generateRange,
   getBody,
+  MOCK_USER_ID,
   utcDateOf,
 } from "./whoop-data";
 
@@ -180,7 +182,8 @@ export default async (req: Request): Promise<Response> => {
   const isWorkout = path.endsWith("/developer/v2/activity/workout");
   const isSleep = path.endsWith("/developer/v2/activity/sleep");
   const isBody = path.endsWith("/developer/v2/user/measurement/body");
-  if (!isCycle && !isRecovery && !isWorkout && !isSleep && !isBody) {
+  const isProfile = path.endsWith("/developer/v2/user/profile/basic");
+  if (!isCycle && !isRecovery && !isWorkout && !isSleep && !isBody && !isProfile) {
     return new Response("Not found", { status: 404 });
   }
   if (req.method !== "GET") {
@@ -193,6 +196,17 @@ export default async (req: Request): Promise<Response> => {
   // Body is a single object, returned directly (no pagination envelope).
   if (isBody) {
     return json(getBody());
+  }
+
+  // Profile is likewise a single object (the demo user from the
+  // consent page in whoop-oauth.ts).
+  if (isProfile) {
+    return json({
+      user_id: MOCK_USER_ID,
+      email: "sara.demo@example.com",
+      first_name: "Sara",
+      last_name: "Demo",
+    });
   }
 
   const params = parsePageParams(url);
@@ -234,5 +248,6 @@ export const config = {
     "/api/whoop/developer/v2/activity/workout",
     "/api/whoop/developer/v2/activity/sleep",
     "/api/whoop/developer/v2/user/measurement/body",
+    "/api/whoop/developer/v2/user/profile/basic",
   ],
 };

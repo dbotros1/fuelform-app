@@ -116,7 +116,7 @@ private enum Fixtures {
         "end": "2026-09-04T04:29:55.000Z",
         "timezone_offset": "-04:00",
         "score_state": "SCORED",
-        "score": { "strain": 14.2, "kilojoule": 10460.0,
+        "score": { "strain": 14.2, "kilojoules": 10460.0,
                    "average_heart_rate": 118, "max_heart_rate": 178 } }
     ], "next_token": null }
     """
@@ -130,7 +130,7 @@ private enum Fixtures {
         "end": "2026-09-05T04:28:10.000Z",
         "timezone_offset": "-04:00",
         "score_state": "SCORED",
-        "score": { "strain": 11.0, "kilojoule": 9200.0,
+        "score": { "strain": 11.0, "kilojoules": 9200.0,
                    "average_heart_rate": 109, "max_heart_rate": 165 } }
     ], "next_token": null }
     """
@@ -144,7 +144,7 @@ private enum Fixtures {
         "end": "2026-09-04T04:29:55.000Z",
         "timezone_offset": "-04:00",
         "score_state": "SCORED",
-        "score": { "strain": 14.2, "kilojoule": 10460.0,
+        "score": { "strain": 14.2, "kilojoules": 10460.0,
                    "average_heart_rate": 118, "max_heart_rate": 178 } }
     ], "next_token": "page2" }
     """
@@ -210,7 +210,7 @@ private enum Fixtures {
         "sport_id": 44, "sport_name": "Weightlifting",
         "score_state": "SCORED",
         "score": { "strain": 12.4, "average_heart_rate": 132,
-                   "max_heart_rate": 171, "kilojoule": 2100.5,
+                   "max_heart_rate": 171, "kilojoules": 2100.5,
                    "zone_duration": { "zone_zero_milli": 0,
                                       "zone_one_milli": 600000,
                                       "zone_two_milli": 1200000,
@@ -227,7 +227,7 @@ private enum Fixtures {
         "sport_id": 0, "sport_name": "Running",
         "score_state": "SCORED",
         "score": { "strain": 15.1, "average_heart_rate": 152,
-                   "max_heart_rate": 184, "kilojoule": 2900.0,
+                   "max_heart_rate": 184, "kilojoules": 2900.0,
                    "zone_durations": { "zone_zero_milli": 0,
                                        "zone_one_milli": 300000,
                                        "zone_two_milli": 600000,
@@ -258,7 +258,7 @@ private enum Fixtures {
         "end": "2026-09-04T04:29:55.000Z",
         "timezone_offset": "-04:00",
         "score_state": "SCORED",
-        "score": { "strain": 14.2, "kilojoule": 10460.0,
+        "score": { "strain": 14.2, "kilojoules": 10460.0,
                    "average_heart_rate": 118, "max_heart_rate": 178 } },
       { "id": "not-a-number", "start": "garbage", "score_state": 42 },
       { "id": 938275, "user_id": 12345,
@@ -268,7 +268,7 @@ private enum Fixtures {
         "end": "2026-09-05T04:28:10.000Z",
         "timezone_offset": "-04:00",
         "score_state": "SCORED",
-        "score": { "strain": 11.0, "kilojoule": 9200.0,
+        "score": { "strain": 11.0, "kilojoules": 9200.0,
                    "average_heart_rate": 109, "max_heart_rate": 165 } }
     ], "next_token": null }
     """

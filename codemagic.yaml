@@ -59,7 +59,7 @@ workflows:
       vars:
         # Numeric App Store Connect app ID for FuelForm.
         # REPLACE after the ASC app record exists (see BUILD.md step 2).
-        APP_STORE_APP_ID: "REPLACE_WITH_APP_STORE_CONNECT_APP_ID"
+        APP_STORE_APP_ID: "6841997938"
         XCODE_PROJECT: "FuelForm.xcodeproj"
         XCODE_SCHEME: "FuelForm"
         BUNDLE_ID: "com.fuelformapp.app"
