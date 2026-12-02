@@ -26,6 +26,17 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
     static let caloriesGoalKey = "ff.caloriesGoal"
     static let proteinGoalKey = "ff.proteinGoal"
 
+    // MARK: - Received application context
+
+    /// The most recent application context received from the phone.
+    /// WCSession has no readable "latest context" property: on watchOS
+    /// the newest context only ever arrives through
+    /// `session(_:didReceiveApplicationContext:)`, so that callback
+    /// stores it here and the activation handler reads it back.
+    /// WCSession delivers its delegate callbacks serially, so the
+    /// writer and reader never run at the same time.
+    nonisolated(unsafe) private var lastReceivedApplicationContext: [String: Any] = [:]
+
     // MARK: - Published nutrition
 
     @Published var caloriesLeft: Double?
@@ -184,11 +195,11 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
                              activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
         guard activationState == .activated else { return }
-        if Self.isDeletionNotice(session.latestApplicationContext) {
+        if Self.isDeletionNotice(lastReceivedApplicationContext) {
             Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
             return
         }
-        let values = Self.nutritionValues(from: session.latestApplicationContext)
+        let values = Self.nutritionValues(from: lastReceivedApplicationContext)
         guard !values.isEmpty else { return }
         Task { @MainActor [weak self] in
             self?.applyNutrition(values)
@@ -197,6 +208,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
 
     nonisolated func session(_ session: WCSession,
                              didReceiveApplicationContext applicationContext: [String: Any]) {
+        lastReceivedApplicationContext = applicationContext
         if Self.isDeletionNotice(applicationContext) {
             Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
             return
