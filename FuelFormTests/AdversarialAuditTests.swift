@@ -286,6 +286,7 @@ final class AdversarialAuditTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testWatchDualPathDeliveryProducesDuplicateFingerprints() {
         // Fingerprints built verbatim the way ingestWatchWorkout builds
         // them from a watch payload (start/end as timeIntervalSince1970,
