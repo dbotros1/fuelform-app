@@ -13,16 +13,59 @@ struct FuelFormApp: App {
             CustomFood.self, SavedMeal.self, Recipe.self,
             WorkoutTemplate.self, ProgressPhoto.self, WhoopDay.self,
         ])
-        let cloudConfig = ModelConfiguration(
-            schema: schema,
-            cloudKitDatabase: .private("iCloud.com.fuelform.app"))
-        if let c = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
-            container = c
+        container = Self.makeContainer(schema: schema)
+    }
+
+    /// True when the process was launched by XCTest — either as a
+    /// unit-test host (XCTest is linked into the process) or as the
+    /// app under a UI test (XCTestConfigurationFilePath is present in
+    /// the launched app's environment).
+    static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }
+
+    /// Builds the app's ModelContainer without ever trapping.
+    ///
+    /// The CloudKit-backed store is attempted only outside XCTest
+    /// launches. CI builds run with code signing disabled, so the app
+    /// binary carries no iCloud entitlement; initializing a
+    /// CloudKit-backed container there traps the process inside
+    /// ModelContainer creation (a trap is not a thrown error, so
+    /// `try?` cannot catch it) and the app dies before the test
+    /// bundle can connect. Under XCTest an in-memory store is used
+    /// instead: every launch starts from a clean, deterministic
+    /// state, and no test depends on the host app's on-disk store
+    /// (the audit tests wire in their own in-memory containers).
+    ///
+    /// Normal-launch fallback chain: CloudKit → on-disk local →
+    /// in-memory, so a store problem degrades persistence instead of
+    /// crashing the app at launch.
+    private static func makeContainer(schema: Schema) -> ModelContainer {
+        if isRunningTests {
+            let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            if let c = try? ModelContainer(for: schema, configurations: [memoryConfig]) {
+                return c
+            }
         } else {
+            let cloudConfig = ModelConfiguration(
+                schema: schema,
+                cloudKitDatabase: .private("iCloud.com.fuelform.app"))
+            if let c = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
+                return c
+            }
             // Fall back to local-only storage (e.g. CloudKit unavailable).
             let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            container = try! ModelContainer(for: schema, configurations: [localConfig])
+            if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
+                return c
+            }
         }
+        // Last resort: an in-memory container has no file or CloudKit
+        // dependency, so creating one cannot fail for a valid schema.
+        // The app launches fully functional; data just does not
+        // persist for this run.
+        let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        return try! ModelContainer(for: schema, configurations: [memoryConfig])
     }
 
     var body: some Scene {
@@ -62,8 +105,14 @@ struct FuelFormApp: App {
                 try? context.save()
             }
         }
-        await appState.health.refreshToday()
-        await appState.importHealthWorkouts()
+        // Under XCTest the app binary has no HealthKit entitlement
+        // (CI builds are unsigned), so HealthKit work is skipped
+        // entirely: every HealthKit value reads as empty, which is
+        // exactly the state the test personas are designed against.
+        if !Self.isRunningTests {
+            await appState.health.refreshToday()
+            await appState.importHealthWorkouts()
+        }
     }
 }
 
