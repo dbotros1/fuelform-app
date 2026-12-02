@@ -26,19 +26,23 @@ workflows:
         XCODE_SCHEME: "FuelForm"
       xcode: latest
     scripts:
-      - name: Run the full test suite on the largest available iPhone simulator
+      - name: Select the device matrix (runtime discovery)
         script: |
           set -e
-          # Pick the simulator at runtime: build images change which
-          # iPhone models exist, so never hard-code a model name here.
-          # "largest" = highest-numbered Pro iPhone available, else
-          # the highest-numbered iPhone available.
-          SELECTION=$(python3 - largest <<'PYEOF'
-          import json, re, subprocess, sys
+          # Enumerate this image's iPhone simulators, group them by
+          # iOS runtime, and select a device matrix: smallest,
+          # standard and largest iPhones on the newest runtime, plus
+          # the same classes one runtime back where that runtime
+          # exists. Writes build/device-matrix.txt (kept as a build
+          # artifact) and one env file per selected cell under
+          # build/matrix/. A missing class or runtime is logged as
+          # MISSING in the matrix and skipped, never fatal; zero
+          # runnable cells fails the run.
+          python3 - <<'PYEOF'
+          import json, os, re, shlex, subprocess, sys
 
-          mode = sys.argv[1]
           raw = subprocess.run(
-              ["xcrun", "simctl", "list", "devices", "available", "--json"],
+              ["xcrun", "simctl", "list", "devices", "available", "-j"],
               capture_output=True, text=True)
           if raw.returncode != 0:
               sys.stderr.write(
@@ -46,8 +50,18 @@ workflows:
               sys.exit(1)
 
           data = json.loads(raw.stdout)
-          iphones = []
-          for devices in (data.get("devices") or {}).values():
+
+          def version_of(runtime_key):
+              m = re.search(r"iOS-(\d+)(?:-(\d+))?", runtime_key)
+              if not m:
+                  return None
+              return (int(m.group(1)), int(m.group(2) or 0))
+
+          by_version = {}
+          for runtime_key, devices in (data.get("devices") or {}).items():
+              ver = version_of(runtime_key)
+              if ver is None:
+                  continue
               for d in devices or []:
                   name = d.get("name") or ""
                   if not name.startswith("iPhone"):
@@ -58,138 +72,283 @@ workflows:
                   if not udid:
                       continue
                   m = re.search(r"iPhone\s+(\d+)", name)
-                  iphones.append({
+                  by_version.setdefault(ver, []).append({
                       "name": name,
                       "udid": udid,
                       "number": int(m.group(1)) if m else -1,
                       "pro": "Pro" in name,
                       "max": "Max" in name,
                       "se": name.startswith("iPhone SE"),
+                      "mini": "mini" in name,
                   })
 
-          if not iphones:
-              sys.stderr.write(
-                  "ERROR: no available iPhone simulator on this build machine.\n")
-              sys.exit(1)
+          versions = sorted(by_version.keys(), reverse=True)
 
-          def rank(d):
-              return (d["number"], 1 if d["max"] else 0, d["name"])
+          def fmt(ver):
+              return "%d.%d" % ver
 
-          if mode == "largest":
-              pros = [d for d in iphones if d["pro"]]
-              chosen = sorted(pros or iphones, key=rank)[-1]
-          else:
-              ses = [d for d in iphones if d["se"]]
-              plain = [d for d in iphones
-                       if not d["pro"] and not d["max"] and d["number"] >= 0]
+          def pick_smallest(devices):
+              ses = sorted([d for d in devices if d["se"]],
+                           key=lambda d: d["name"])
               if ses:
-                  chosen = sorted(ses, key=rank)[-1]
-              elif plain:
-                  chosen = sorted(plain, key=rank)[0]
-              elif len(iphones) == 1:
-                  chosen = iphones[0]
-              else:
-                  chosen = sorted(iphones, key=rank)[0]
+                  return ses[-1]
+              minis = sorted([d for d in devices if d["mini"]],
+                             key=lambda d: (d["number"], d["name"]))
+              if minis:
+                  return minis[0]
+              return None
 
-          print(chosen["name"] + "\t" + chosen["udid"])
+          def pick_standard(devices):
+              plain = [d for d in devices if not d["pro"] and not d["max"]]
+              if not plain:
+                  return None
+              regular = [d for d in plain if not d["se"] and not d["mini"]]
+              pool = regular or plain
+              return sorted(pool, key=lambda d: (d["number"], d["name"]))[-1]
+
+          def pick_largest(devices):
+              promax = [d for d in devices if d["pro"] and d["max"]]
+              if not promax:
+                  return None
+              return sorted(promax, key=lambda d: (d["number"], d["name"]))[-1]
+
+          PICKERS = {"smallest": pick_smallest,
+                     "standard": pick_standard,
+                     "largest": pick_largest}
+          CLASSES = ["smallest", "standard", "largest"]
+
+          os.makedirs("build/matrix", exist_ok=True)
+
+          lines = []
+          lines.append("Device matrix - FuelForm ios-tests")
+          if versions:
+              lines.append("iOS runtimes with iPhones: " +
+                           ", ".join("iOS " + fmt(v) for v in versions))
+          else:
+              lines.append("iOS runtimes with iPhones: none")
+          lines.append("")
+          lines.append("%-9s %-9s %-28s %-36s %s" %
+                       ("CLASS", "RUNTIME", "DEVICE", "UDID", "SCOPE"))
+
+          cells = []
+          missing = []
+          slots = []
+          if versions:
+              slots.append((versions[0], "latest", "full"))
+              if len(versions) > 1:
+                  slots.append((versions[1], "back", "unit"))
+
+          for ver, slot, scope in slots:
+              for cls in CLASSES:
+                  dev = PICKERS[cls](by_version[ver])
+                  if dev is None:
+                      missing.append((cls, "iOS " + fmt(ver)))
+                  else:
+                      cells.append((cls + "-" + slot, cls, ver, dev, scope))
+
+          if versions and len(versions) == 1:
+              for cls in CLASSES:
+                  missing.append((cls, "one-version-back (not present)"))
+          if not versions:
+              for cls in CLASSES:
+                  missing.append((cls, "any iOS runtime"))
+
+          for cell_id, cls, ver, dev, scope in cells:
+              lines.append("%-9s %-9s %-28s %-36s %s" %
+                           (cls, "iOS " + fmt(ver), dev["name"],
+                            dev["udid"], scope))
+              env = {
+                  "DEVICE_NAME": dev["name"],
+                  "DEVICE_UDID": dev["udid"],
+                  "IOS_VERSION": fmt(ver),
+                  "SCOPE": scope,
+                  "RESULT_BUNDLE": "build/TestResults-" + cell_id + ".xcresult",
+              }
+              with open("build/matrix/" + cell_id + ".env", "w") as fh:
+                  for k, v in env.items():
+                      fh.write(k + "=" + shlex.quote(v) + "\n")
+
+          for cls, label in missing:
+              lines.append("MISSING: " + cls + " on " + label)
+
+          lines.append("")
+          lines.append("Cells selected: %d of %d" %
+                       (len(cells), len(cells) + len(missing)))
+
+          matrix_text = "\n".join(lines) + "\n"
+          with open("build/device-matrix.txt", "w") as fh:
+              fh.write(matrix_text)
+          sys.stdout.write(matrix_text)
+
+          if not cells:
+              sys.stderr.write(
+                  "ERROR: zero device-matrix cells could run - "
+                  "no usable iPhone simulator on this image.\n")
+              sys.exit(1)
           PYEOF
-          )
-          DEVICE_NAME=$(printf '%s' "$SELECTION" | cut -f1)
-          DEVICE_UDID=$(printf '%s' "$SELECTION" | cut -f2)
-          if [ -z "$DEVICE_UDID" ]; then
-            echo "ERROR: simulator selection came back empty."
-            exit 1
-          fi
-          echo "Running full test suite on: $DEVICE_NAME ($DEVICE_UDID)"
-          xcodebuild test \
-            -project "$XCODE_PROJECT" \
-            -scheme "$XCODE_SCHEME" \
-            -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
-            -resultBundlePath build/TestResults-Pro.xcresult \
-            CODE_SIGNING_ALLOWED=NO
-      - name: Run unit tests on the smallest available iPhone simulator
+      - name: Test smallest iPhone, latest iOS (full suite)
         script: |
           set -e
-          # Pick the simulator at runtime: build images change which
-          # iPhone models exist, so never hard-code a model name here.
-          # "smallest" = an SE model if one exists, else the
-          # lowest-numbered non-Pro, non-Max iPhone available, else
-          # the lowest-numbered iPhone available.
-          SELECTION=$(python3 - smallest <<'PYEOF'
-          import json, re, subprocess, sys
-
-          mode = sys.argv[1]
-          raw = subprocess.run(
-              ["xcrun", "simctl", "list", "devices", "available", "--json"],
-              capture_output=True, text=True)
-          if raw.returncode != 0:
-              sys.stderr.write(
-                  "ERROR: could not list simulators:\n" + raw.stderr + "\n")
-              sys.exit(1)
-
-          data = json.loads(raw.stdout)
-          iphones = []
-          for devices in (data.get("devices") or {}).values():
-              for d in devices or []:
-                  name = d.get("name") or ""
-                  if not name.startswith("iPhone"):
-                      continue
-                  if d.get("isAvailable") is False or d.get("availabilityError"):
-                      continue
-                  udid = d.get("udid")
-                  if not udid:
-                      continue
-                  m = re.search(r"iPhone\s+(\d+)", name)
-                  iphones.append({
-                      "name": name,
-                      "udid": udid,
-                      "number": int(m.group(1)) if m else -1,
-                      "pro": "Pro" in name,
-                      "max": "Max" in name,
-                      "se": name.startswith("iPhone SE"),
-                  })
-
-          if not iphones:
-              sys.stderr.write(
-                  "ERROR: no available iPhone simulator on this build machine.\n")
-              sys.exit(1)
-
-          def rank(d):
-              return (d["number"], 1 if d["max"] else 0, d["name"])
-
-          if mode == "largest":
-              pros = [d for d in iphones if d["pro"]]
-              chosen = sorted(pros or iphones, key=rank)[-1]
-          else:
-              ses = [d for d in iphones if d["se"]]
-              plain = [d for d in iphones
-                       if not d["pro"] and not d["max"] and d["number"] >= 0]
-              if ses:
-                  chosen = sorted(ses, key=rank)[-1]
-              elif plain:
-                  chosen = sorted(plain, key=rank)[0]
-              elif len(iphones) == 1:
-                  chosen = iphones[0]
-              else:
-                  chosen = sorted(iphones, key=rank)[0]
-
-          print(chosen["name"] + "\t" + chosen["udid"])
-          PYEOF
-          )
-          DEVICE_NAME=$(printf '%s' "$SELECTION" | cut -f1)
-          DEVICE_UDID=$(printf '%s' "$SELECTION" | cut -f2)
-          if [ -z "$DEVICE_UDID" ]; then
-            echo "ERROR: simulator selection came back empty."
-            exit 1
+          CELL="smallest-latest"
+          ENV_FILE="build/matrix/$CELL.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "SKIP: no device selected for cell $CELL on this image (see build/device-matrix.txt)."
+            exit 0
           fi
-          echo "Running unit tests on: $DEVICE_NAME ($DEVICE_UDID)"
-          xcodebuild test \
-            -project "$XCODE_PROJECT" \
-            -scheme "$XCODE_SCHEME" \
-            -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
-            -only-testing:FuelFormTests \
-            -resultBundlePath build/TestResults-SE.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+          . "$ENV_FILE"
+          echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          if [ "$SCOPE" = "unit" ]; then
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -only-testing:FuelFormTests \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
+      - name: Test standard iPhone, latest iOS (full suite)
+        script: |
+          set -e
+          CELL="standard-latest"
+          ENV_FILE="build/matrix/$CELL.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "SKIP: no device selected for cell $CELL on this image (see build/device-matrix.txt)."
+            exit 0
+          fi
+          . "$ENV_FILE"
+          echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          if [ "$SCOPE" = "unit" ]; then
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -only-testing:FuelFormTests \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
+      - name: Test largest iPhone, latest iOS (full suite)
+        script: |
+          set -e
+          CELL="largest-latest"
+          ENV_FILE="build/matrix/$CELL.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "SKIP: no device selected for cell $CELL on this image (see build/device-matrix.txt)."
+            exit 0
+          fi
+          . "$ENV_FILE"
+          echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          if [ "$SCOPE" = "unit" ]; then
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -only-testing:FuelFormTests \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
+      - name: Test smallest iPhone, one iOS back (unit tests)
+        script: |
+          set -e
+          CELL="smallest-back"
+          ENV_FILE="build/matrix/$CELL.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "SKIP: no device selected for cell $CELL on this image (see build/device-matrix.txt)."
+            exit 0
+          fi
+          . "$ENV_FILE"
+          echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          if [ "$SCOPE" = "unit" ]; then
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -only-testing:FuelFormTests \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
+      - name: Test standard iPhone, one iOS back (unit tests)
+        script: |
+          set -e
+          CELL="standard-back"
+          ENV_FILE="build/matrix/$CELL.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "SKIP: no device selected for cell $CELL on this image (see build/device-matrix.txt)."
+            exit 0
+          fi
+          . "$ENV_FILE"
+          echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          if [ "$SCOPE" = "unit" ]; then
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -only-testing:FuelFormTests \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
+      - name: Test largest iPhone, one iOS back (unit tests)
+        script: |
+          set -e
+          CELL="largest-back"
+          ENV_FILE="build/matrix/$CELL.env"
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "SKIP: no device selected for cell $CELL on this image (see build/device-matrix.txt)."
+            exit 0
+          fi
+          . "$ENV_FILE"
+          echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          if [ "$SCOPE" = "unit" ]; then
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -only-testing:FuelFormTests \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+              -resultBundlePath "$RESULT_BUNDLE" \
+              CODE_SIGNING_ALLOWED=NO
+          fi
     artifacts:
       - build/*.xcresult
+      - build/device-matrix.txt
       - /tmp/xcodebuild_logs/*.log
