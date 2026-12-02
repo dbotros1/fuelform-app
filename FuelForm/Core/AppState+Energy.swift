@@ -35,7 +35,8 @@ extension AppState {
             if c.score == nil { row.coverageFraction = 0 }
             row.recoveryScore = bundle.recovery?.score?.recoveryScore
             // An HRV of exactly 0 is corrupt data, not physiology.
-            row.hrvMs = bundle.recovery?.score?.hrvRmssdMilli.flatMap { $0 > 0 ? $0 : nil }
+            let hrvRmssdMilli: Double? = bundle.recovery?.score?.hrvRmssdMilli
+            row.hrvMs = hrvRmssdMilli.flatMap { $0 > 0 ? $0 : nil }
             row.restingHR = bundle.recovery?.score?.restingHeartRate
             row.spo2 = bundle.recovery?.score?.spo2Percentage
             row.skinTempC = bundle.recovery?.score?.skinTempCelsius

@@ -18,11 +18,22 @@ public enum CSVExport {
     public static func foodCSV(entries: [FoodEntry]) -> String {
         var lines = ["date,meal,name,servings,calories,protein_g,carbs_g,fat_g,fiber_g,sugar_g,sodium_mg,water_ml,source"]
         for e in entries.sorted(by: { $0.date < $1.date }) {
-            lines.append([iso.string(from: e.date), e.meal.displayName, esc(e.name),
-                          String(e.servings), String(Int(e.calories.rounded())),
-                          String(e.protein), String(e.carbs), String(e.fat),
-                          String(e.fiber), String(e.sugar), String(e.sodium),
-                          String(e.waterML), e.source].joined(separator: ","))
+            let dateText: String = iso.string(from: e.date)
+            let mealText: String = e.meal.displayName
+            let nameText: String = esc(e.name)
+            let servingsText: String = String(e.servings)
+            let caloriesText: String = String(Int(e.calories.rounded()))
+            let proteinText: String = String(e.protein)
+            let carbsText: String = String(e.carbs)
+            let fatText: String = String(e.fat)
+            let fiberText: String = String(e.fiber)
+            let sugarText: String = String(e.sugar)
+            let sodiumText: String = String(e.sodium)
+            let waterText: String = String(e.waterML)
+            let row: [String] = [dateText, mealText, nameText, servingsText, caloriesText,
+                                 proteinText, carbsText, fatText, fiberText, sugarText,
+                                 sodiumText, waterText, e.source]
+            lines.append(row.joined(separator: ","))
         }
         return lines.joined(separator: "\n")
     }
@@ -30,19 +41,26 @@ public enum CSVExport {
     public static func workoutsCSV(sessions: [WorkoutSession]) -> String {
         var lines = ["start,end,title,source,exercise,set,reps,weight_kg,duration_sec,distance_km,rpe"]
         for s in sessions.sorted(by: { $0.startDate < $1.startDate }) {
+            let startText: String = iso.string(from: s.startDate)
+            let endText: String = iso.string(from: s.endDate)
+            let titleText: String = esc(s.title)
             if s.sortedSets.isEmpty {
-                lines.append([iso.string(from: s.startDate), iso.string(from: s.endDate),
-                              esc(s.title), s.source, "", "", "", "", "", "", ""]
-                    .joined(separator: ","))
+                let emptyRow: [String] = [startText, endText, titleText, s.source,
+                                          "", "", "", "", "", "", ""]
+                lines.append(emptyRow.joined(separator: ","))
             }
             for (i, set) in s.sortedSets.enumerated() {
-                lines.append([iso.string(from: s.startDate), iso.string(from: s.endDate),
-                              esc(s.title), s.source, esc(set.exerciseName), String(i + 1),
-                              set.reps.map(String.init) ?? "",
-                              set.weightKg.map(String.init) ?? "",
-                              set.durationSec.map(String.init) ?? "",
-                              set.distanceKm.map(String.init) ?? "",
-                              set.rpe.map(String.init) ?? ""].joined(separator: ","))
+                let exerciseText: String = esc(set.exerciseName)
+                let setText: String = String(i + 1)
+                let repsText: String = set.reps.map(String.init) ?? ""
+                let weightText: String = set.weightKg.map(String.init) ?? ""
+                let durationText: String = set.durationSec.map(String.init) ?? ""
+                let distanceText: String = set.distanceKm.map(String.init) ?? ""
+                let rpeText: String = set.rpe.map(String.init) ?? ""
+                let row: [String] = [startText, endText, titleText, s.source, exerciseText,
+                                     setText, repsText, weightText, durationText, distanceText,
+                                     rpeText]
+                lines.append(row.joined(separator: ","))
             }
         }
         return lines.joined(separator: "\n")
@@ -51,8 +69,11 @@ public enum CSVExport {
     public static func weightsCSV(entries: [WeightEntry]) -> String {
         var lines = ["date,weight_kg,body_fat_pct"]
         for e in entries.sorted(by: { $0.date < $1.date }) {
-            lines.append([iso.string(from: e.date), String(e.weightKg),
-                          e.bodyFatPct.map(String.init) ?? ""].joined(separator: ","))
+            let dateText: String = iso.string(from: e.date)
+            let weightText: String = String(e.weightKg)
+            let bodyFatText: String = e.bodyFatPct.map(String.init) ?? ""
+            let row: [String] = [dateText, weightText, bodyFatText]
+            lines.append(row.joined(separator: ","))
         }
         return lines.joined(separator: "\n")
     }
