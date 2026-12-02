@@ -1,0 +1,677 @@
+import SwiftUI
+import SwiftData
+import Charts
+import AuthenticationServices
+import PhotosUI
+
+/// Build-flavor gate for developer features. The WHOOP data-source
+/// toggle is visible only in DEBUG or TestFlight builds (sandbox
+/// receipt), and even then only after tapping the version row five
+/// times. App Store release builds can never show it, and their data
+/// source defaults to Live.
+enum DeveloperGate {
+    static var isTestBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        #endif
+    }
+}
+
+struct ProfileView: View {
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @State private var versionTaps = 0
+    @State private var showDeveloper = false
+
+    private var profile: UserProfile? { profiles.first }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let profile {
+                    Section("Account") {
+                        accountRows(profile: profile)
+                    }
+                    Section("Goals") {
+                        NavigationLink { GoalsEditorView(profile: profile) } label: {
+                            Label("Goal and targets", systemImage: "target")
+                        }
+                        NavigationLink { WeeklyReportView() } label: {
+                            Label("Weekly report", systemImage: "chart.bar.doc.horizontal.fill")
+                        }
+                    }
+                    Section("Calorie burn") {
+                        NavigationLink { BurnSettingsView(profile: profile) } label: {
+                            Label("Burn source and conservative mode", systemImage: "flame.fill")
+                        }
+                        NavigationLink { WhoopConnectView(profile: profile) } label: {
+                            Label("WHOOP", systemImage: "waveform.path.ecg")
+                        }
+                    }
+                    Section("Body") {
+                        NavigationLink { TrendsView() } label: {
+                            Label("Weight trend and measurements", systemImage: "chart.line.uptrend.xyaxis")
+                        }
+                        NavigationLink { ProgressPhotosView() } label: {
+                            Label("Progress photos (private)", systemImage: "photo.on.rectangle.angled")
+                        }
+                    }
+                    Section("Data") {
+                        NavigationLink { ExportView() } label: {
+                            Label("Export CSV", systemImage: "square.and.arrow.up.fill")
+                        }
+                        NavigationLink { DeleteAccountView() } label: {
+                            Label("Delete account and data", systemImage: "trash.fill")
+                                .foregroundStyle(Color.ffWarning)
+                        }
+                    }
+                    if DeveloperGate.isTestBuild && showDeveloper {
+                        Section("Developer") {
+                            NavigationLink { DeveloperView(profile: profile) } label: {
+                                Label("Data source and debug", systemImage: "hammer.fill")
+                            }
+                        }
+                    }
+                    Section {
+                        Button {
+                            versionTaps += 1
+                            if versionTaps >= 5 && DeveloperGate.isTestBuild {
+                                showDeveloper = true
+                            }
+                        } label: {
+                            HStack {
+                                Text("FuelForm")
+                                Spacer()
+                                Text("Version 1.0")
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("FuelForm version 1.0")
+                    }
+                }
+            }
+            .navigationTitle("Profile")
+        }
+    }
+
+    @ViewBuilder
+    private func accountRows(profile: UserProfile) -> some View {
+        if let kind = profile.accountKind {
+            HStack {
+                Text(kind == "apple" ? "Signed in with Apple" : "Email profile")
+                Spacer()
+                Text(profile.accountEmail ?? "")
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            Button("Sign out") {
+                profile.accountKind = nil
+                profile.accountEmail = nil
+            }
+        } else {
+            SignInWithAppleButton(.signIn) { request in
+                request.requestedScopes = [.email]
+            } onCompletion: { result in
+                if case .success(let auth) = result,
+                   let credential = auth.credential as? ASAuthorizationAppleIDCredential {
+                    profile.accountKind = "apple"
+                    profile.accountEmail = credential.email
+                }
+            }
+            .signInWithAppleButtonStyle(.white)
+            .frame(height: 50)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            NavigationLink { EmailSignInView(profile: profile) } label: {
+                Text("Use email instead")
+            }
+            Text("Email profiles stay on this device only — there is no FuelForm server, so email sign-in cannot sync between devices. Sign in with Apple syncs privately through your iCloud.")
+                .font(.system(size: 13))
+                .foregroundStyle(Color.ffTextSecondary)
+        }
+    }
+}
+
+struct EmailSignInView: View {
+    let profile: UserProfile
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+
+    var body: some View {
+        Form {
+            Section("Email") {
+                TextField("you@example.com", text: $email)
+                    .keyboardType(.emailAddress)
+                    .textContentType(.emailAddress)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+            }
+            Section {
+                FFPrimaryButton(title: "Save email profile") {
+                    guard email.contains("@"), email.contains(".") else { return }
+                    profile.accountKind = "email"
+                    profile.accountEmail = email
+                    dismiss()
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle("Email profile")
+    }
+}
+
+// MARK: - Goals
+
+struct GoalsEditorView: View {
+    @Bindable var profile: UserProfile
+    @Environment(\.modelContext) private var context
+    @EnvironmentObject private var appState: AppState
+    @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
+    @State private var heightFeet = ""
+    @State private var suggestion: (target: Double, explanation: String)? = nil
+
+    private var currentWeightKg: Double { weights.first?.weightKg ?? 80 }
+    private var targets: AppState.Targets {
+        appState.targets(profile: profile, currentWeightKg: currentWeightKg)
+    }
+
+    var body: some View {
+        Form {
+            Section("About you") {
+                Stepper(value: $profile.age, in: 13...100) { Text("Age \(profile.age)") }
+                Picker("Sex", selection: $profile.sexRaw) {
+                    Text("Male").tag(SexType.male.rawValue)
+                    Text("Female").tag(SexType.female.rawValue)
+                }
+                HStack {
+                    Text("Height (cm)")
+                    Spacer()
+                    TextField("178", value: $profile.heightCm, format: .number)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 80)
+                }
+                Picker("Activity", selection: $profile.activityRaw) {
+                    ForEach(ActivityLevel.allCases, id: \.rawValue) { level in
+                        Text(level.displayName).tag(level.rawValue)
+                    }
+                }
+                Text(profile.activity.detail)
+                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            }
+            Section("Goal") {
+                Picker("Goal", selection: $profile.goalRaw) {
+                    ForEach(GoalType.allCases, id: \.rawValue) { g in
+                        Text(g.displayName).tag(g.rawValue)
+                    }
+                }
+                if profile.goal != .maintain {
+                    HStack {
+                        Text("Rate (kg/week)")
+                        Spacer()
+                        TextField("0.5", value: Binding(
+                            get: { abs(profile.rateKgPerWeek) },
+                            set: { profile.rateKgPerWeek = profile.goal == .lose ? -abs($0) : abs($0) }),
+                                  format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 70)
+                    }
+                }
+                Picker("Weight unit", selection: $profile.unitRaw) {
+                    Text("lb").tag(WeightUnit.lb.rawValue)
+                    Text("kg").tag(WeightUnit.kg.rawValue)
+                }
+            }
+            Section("Daily targets (calculated)") {
+                row("Calories", "\(targets.calories.ffRounded) kcal")
+                row("Protein", "\(targets.protein.ffRounded) g")
+                row("Carbs", "\(targets.carbs.ffRounded) g")
+                row("Fat", "\(targets.fat.ffRounded) g")
+                HStack {
+                    Text("Override calories")
+                    Spacer()
+                    TextField("Auto", value: $profile.calorieTargetOverride, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+                HStack {
+                    Text("Override protein (g)")
+                    Spacer()
+                    TextField("Auto", value: $profile.proteinTargetOverride, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                }
+            }
+            Section("Adaptive targets") {
+                Toggle("Adjust weekly from my real trend", isOn: $profile.adaptiveEnabled)
+                Text("FuelForm compares your actual weight trend with your intake and nudges the calorie target, like MacroFactor. It never changes anything without showing you.")
+                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                Button("Check this week's adjustment") { computeSuggestion() }
+                if let s = suggestion {
+                    Text(s.explanation).font(.system(size: 15))
+                    Button("Set my target to \(s.target.ffRounded) kcal") {
+                        profile.calorieTargetOverride = s.target
+                        suggestion = nil
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                }
+            }
+        }
+        .navigationTitle("Goal and targets")
+    }
+
+    private func row(_ l: String, _ v: String) -> some View {
+        HStack { Text(l); Spacer(); Text(v).foregroundStyle(Color.ffTextSecondary) }
+    }
+
+    private func computeSuggestion() {
+        let series = appState.dayEnergySeries(days: 7, profile: profile,
+                                               currentWeightKg: currentWeightKg)
+        guard series.count >= 5 else {
+            suggestion = (targets.calories, "Not enough logged days yet — log at least 5 days of food first.")
+            return
+        }
+        let avgIntake = series.map(\.day.eaten).reduce(0, +) / Double(series.count)
+        guard let change = appState.smoothedWeightChange(days: 7) else {
+            suggestion = (targets.calories, "Weigh in a few more times so FuelForm can see your trend.")
+            return
+        }
+        let weeklyChange = change // series window is 7 days
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: targets.calories, avgDailyIntake: avgIntake,
+            observedWeightChangeKgPerWeek: weeklyChange,
+            goal: profile.goal, rateKgPerWeek: abs(profile.rateKgPerWeek))
+        suggestion = (result.newTarget, result.explanation)
+    }
+}
+
+// MARK: - Burn settings + WHOOP
+
+struct BurnSettingsView: View {
+    @Bindable var profile: UserProfile
+
+    var body: some View {
+        Form {
+            Section("Primary burn source") {
+                Picker("Source", selection: $profile.burnSourceModeRaw) {
+                    Text("Smart Blend").tag(BurnSourceMode.smartBlend.rawValue)
+                    Text("WHOOP").tag(BurnSourceMode.whoop.rawValue)
+                    Text("Apple Watch").tag(BurnSourceMode.watch.rawValue)
+                }
+                .pickerStyle(.inline)
+                Text("Smart Blend uses WHOOP for your 24-hour total and Apple Watch only for time WHOOP was not worn. WHOOP samples inside Apple Health are always excluded so nothing counts twice.")
+                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            }
+            Section("Conservative mode") {
+                Toggle("Count only part of exercise calories", isOn: $profile.conservativeEnabled)
+                if profile.conservativeEnabled {
+                    Stepper(value: $profile.conservativePercent, in: 50...100, step: 5) {
+                        Text("Count \(Int(profile.conservativePercent))% of exercise calories")
+                    }
+                    Text("Trackers overestimate burn. Conservative mode discounts the exercise portion of your burn, never your resting burn.")
+                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+        }
+        .navigationTitle("Calorie burn")
+    }
+}
+
+struct WhoopConnectView: View {
+    @Bindable var profile: UserProfile
+    @EnvironmentObject private var appState: AppState
+    @State private var status: String = ""
+    @State private var busy = false
+    private let api = WhoopAPI()
+
+    var body: some View {
+        Form {
+            Section {
+                if !WhoopConfig.isConfigured {
+                    Label("WHOOP connection is not set up yet", systemImage: "exclamationmark.circle")
+                    Text("FuelForm needs a free WHOOP developer app (client ID and secret) before anyone can connect. Once those exist, connecting here takes one sign-in. The app works fully without WHOOP.")
+                        .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                } else if api.isConnected {
+                    Label("Connected to WHOOP", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Color.ffAccent)
+                    Button("Sync now") {
+                        busy = true
+                        Task { await appState.syncWhoop(); busy = false }
+                    }
+                    Button("Disconnect WHOOP", role: .destructive) {
+                        Task { await api.disconnect() }
+                    }
+                } else {
+                    Text("Connect your WHOOP to bring recovery, strain, sleep, and total daily burn into your deficit numbers.")
+                        .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                    Button("Connect WHOOP") { connect() }
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                if busy { ProgressView() }
+                if !status.isEmpty {
+                    Text(status).font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+        }
+        .navigationTitle("WHOOP")
+    }
+
+    private func connect() {
+        busy = true
+        status = ""
+        Task {
+            do {
+                let coordinator = WhoopAuthCoordinator()
+                let code = try await coordinator.connect()
+                try await api.exchangeCode(code)
+                await appState.syncWhoop()
+                status = "Connected. Your WHOOP data is syncing."
+            } catch {
+                status = "WHOOP sign-in did not finish. Nothing was changed — try again."
+            }
+            busy = false
+        }
+    }
+}
+
+// MARK: - Developer (gated)
+
+struct DeveloperView: View {
+    @Bindable var profile: UserProfile
+    @Query(sort: \WhoopDay.dayStart, order: .reverse) private var whoopDays: [WhoopDay]
+    @State private var source: WhoopDataSource = WhoopConfig.dataSource
+
+    var body: some View {
+        Form {
+            Section("Data source") {
+                Picker("WHOOP data source", selection: $source) {
+                    Text("Mock WHOOP").tag(WhoopDataSource.mock)
+                    Text("Live WHOOP").tag(WhoopDataSource.live)
+                }
+                .pickerStyle(.inline)
+                .onChange(of: source) { _, new in WhoopConfig.dataSource = new }
+                Text("TestFlight and debug builds default to the mock WHOOP service (demo data for a 30-year-old woman). Live uses api.prod.whoop.com. Switching needs no code changes — endpoints and credentials come from config.")
+                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            }
+            Section("Latest WHOOP day (raw)") {
+                if let d = whoopDays.first {
+                    row("Day", d.dayStart.formatted(date: .abbreviated, time: .omitted))
+                    row("Kilojoules", d.kilojoules.map { "\($0.ffRounded) kJ" } ?? "—")
+                    row("Kilocalories", d.kcal.map { "\($0.ffRounded) kcal" } ?? "—")
+                    row("Conversion", "kcal = kJ ÷ 4.184")
+                    row("Strain", d.strain.map { $0.ffOneDecimal } ?? "—")
+                    row("Coverage", "\(Int((d.coverageFraction * 100).rounded()))%")
+                    row("Recovery", d.recoveryScore.map { "\(Int($0.rounded()))%" } ?? "—")
+                    row("HRV", d.hrvMs.map { "\($0.ffRounded) ms" } ?? "—")
+                } else {
+                    Text("No WHOOP days synced yet.")
+                }
+            }
+        }
+        .navigationTitle("Developer")
+    }
+
+    private func row(_ l: String, _ v: String) -> some View {
+        HStack { Text(l); Spacer(); Text(v).foregroundStyle(Color.ffTextSecondary) }
+    }
+}
+
+// MARK: - Trends, photos, report, export, delete
+
+struct TrendsView: View {
+    @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
+    @Query(sort: \MeasurementEntry.date, order: .reverse) private var measurements: [MeasurementEntry]
+    @Environment(\.modelContext) private var context
+    @State private var range: Int = 30
+    @State private var measureKind = "waist"
+    @State private var measureValue = ""
+
+    private var smoothed: [(date: Date, kg: Double)] {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -range, to: Date()) ?? Date()
+        let slice = weights.filter { $0.date >= cutoff }
+        return slice.map { entry in
+            let window = weights.filter {
+                $0.date <= entry.date &&
+                $0.date >= Calendar.current.date(byAdding: .day, value: -7, to: entry.date)!
+            }
+            let avg = window.reduce(0) { $0 + $1.weightKg } / Double(max(1, window.count))
+            return (entry.date, avg)
+        }
+    }
+
+    var body: some View {
+        List {
+            Section("Weight trend (7-day smoothed)") {
+                Picker("Range", selection: $range) {
+                    Text("7d").tag(7); Text("30d").tag(30); Text("90d").tag(90); Text("1y").tag(365)
+                }
+                .pickerStyle(.segmented)
+                if smoothed.count > 1 {
+                    Chart(smoothed, id: \.date) { point in
+                        LineMark(x: .value("Date", point.date), y: .value("Weight kg", point.kg))
+                            .foregroundStyle(Color.ffAccent)
+                        PointMark(x: .value("Date", point.date), y: .value("Weight kg", point.kg))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    .frame(height: 180)
+                    .accessibilityLabel("Smoothed weight trend")
+                } else {
+                    Text("Log your weight a few times to see the trend.")
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            Section("Add measurement (cm)") {
+                Picker("Kind", selection: $measureKind) {
+                    ForEach(["waist", "chest", "arm", "thigh", "hip", "neck"], id: \.self) {
+                        Text($0.capitalized).tag($0)
+                    }
+                }
+                HStack {
+                    TextField("Value in cm", text: $measureValue)
+                        .keyboardType(.decimalPad)
+                    Button("Add") {
+                        guard let v = Double(measureValue), v > 0 else { return }
+                        let m = MeasurementEntry()
+                        m.date = Date(); m.kind = measureKind; m.valueCm = v
+                        context.insert(m)
+                        try? context.save()
+                        measureValue = ""
+                    }
+                }
+            }
+            Section("Recent measurements") {
+                ForEach(measurements.prefix(12), id: \.id) { m in
+                    HStack {
+                        Text(m.kind.capitalized)
+                        Spacer()
+                        Text("\(m.valueCm.ffOneDecimal) cm")
+                            .foregroundStyle(Color.ffTextSecondary)
+                        Text(m.date, format: .dateTime.month().day())
+                            .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Trends")
+    }
+}
+
+struct ProgressPhotosView: View {
+    @Query(sort: \ProgressPhoto.date, order: .reverse) private var photos: [ProgressPhoto]
+    @Environment(\.modelContext) private var context
+    @State private var pickerItem: PhotosPickerItem? = nil
+
+    private let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Progress photos are private. They stay in your FuelForm data on your devices and are never shared or uploaded anywhere else.")
+                    .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label("Add progress photo", systemImage: "plus")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Color.ffAccent).foregroundStyle(Color.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(photos, id: \.id) { p in
+                        if let data = p.imageData, let img = UIImage(data: data) {
+                            Image(uiImage: img)
+                                .resizable().scaledToFill()
+                                .frame(height: 110)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .accessibilityLabel("Progress photo from \(p.date.formatted(date: .abbreviated, time: .omitted))")
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .ffScreen()
+        .navigationTitle("Progress photos")
+        .onChange(of: pickerItem) { _, item in
+            Task {
+                if let data = try? await item?.loadTransferable(type: Data.self) {
+                    let p = ProgressPhoto()
+                    p.date = Date()
+                    p.imageData = data
+                    context.insert(p)
+                    try? context.save()
+                }
+            }
+        }
+    }
+}
+
+struct WeeklyReportView: View {
+    @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
+    @Query(sort: \WorkoutSession.startDate, order: .reverse) private var workouts: [WorkoutSession]
+    @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
+    @EnvironmentObject private var appState: AppState
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+
+    var body: some View {
+        let cal = Calendar.current
+        let weekAgo = cal.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+        let weekFood = allFood.filter { $0.date >= weekAgo }
+        let daysLogged = Set(weekFood.map { cal.startOfDay(for: $0.date) }).count
+        let avgCal = daysLogged > 0 ? weekFood.reduce(0) { $0 + $1.calories } / Double(daysLogged) : 0
+        let weekWorkouts = workouts.filter { $0.startDate >= weekAgo }
+        let targets = profiles.first.map {
+            appState.targets(profile: $0, currentWeightKg: weights.last?.weightKg ?? 80)
+        }
+        let proteinDays = Set(weekFood.filter { $0.protein > 0 }.map { cal.startOfDay(for: $0.date) })
+        let proteinByDay: [Date: Double] = Dictionary(grouping: weekFood, by: { cal.startOfDay(for: $0.date) })
+            .mapValues { $0.reduce(0) { $0 + $1.protein } }
+        let proteinHits = proteinByDay.values.filter { targets != nil && $0 >= (targets?.protein ?? 0) * 0.9 }.count
+        let sleepAvg = appState.health.snapshot.sleepHours
+        let weightChange: Double? = {
+            guard let first = weights.first(where: { $0.date >= weekAgo }) ?? weights.first,
+                  let last = weights.last, first.id != last.id else { return nil }
+            return last.weightKg - first.weightKg
+        }()
+        return List {
+            Section("Last 7 days") {
+                row("Average calories", daysLogged > 0 ? "\(avgCal.ffRounded) kcal" : "—")
+                row("Days logged", "\(daysLogged) of 7")
+                row("Protein target hit", "\(proteinHits) of \(max(proteinDays.count, proteinByDay.count)) days")
+                row("Workouts completed", "\(weekWorkouts.count)")
+                row("Weight change", weightChange.map { "\($0 >= 0 ? "+" : "")\($0.ffOneDecimal) kg" } ?? "—")
+                row("Sleep (last night)", sleepAvg.map { "\($0.ffOneDecimal) h" } ?? "Connect Apple Health")
+            }
+        }
+        .navigationTitle("Weekly report")
+    }
+
+    private func row(_ l: String, _ v: String) -> some View {
+        HStack { Text(l); Spacer(); Text(v).foregroundStyle(Color.ffTextSecondary) }
+    }
+}
+
+struct ExportView: View {
+    @Query(sort: \FoodEntry.date) private var food: [FoodEntry]
+    @Query(sort: \WorkoutSession.startDate) private var workouts: [WorkoutSession]
+    @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
+
+    var body: some View {
+        List {
+            Section("Your data, as CSV files") {
+                shareRow("Food log CSV", CSVExport.foodCSV(entries: food), "fuelform-food.csv")
+                shareRow("Workouts CSV", CSVExport.workoutsCSV(sessions: workouts), "fuelform-workouts.csv")
+                shareRow("Weights CSV", CSVExport.weightsCSV(entries: weights), "fuelform-weights.csv")
+            }
+            Text("Exports are created on your device. Nothing is uploaded.")
+                .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+        }
+        .navigationTitle("Export")
+    }
+
+    @ViewBuilder
+    private func shareRow(_ title: String, _ csv: String, _ name: String) -> some View {
+        if let url = CSVExport.writeTempFile(name: name, contents: csv) {
+            ShareLink(item: url) { Label(title, systemImage: "doc.text.fill") }
+        } else {
+            Text(title)
+        }
+    }
+}
+
+struct DeleteAccountView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmText = ""
+    @State private var deleted = false
+
+    var body: some View {
+        Form {
+            Section {
+                Text("This permanently deletes your FuelForm profile, food logs, workouts, weights, photos, custom foods, recipes, and WHOOP connection from this device and your private iCloud database. Data you wrote into Apple Health stays in Apple Health, where you can delete it in the Health app.")
+                    .font(.system(size: 14))
+            }
+            Section("Type DELETE to confirm") {
+                TextField("DELETE", text: $confirmText)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.characters)
+            }
+            Section {
+                Button("Delete everything", role: .destructive) {
+                    guard confirmText == "DELETE" else { return }
+                    deleteAll()
+                }
+                .disabled(confirmText != "DELETE")
+            }
+            if deleted {
+                Text("Deleted. FuelForm will restart with a fresh profile.")
+            }
+        }
+        .navigationTitle("Delete account")
+    }
+
+    private func deleteAll() {
+        try? context.delete(model: FoodEntry.self)
+        try? context.delete(model: WorkoutSession.self)
+        try? context.delete(model: ExerciseSetEntry.self)
+        try? context.delete(model: WeightEntry.self)
+        try? context.delete(model: MeasurementEntry.self)
+        try? context.delete(model: CustomFood.self)
+        try? context.delete(model: SavedMeal.self)
+        try? context.delete(model: Recipe.self)
+        try? context.delete(model: WorkoutTemplate.self)
+        try? context.delete(model: ProgressPhoto.self)
+        try? context.delete(model: WhoopDay.self)
+        try? context.delete(model: UserProfile.self)
+        try? context.save()
+        Task { await WhoopAPI().disconnect() }
+        let fresh = UserProfile()
+        context.insert(fresh)
+        SeedData.seedTemplatesIfNeeded(context: context)
+        try? context.save()
+        deleted = true
+    }
+}

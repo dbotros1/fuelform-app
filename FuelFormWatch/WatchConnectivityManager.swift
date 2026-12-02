@@ -1,0 +1,193 @@
+import Foundation
+import WatchConnectivity
+import WidgetKit
+
+/// Receives today's nutrition totals from the iPhone and forwards finished
+/// workouts back to it.
+///
+/// Message contract (shared with the iOS app, nothing else is shared):
+/// - Phone -> Watch (application context / message):
+///   "caloriesLeft", "proteinLeft", "caloriesGoal", "proteinGoal" as Double.
+/// - Watch -> Phone (message / user info):
+///   "type": "workout", "start" / "end" as timeIntervalSince1970 Double,
+///   "activeCalories" Double, "activityName" String, "kind" String,
+///   "sets": [[String: Any]] with "exercise" / "reps" / "weightKg".
+///
+/// Received nutrition values are mirrored into the app group
+/// "group.com.fuelform.app" so the complications can read them.
+@MainActor
+final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
+
+    // MARK: - Shared storage
+
+    static let appGroupSuiteName = "group.com.fuelform.app"
+    static let caloriesLeftKey = "ff.caloriesLeft"
+    static let proteinLeftKey = "ff.proteinLeft"
+    static let caloriesGoalKey = "ff.caloriesGoal"
+    static let proteinGoalKey = "ff.proteinGoal"
+
+    // MARK: - Published nutrition
+
+    @Published var caloriesLeft: Double?
+    @Published var proteinLeft: Double?
+    @Published var caloriesGoal: Double?
+    @Published var proteinGoal: Double?
+
+    // MARK: - Init
+
+    override init() {
+        super.init()
+        loadStoredNutrition()
+        activateSession()
+    }
+
+    // MARK: - Session activation
+
+    private func activateSession() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        session.delegate = self
+        session.activate()
+    }
+
+    // MARK: - Stored nutrition (app group, for complications)
+
+    private func loadStoredNutrition() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroupSuiteName) else { return }
+        if defaults.object(forKey: Self.caloriesLeftKey) != nil {
+            caloriesLeft = defaults.double(forKey: Self.caloriesLeftKey)
+        }
+        if defaults.object(forKey: Self.proteinLeftKey) != nil {
+            proteinLeft = defaults.double(forKey: Self.proteinLeftKey)
+        }
+        if defaults.object(forKey: Self.caloriesGoalKey) != nil {
+            caloriesGoal = defaults.double(forKey: Self.caloriesGoalKey)
+        }
+        if defaults.object(forKey: Self.proteinGoalKey) != nil {
+            proteinGoal = defaults.double(forKey: Self.proteinGoalKey)
+        }
+    }
+
+    private func storeNutrition() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroupSuiteName) else { return }
+        if let caloriesLeft {
+            defaults.set(caloriesLeft, forKey: Self.caloriesLeftKey)
+        }
+        if let proteinLeft {
+            defaults.set(proteinLeft, forKey: Self.proteinLeftKey)
+        }
+        if let caloriesGoal {
+            defaults.set(caloriesGoal, forKey: Self.caloriesGoalKey)
+        }
+        if let proteinGoal {
+            defaults.set(proteinGoal, forKey: Self.proteinGoalKey)
+        }
+    }
+
+    // MARK: - Applying nutrition from the phone
+
+    /// Extracts the nutrition values from a phone payload. Pure and
+    /// non-isolated so the WCSession delegate callbacks can use it directly.
+    nonisolated static func nutritionValues(from payload: [String: Any]) -> [String: Double] {
+        // Ignore workout payloads echoing back; only nutrition is applied.
+        if let type = payload["type"] as? String, type == "workout" {
+            return [:]
+        }
+        var values: [String: Double] = [:]
+        for key in ["caloriesLeft", "proteinLeft", "caloriesGoal", "proteinGoal"] {
+            if let double = payload[key] as? Double {
+                values[key] = double
+            } else if let number = payload[key] as? NSNumber {
+                values[key] = number.doubleValue
+            } else if let int = payload[key] as? Int {
+                values[key] = Double(int)
+            }
+        }
+        return values
+    }
+
+    func applyNutrition(_ values: [String: Double]) {
+        guard !values.isEmpty else { return }
+        if let value = values["caloriesLeft"] { caloriesLeft = value }
+        if let value = values["proteinLeft"] { proteinLeft = value }
+        if let value = values["caloriesGoal"] { caloriesGoal = value }
+        if let value = values["proteinGoal"] { proteinGoal = value }
+        storeNutrition()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // MARK: - Sending a finished workout to the phone
+
+    func sendWorkout(start: Date,
+                     end: Date,
+                     activeCalories: Double,
+                     activityName: String,
+                     kind: String,
+                     sets: [[String: Any]]) {
+        let payload: [String: Any] = [
+            "type": "workout",
+            "start": start.timeIntervalSince1970,
+            "end": end.timeIntervalSince1970,
+            "activeCalories": activeCalories,
+            "activityName": activityName,
+            "kind": kind,
+            "sets": sets
+        ]
+        sendToPhone(payload)
+    }
+
+    private func sendToPhone(_ payload: [String: Any]) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        // transferUserInfo is queued and delivered even if the phone app is
+        // not reachable right now, so the workout is not lost.
+        session.transferUserInfo(payload)
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: nil) { _ in
+                // The queued transferUserInfo above is the fallback, so a
+                // failed live message needs no further handling here.
+            }
+        }
+    }
+
+    // MARK: - WCSessionDelegate
+
+    nonisolated func session(_ session: WCSession,
+                             activationDidCompleteWith activationState: WCSessionActivationState,
+                             error: Error?) {
+        guard activationState == .activated else { return }
+        let values = Self.nutritionValues(from: session.latestApplicationContext)
+        guard !values.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            self?.applyNutrition(values)
+        }
+    }
+
+    nonisolated func session(_ session: WCSession,
+                             didReceiveApplicationContext applicationContext: [String: Any]) {
+        let values = Self.nutritionValues(from: applicationContext)
+        guard !values.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            self?.applyNutrition(values)
+        }
+    }
+
+    nonisolated func session(_ session: WCSession,
+                             didReceiveMessage message: [String: Any]) {
+        let values = Self.nutritionValues(from: message)
+        guard !values.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            self?.applyNutrition(values)
+        }
+    }
+
+    nonisolated func session(_ session: WCSession,
+                             didReceiveUserInfo userInfo: [String: Any]) {
+        let values = Self.nutritionValues(from: userInfo)
+        guard !values.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            self?.applyNutrition(values)
+        }
+    }
+}

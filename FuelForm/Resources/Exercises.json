@@ -1,0 +1,3458 @@
+[
+  {
+    "name": "Barbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Barbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Dumbbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Decline Barbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Decline Dumbbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Incline Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Chest Press",
+    "muscleGroup": "Chest",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Dumbbell Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Decline Dumbbell Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Crossover",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Low Cable Crossover",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "High Cable Crossover",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Pec Deck Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Decline Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Wide Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Archer Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Plyometric Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Weighted Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Chest Dip",
+    "muscleGroup": "Chest",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Floor Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Floor Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Spoto Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Board Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Pin Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Landmine Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Svend Press",
+    "muscleGroup": "Chest",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Hex Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Squeeze Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Dumbbell Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Cable Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Standing Cable Chest Press",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Cable Chest Press",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Cable Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Decline Cable Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Machine Chest Press",
+    "muscleGroup": "Chest",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Hammer Strength Chest Press",
+    "muscleGroup": "Chest",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Guillotine Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Grip Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Chest Fly",
+    "muscleGroup": "Chest",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Push Up",
+    "muscleGroup": "Chest",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Landmine Press",
+    "muscleGroup": "Chest",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Deadlift",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Bent Over Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Pendlay Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "T Bar Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Dumbbell Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Chest Supported Dumbbell Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Dumbbell Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Wide Grip Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Close Grip Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Grip Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Straight Arm Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Row",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Cable Row",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Cable Row",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Row",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Machine Row",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Chest Supported Machine Row",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Hammer Strength Row",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Pull Up",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Chin Up",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Wide Grip Pull Up",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Close Grip Pull Up",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Neutral Grip Pull Up",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Weighted Pull Up",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Assisted Pull Up",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Inverted Row",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Rack Pull",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Superman",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Meadows Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kroc Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Yates Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seal Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Helms Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Pullover",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Pullover",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Pullover",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Bent Over Row",
+    "muscleGroup": "Back",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Seated Row",
+    "muscleGroup": "Back",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Row",
+    "muscleGroup": "Back",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Gorilla Row",
+    "muscleGroup": "Back",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Renegade Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Plate Loaded Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "V Bar Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Behind The Neck Lat Pulldown",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Machine Row",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Landmine Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "One Arm Barbell Row",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Shrug",
+    "muscleGroup": "Back",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Shrug",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Shrug Machine",
+    "muscleGroup": "Back",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Shrug",
+    "muscleGroup": "Back",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Pull Apart",
+    "muscleGroup": "Back",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Snow Angel",
+    "muscleGroup": "Back",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Prone Y Raise",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Prone T Raise",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Batwing Row",
+    "muscleGroup": "Back",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Overhead Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Shoulder Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Barbell Overhead Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Dumbbell Shoulder Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Standing Dumbbell Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Arnold Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Military Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Push Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Overhead Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Shoulder Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Front Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Front Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Front Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Plate Front Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Rear Delt Fly",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Rear Delt Fly",
+    "muscleGroup": "Shoulders",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Rear Delt Fly",
+    "muscleGroup": "Shoulders",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Pec Deck",
+    "muscleGroup": "Shoulders",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Bent Over Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Lateral Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Upright Row",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Upright Row",
+    "muscleGroup": "Shoulders",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Upright Row",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Face Pull",
+    "muscleGroup": "Shoulders",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Face Pull",
+    "muscleGroup": "Shoulders",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Bradford Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Z Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Z Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Landmine Shoulder Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Kettlebell Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Bottoms Up Kettlebell Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Lu Raise",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cuban Press",
+    "muscleGroup": "Shoulders",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable External Rotation",
+    "muscleGroup": "Shoulders",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Pike Push Up",
+    "muscleGroup": "Shoulders",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Handstand Push Up",
+    "muscleGroup": "Shoulders",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Alternating Dumbbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Hammer Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Dumbbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Preacher Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Preacher Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Preacher Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Hammer Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Concentration Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Spider Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "EZ Bar Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "EZ Bar Preacher Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Barbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse EZ Bar Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Reverse Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Drag Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Bayesian Cable Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Cable Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Hammer Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Zottman Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cross Body Hammer Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Dumbbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Wide Grip Barbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Close Grip Barbell Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Bicep Curl 21s",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Incline Cable Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Lying Cable Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Bicep Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Plate Loaded Preacher Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Dumbbell Preacher Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Waiter Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cheat Curl",
+    "muscleGroup": "Biceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Tricep Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Rope Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Straight Bar Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "V Bar Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Cable Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Overhead Cable Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Overhead Cable Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Overhead Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Dumbbell Overhead Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Dumbbell Overhead Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "EZ Bar Skull Crusher",
+    "muscleGroup": "Triceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Skull Crusher",
+    "muscleGroup": "Triceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Skull Crusher",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Skull Crusher",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Close Grip Bench Press",
+    "muscleGroup": "Triceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Diamond Push Up",
+    "muscleGroup": "Triceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Tricep Dip",
+    "muscleGroup": "Triceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Bench Dip",
+    "muscleGroup": "Triceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Tricep Dip",
+    "muscleGroup": "Triceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Tricep Kickback",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Kickback",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Tate Press",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "JM Press",
+    "muscleGroup": "Triceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Close Grip Bench Press",
+    "muscleGroup": "Triceps",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Close Grip Floor Press",
+    "muscleGroup": "Triceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Overhead Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Overhead Barbell Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Tricep Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Bodyweight Tricep Extension",
+    "muscleGroup": "Triceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Tiger Bend Push Up",
+    "muscleGroup": "Triceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Grip Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Reverse Grip Pushdown",
+    "muscleGroup": "Triceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Kickback",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "French Press",
+    "muscleGroup": "Triceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Assisted Dip",
+    "muscleGroup": "Triceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Wrist Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Wrist Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Wrist Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Reverse Wrist Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Wrist Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Behind The Back Wrist Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Farmers Carry",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Suitcase Carry",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Plate Pinch",
+    "muscleGroup": "Forearms",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Dead Hang",
+    "muscleGroup": "Forearms",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Towel Hang",
+    "muscleGroup": "Forearms",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Finger Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Hand Gripper",
+    "muscleGroup": "Forearms",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Wrist Roller",
+    "muscleGroup": "Forearms",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Wrist Extension",
+    "muscleGroup": "Forearms",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Wrist Flexion",
+    "muscleGroup": "Forearms",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Pronation",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Supination",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Radial Deviation",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Ulnar Deviation",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Plate Hold",
+    "muscleGroup": "Forearms",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Bottoms Up Hold",
+    "muscleGroup": "Forearms",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Thick Bar Hold",
+    "muscleGroup": "Forearms",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Towel Curl",
+    "muscleGroup": "Forearms",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Back Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Front Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Hack Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Leg Press",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Press",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Leg Extension",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Bulgarian Split Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Bulgarian Split Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Walking Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Forward Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Goblet Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Goblet Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Bodyweight Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Jump Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Box Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Pause Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Zercher Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Safety Bar Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Sissy Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Wall Sit",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Step Up",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Step Up",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Box Step Up",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Lateral Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Curtsy Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Pendulum Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Belt Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "V Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Split Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Sumo Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Narrow Stance Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Heel Elevated Goblet Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cyclist Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Spanish Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Terminal Knee Extension",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Extension",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Walking Barbell Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Stationary Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Deficit Lunge",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Pistol Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Assisted Pistol Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Shrimp Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Narrow Stance Leg Press",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Hack Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Heel Elevated Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Split Squat",
+    "muscleGroup": "Quadriceps",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Stiff Leg Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Stiff Leg Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Lying Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Standing Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Nordic Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Glute Ham Raise",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Pull Through",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Sumo Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Trap Bar Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Deficit Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Snatch Grip Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "B Stance Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Sliding Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Stability Ball Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Good Morning",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Good Morning",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Zercher Good Morning",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Good Morning",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Landmine Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Assisted Nordic Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Razor Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Hamstring Walkout",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Sliding Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "45 Degree Back Extension",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Back Extension",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Hyperextension",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Hyperextension",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Good Morning",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Cable Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Prone Machine Leg Curl",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Romanian Deadlift",
+    "muscleGroup": "Hamstrings",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Glute Bridge",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Glute Bridge",
+    "muscleGroup": "Glutes",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Glute Bridge",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Frog Pump",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Glute Kickback",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Glute Kickback",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Fire Hydrant",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Donkey Kick",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Clamshell",
+    "muscleGroup": "Glutes",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Hip Abduction",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Hip Abduction",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Hip Abduction",
+    "muscleGroup": "Glutes",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Lateral Band Walk",
+    "muscleGroup": "Glutes",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Monster Walk",
+    "muscleGroup": "Glutes",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Swing",
+    "muscleGroup": "Glutes",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "American Kettlebell Swing",
+    "muscleGroup": "Glutes",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Arm Kettlebell Swing",
+    "muscleGroup": "Glutes",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "B Stance Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Elevated Glute Bridge",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Kas Glute Bridge",
+    "muscleGroup": "Glutes",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Glute Bridge March",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Hip Extension",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Cable Kickback",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Banded Fire Hydrant",
+    "muscleGroup": "Glutes",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Glute Medius Kickback",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Lateral Step Up",
+    "muscleGroup": "Glutes",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Wide Stance Leg Press",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Glute Drive Machine",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Banded Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Bodyweight Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Frog Reverse Hyperextension",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Standing Cable Hip Abduction",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Hip Thrust With Pause",
+    "muscleGroup": "Glutes",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Deficit Hip Thrust",
+    "muscleGroup": "Glutes",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Glute Bridge Hold",
+    "muscleGroup": "Glutes",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Donkey Kick",
+    "muscleGroup": "Glutes",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Hip Abduction",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Outer Thigh Machine",
+    "muscleGroup": "Glutes",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Sumo Goblet Squat",
+    "muscleGroup": "Glutes",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Standing Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Bodyweight Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Smith Machine Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Leg Press Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Donkey Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Seated Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Barbell Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Tibialis Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Wall Tibialis Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Single Leg Tibialis Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Hack Squat Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Pogo Jump",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Isometric Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Elevated Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Deficit Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Seated Dumbbell Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Standing Dumbbell Calf Raise",
+    "muscleGroup": "Calves",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Toe Walk",
+    "muscleGroup": "Calves",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Plank",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Side Plank",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Forearm Plank",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "High Plank",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Bicycle Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Reverse Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Sit Up",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Decline Sit Up",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Machine Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Ab Wheel Rollout",
+    "muscleGroup": "Core",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Hanging Leg Raise",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Hanging Knee Raise",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Captain Chair Leg Raise",
+    "muscleGroup": "Core",
+    "equipment": "Machine",
+    "kind": "strength"
+  },
+  {
+    "name": "Lying Leg Raise",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Toe Touch Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Russian Twist",
+    "muscleGroup": "Core",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Russian Twist",
+    "muscleGroup": "Core",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Woodchopper",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Low To High Cable Chop",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "High To Low Cable Chop",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Pallof Press",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Band Pallof Press",
+    "muscleGroup": "Core",
+    "equipment": "Band",
+    "kind": "strength"
+  },
+  {
+    "name": "Dead Bug",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Bird Dog",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Mountain Climber",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Hollow Hold",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Hollow Rock",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "V Up",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Jackknife",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Flutter Kick",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Scissor Kick",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Heel Taps",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Plank Shoulder Tap",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Plank Up Down",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Side Plank Hip Dip",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Copenhagen Plank",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Stir The Pot",
+    "muscleGroup": "Core",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Oblique Crunch",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Side Bend",
+    "muscleGroup": "Core",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cable Side Bend",
+    "muscleGroup": "Core",
+    "equipment": "Cable",
+    "kind": "strength"
+  },
+  {
+    "name": "Dragon Flag",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "L Sit",
+    "muscleGroup": "Core",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Running",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Treadmill Running",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Sprint",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Jogging",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Cycling",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Stationary Bike",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Assault Bike",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Rowing Machine",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Stair Climber",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Elliptical",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Swimming",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Jump Rope",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Battle Ropes",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Burpees",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Jumping Jacks",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "High Knees",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Butt Kicks",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Ski Erg",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Versa Climber",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Arc Trainer",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Recumbent Bike",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Walking",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Incline Walking",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Freestyle Swimming",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Cardio Kickboxing",
+    "muscleGroup": "Cardio",
+    "equipment": "Other",
+    "kind": "cardio"
+  },
+  {
+    "name": "Shadow Boxing",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Skater Jump",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Lateral Hop",
+    "muscleGroup": "Cardio",
+    "equipment": "Bodyweight",
+    "kind": "cardio"
+  },
+  {
+    "name": "Treadmill Walking",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Spin Bike",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Stepper",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Jacob Ladder",
+    "muscleGroup": "Cardio",
+    "equipment": "Machine",
+    "kind": "cardio"
+  },
+  {
+    "name": "Burpee",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Clean and Press",
+    "muscleGroup": "Full Body",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Thruster",
+    "muscleGroup": "Full Body",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Thruster",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Thruster",
+    "muscleGroup": "Full Body",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Turkish Get Up",
+    "muscleGroup": "Full Body",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Turkish Get Up",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Man Maker",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Devil Press",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Bear Complex",
+    "muscleGroup": "Full Body",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Sled Push",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Sled Pull",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Medicine Ball Slam",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Wall Ball",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Box Jump",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Clean and Press",
+    "muscleGroup": "Full Body",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Clean and Press",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Tire Flip",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Sandbag Carry",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Sandbag Clean",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Zercher Carry",
+    "muscleGroup": "Full Body",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Yoke Carry",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Overhead Carry",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Push Up To Row",
+    "muscleGroup": "Full Body",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Burpee Box Jump",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Burpee Pull Up",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Sprawl",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Inchworm",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Bear Crawl",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Crab Walk",
+    "muscleGroup": "Full Body",
+    "equipment": "Bodyweight",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Halo",
+    "muscleGroup": "Full Body",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Battle Rope Wave",
+    "muscleGroup": "Full Body",
+    "equipment": "Other",
+    "kind": "strength"
+  },
+  {
+    "name": "Snatch",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Power Snatch",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Hang Snatch",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Muscle Snatch",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Snatch Balance",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Overhead Squat",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Power Clean",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Hang Clean",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Hang Power Clean",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Muscle Clean",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Clean and Jerk",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Jerk",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Split Jerk",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Push Jerk",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Squat Clean",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Clean Pull",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Snatch Pull",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Snatch Deadlift",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Clean Deadlift",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Dumbbell Snatch",
+    "muscleGroup": "Olympic",
+    "equipment": "Dumbbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Kettlebell Clean",
+    "muscleGroup": "Olympic",
+    "equipment": "Kettlebell",
+    "kind": "strength"
+  },
+  {
+    "name": "Snatch High Pull",
+    "muscleGroup": "Olympic",
+    "equipment": "Barbell",
+    "kind": "strength"
+  },
+  {
+    "name": "Cat Cow",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Childs Pose",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Downward Dog",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Cobra Pose",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Pigeon Pose",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Figure Four Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "90 90 Hip Switch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Hip Flexor Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Couch Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Frog Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Butterfly Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Seated Forward Fold",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Standing Forward Fold",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Open Book Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Thread The Needle",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Band Shoulder Pass Through",
+    "muscleGroup": "Mobility",
+    "equipment": "Band",
+    "kind": "mobility"
+  },
+  {
+    "name": "Doorway Chest Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Cross Body Shoulder Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Lateral Neck Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Chin Tuck",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Ankle Circles",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Wrist Circles",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Shoulder Circles",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Hip Circles",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Worlds Greatest Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Deep Squat Hold",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Jefferson Curl",
+    "muscleGroup": "Mobility",
+    "equipment": "Barbell",
+    "kind": "mobility"
+  },
+  {
+    "name": "Bretzel Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Cossack Squat",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Adductor Rockback",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Prone Press Up",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Scorpion Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Iron Cross Stretch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Arm Circles",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Front To Back Leg Swing",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Side To Side Leg Swing",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Shin Box Switch",
+    "muscleGroup": "Mobility",
+    "equipment": "Bodyweight",
+    "kind": "mobility"
+  },
+  {
+    "name": "Foam Roll Back",
+    "muscleGroup": "Mobility",
+    "equipment": "Other",
+    "kind": "mobility"
+  }
+]

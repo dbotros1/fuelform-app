@@ -1,0 +1,818 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		FF0000000000000000000061 /* FuelFormWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000022 /* FuelFormWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FF0000000000000000000062 /* FuelFormWatchWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000023 /* FuelFormWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FF0000000000000000000081 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FF0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FF0000000000000000000032;
+			remoteInfo = FuelFormWatch;
+		};
+		FF0000000000000000000082 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FF0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FF0000000000000000000033;
+			remoteInfo = FuelFormWatchWidgets;
+		};
+		FF0000000000000000000083 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FF0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FF0000000000000000000031;
+			remoteInfo = FuelForm;
+		};
+		FF0000000000000000000084 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FF0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FF0000000000000000000031;
+			remoteInfo = FuelForm;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FF0000000000000000000044 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				FF0000000000000000000061 /* FuelFormWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000048 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				FF0000000000000000000062 /* FuelFormWatchWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		FF0000000000000000000021 /* FuelForm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FuelForm.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF0000000000000000000022 /* FuelFormWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FuelFormWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF0000000000000000000023 /* FuelFormWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FuelFormWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF0000000000000000000024 /* FuelFormTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FuelFormTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF0000000000000000000025 /* FuelFormUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FuelFormUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF0000000000000000000026 /* FuelForm.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuelForm.entitlements; sourceTree = "<group>"; };
+		FF0000000000000000000027 /* FuelFormWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuelFormWatch.entitlements; sourceTree = "<group>"; };
+		FF0000000000000000000028 /* FuelFormWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuelFormWidgets.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		FF0000000000000000000011 /* FuelForm */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FuelForm;
+			sourceTree = "<group>";
+		};
+		FF0000000000000000000012 /* FuelFormWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FuelFormWatch;
+			sourceTree = "<group>";
+		};
+		FF0000000000000000000013 /* FuelFormWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FuelFormWatchWidgets;
+			sourceTree = "<group>";
+		};
+		FF0000000000000000000014 /* FuelFormTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FuelFormTests;
+			sourceTree = "<group>";
+		};
+		FF0000000000000000000015 /* FuelFormUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FuelFormUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FF0000000000000000000042 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000046 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000050 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000053 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000056 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		FF0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				FF0000000000000000000011 /* FuelForm */,
+				FF0000000000000000000012 /* FuelFormWatch */,
+				FF0000000000000000000013 /* FuelFormWatchWidgets */,
+				FF0000000000000000000014 /* FuelFormTests */,
+				FF0000000000000000000015 /* FuelFormUITests */,
+				FF0000000000000000000004 /* Config */,
+				FF0000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FF0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FF0000000000000000000021 /* FuelForm.app */,
+				FF0000000000000000000022 /* FuelFormWatch.app */,
+				FF0000000000000000000023 /* FuelFormWatchWidgets.appex */,
+				FF0000000000000000000024 /* FuelFormTests.xctest */,
+				FF0000000000000000000025 /* FuelFormUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FF0000000000000000000004 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				FF0000000000000000000026 /* FuelForm.entitlements */,
+				FF0000000000000000000027 /* FuelFormWatch.entitlements */,
+				FF0000000000000000000028 /* FuelFormWidgets.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		FF0000000000000000000031 /* FuelForm */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000092 /* Build configuration list for PBXNativeTarget "FuelForm" */;
+			buildPhases = (
+				FF0000000000000000000041 /* Sources */,
+				FF0000000000000000000042 /* Frameworks */,
+				FF0000000000000000000043 /* Resources */,
+				FF0000000000000000000044 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FF0000000000000000000071 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FF0000000000000000000011 /* FuelForm */,
+			);
+			name = FuelForm;
+			productName = FuelForm;
+			productReference = FF0000000000000000000021 /* FuelForm.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FF0000000000000000000032 /* FuelFormWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000093 /* Build configuration list for PBXNativeTarget "FuelFormWatch" */;
+			buildPhases = (
+				FF0000000000000000000045 /* Sources */,
+				FF0000000000000000000046 /* Frameworks */,
+				FF0000000000000000000047 /* Resources */,
+				FF0000000000000000000048 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FF0000000000000000000072 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FF0000000000000000000012 /* FuelFormWatch */,
+			);
+			name = FuelFormWatch;
+			productName = FuelFormWatch;
+			productReference = FF0000000000000000000022 /* FuelFormWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FF0000000000000000000033 /* FuelFormWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000094 /* Build configuration list for PBXNativeTarget "FuelFormWatchWidgets" */;
+			buildPhases = (
+				FF0000000000000000000049 /* Sources */,
+				FF0000000000000000000050 /* Frameworks */,
+				FF0000000000000000000051 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				FF0000000000000000000013 /* FuelFormWatchWidgets */,
+			);
+			name = FuelFormWatchWidgets;
+			productName = FuelFormWatchWidgets;
+			productReference = FF0000000000000000000023 /* FuelFormWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		FF0000000000000000000034 /* FuelFormTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000095 /* Build configuration list for PBXNativeTarget "FuelFormTests" */;
+			buildPhases = (
+				FF0000000000000000000052 /* Sources */,
+				FF0000000000000000000053 /* Frameworks */,
+				FF0000000000000000000054 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FF0000000000000000000073 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FF0000000000000000000014 /* FuelFormTests */,
+			);
+			name = FuelFormTests;
+			productName = FuelFormTests;
+			productReference = FF0000000000000000000024 /* FuelFormTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		FF0000000000000000000035 /* FuelFormUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000096 /* Build configuration list for PBXNativeTarget "FuelFormUITests" */;
+			buildPhases = (
+				FF0000000000000000000055 /* Sources */,
+				FF0000000000000000000056 /* Frameworks */,
+				FF0000000000000000000057 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FF0000000000000000000074 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FF0000000000000000000015 /* FuelFormUITests */,
+			);
+			name = FuelFormUITests;
+			productName = FuelFormUITests;
+			productReference = FF0000000000000000000025 /* FuelFormUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FF0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					FF0000000000000000000031 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					FF0000000000000000000032 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					FF0000000000000000000033 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					FF0000000000000000000034 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					FF0000000000000000000035 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = FF0000000000000000000031;
+					};
+				};
+			};
+			buildConfigurationList = FF0000000000000000000091 /* Build configuration list for PBXProject "FuelForm" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = FF0000000000000000000002;
+			productRefGroup = FF0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FF0000000000000000000031 /* FuelForm */,
+				FF0000000000000000000032 /* FuelFormWatch */,
+				FF0000000000000000000033 /* FuelFormWatchWidgets */,
+				FF0000000000000000000034 /* FuelFormTests */,
+				FF0000000000000000000035 /* FuelFormUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		FF0000000000000000000043 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000047 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000051 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000054 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000057 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FF0000000000000000000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000045 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000049 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000052 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000055 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		FF0000000000000000000071 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FF0000000000000000000032 /* FuelFormWatch */;
+			targetProxy = FF0000000000000000000081 /* PBXContainerItemProxy */;
+		};
+		FF0000000000000000000072 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FF0000000000000000000033 /* FuelFormWatchWidgets */;
+			targetProxy = FF0000000000000000000082 /* PBXContainerItemProxy */;
+		};
+		FF0000000000000000000073 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FF0000000000000000000031 /* FuelForm */;
+			targetProxy = FF0000000000000000000083 /* PBXContainerItemProxy */;
+		};
+		FF0000000000000000000074 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FF0000000000000000000031 /* FuelForm */;
+			targetProxy = FF0000000000000000000084 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		FF00000000000000000000A1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		FF00000000000000000000A2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		FF00000000000000000000A3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/FuelForm.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FuelForm/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = FuelForm;
+				INFOPLIST_KEY_NSCameraUsageDescription = "FuelForm uses the camera to scan food barcodes so you can log packaged foods fast.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm reads your activity, heart, sleep, workouts, and weight from Apple Health to calculate your true calorie burn and deficit. Your health data never leaves your devices and iCloud.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm saves the workouts, food, water, and weight you log into Apple Health so everything stays in one place.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "FuelForm saves progress photos you choose into your FuelForm library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "FuelForm lets you attach photos to meals and save private progress photos. Photos stay on your device.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIBackgroundModes = fetch;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FF00000000000000000000A4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/FuelForm.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FuelForm/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = FuelForm;
+				INFOPLIST_KEY_NSCameraUsageDescription = "FuelForm uses the camera to scan food barcodes so you can log packaged foods fast.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm reads your activity, heart, sleep, workouts, and weight from Apple Health to calculate your true calorie burn and deficit. Your health data never leaves your devices and iCloud.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm saves the workouts, food, water, and weight you log into Apple Health so everything stays in one place.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "FuelForm saves progress photos you choose into your FuelForm library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "FuelForm lets you attach photos to meals and save private progress photos. Photos stay on your device.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIBackgroundModes = fetch;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FF00000000000000000000A5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWatch.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = FuelForm;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm on Apple Watch reads your heart rate and activity during workouts.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm on Apple Watch saves the workouts you record into Apple Health.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.fuelformapp.app;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		FF00000000000000000000A6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWatch.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = FuelForm;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm on Apple Watch reads your heart rate and activity during workouts.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm on Apple Watch saves the workouts you record into Apple Health.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.fuelformapp.app;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		FF00000000000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWidgets.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FuelFormWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		FF00000000000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWidgets.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FuelFormWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		FF00000000000000000000A9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FuelForm.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FuelForm";
+			};
+			name = Debug;
+		};
+		FF00000000000000000000B0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FuelForm.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FuelForm";
+			};
+			name = Release;
+		};
+		FF00000000000000000000B1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FuelForm;
+			};
+			name = Debug;
+		};
+		FF00000000000000000000B2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AJ2R8YM85J;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fuelformapp.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FuelForm;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		FF0000000000000000000091 /* Build configuration list for PBXProject "FuelForm" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF00000000000000000000A1 /* Debug */,
+				FF00000000000000000000A2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000092 /* Build configuration list for PBXNativeTarget "FuelForm" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF00000000000000000000A3 /* Debug */,
+				FF00000000000000000000A4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000093 /* Build configuration list for PBXNativeTarget "FuelFormWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF00000000000000000000A5 /* Debug */,
+				FF00000000000000000000A6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000094 /* Build configuration list for PBXNativeTarget "FuelFormWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF00000000000000000000A7 /* Debug */,
+				FF00000000000000000000A8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000095 /* Build configuration list for PBXNativeTarget "FuelFormTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF00000000000000000000A9 /* Debug */,
+				FF00000000000000000000B0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000000000000000000096 /* Build configuration list for PBXNativeTarget "FuelFormUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF00000000000000000000B1 /* Debug */,
+				FF00000000000000000000B2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = FF0000000000000000000001 /* Project object */;
+}

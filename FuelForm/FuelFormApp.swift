@@ -1,0 +1,140 @@
+import SwiftUI
+import SwiftData
+
+@main
+struct FuelFormApp: App {
+    let container: ModelContainer
+    @StateObject private var appState = AppState.shared
+
+    init() {
+        let schema = Schema([
+            UserProfile.self, FoodEntry.self, WorkoutSession.self,
+            ExerciseSetEntry.self, WeightEntry.self, MeasurementEntry.self,
+            CustomFood.self, SavedMeal.self, Recipe.self,
+            WorkoutTemplate.self, ProgressPhoto.self, WhoopDay.self,
+        ])
+        let cloudConfig = ModelConfiguration(
+            schema: schema,
+            cloudKitDatabase: .private("iCloud.com.fuelform.app"))
+        if let c = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
+            container = c
+        } else {
+            // Fall back to local-only storage (e.g. CloudKit unavailable).
+            let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            container = try! ModelContainer(for: schema, configurations: [localConfig])
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(appState)
+                .preferredColorScheme(nil)
+                .task { await bootstrap() }
+        }
+        .modelContainer(container)
+    }
+
+    @MainActor
+    private func bootstrap() async {
+        let context = container.mainContext
+        appState.modelContext = context
+        if (try? context.fetch(FetchDescriptor<UserProfile>()))?.first == nil {
+            context.insert(UserProfile())
+            try? context.save()
+        }
+        SeedData.seedTemplatesIfNeeded(context: context)
+        if ProcessInfo.processInfo.arguments.contains("-seedHistory") {
+            SeedData.seedHistory(context: context)
+            if let p = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first {
+                p.onboardingComplete = true
+                p.healthPromptShown = true
+                try? context.save()
+            }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-seedNoHealth") {
+            // Persona: user who declines Apple Health. The permission
+            // sheet is suppressed and authorization is never requested,
+            // so every HealthKit value reads as empty — the app must
+            // still fully work (manual logs, WHOOP, estimates).
+            if let p = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first {
+                p.healthPromptShown = true
+                try? context.save()
+            }
+        }
+        await appState.health.refreshToday()
+        await appState.importHealthWorkouts()
+    }
+}
+
+struct RootView: View {
+    @Query private var profiles: [UserProfile]
+    @EnvironmentObject private var appState: AppState
+    @State private var selectedTab = 0
+    @State private var showQuickLog = false
+    @State private var showHealthPrompt = false
+
+    private var profile: UserProfile? { profiles.first }
+
+    var body: some View {
+        Group {
+            if let profile, profile.onboardingComplete {
+                mainTabs(profile: profile)
+            } else {
+                OnboardingView()
+            }
+        }
+        .sheet(isPresented: $showHealthPrompt) {
+            HealthPermissionView { }
+        }
+        .onChange(of: profile?.onboardingComplete) { _, done in
+            if done == true, let p = profile, !p.healthPromptShown {
+                p.healthPromptShown = true
+                showHealthPrompt = true
+            }
+        }
+    }
+
+    private func mainTabs(profile: UserProfile) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            TabView(selection: $selectedTab) {
+                TodayView()
+                    .tabItem { Label("Today", systemImage: "flame.fill") }
+                    .tag(0)
+                LogView()
+                    .tabItem { Label("Log", systemImage: "plus.circle.fill") }
+                    .tag(1)
+                WorkoutsView()
+                    .tabItem { Label("Workouts", systemImage: "dumbbell.fill") }
+                    .tag(2)
+                NutritionView()
+                    .tabItem { Label("Nutrition", systemImage: "fork.knife") }
+                    .tag(3)
+                ProfileView()
+                    .tabItem { Label("Profile", systemImage: "person.crop.circle.fill") }
+                    .tag(4)
+            }
+            .tint(Color.ffAccent)
+
+            Button {
+                Haptics.tap()
+                showQuickLog = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Color.black)
+                    .frame(width: 56, height: 56)
+                    .background(Color.ffAccent)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+            }
+            .padding(.trailing, 20)
+            .padding(.bottom, 76)
+            .accessibilityLabel("Quick log")
+        }
+        .sheet(isPresented: $showQuickLog) {
+            QuickLogSheet()
+                .presentationDetents([.medium, .large])
+        }
+    }
+}

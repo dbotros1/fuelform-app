@@ -1,0 +1,467 @@
+import SwiftUI
+import SwiftData
+
+/// The deficit screen. One question answered with confidence:
+/// am I in a calorie deficit today, this week, this month?
+struct TodayView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.modelContext) private var context
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
+    @Query(sort: \WorkoutSession.startDate, order: .reverse) private var allWorkouts: [WorkoutSession]
+    @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
+    @Query(sort: \WhoopDay.dayStart, order: .reverse) private var whoopDays: [WhoopDay]
+
+    @State private var burn: BurnResult? = nil
+    @State private var weekSummary: DeficitSummary? = nil
+    @State private var monthSummary: DeficitSummary? = nil
+    @State private var reality: RealityCheck? = nil
+    @State private var insights: [AppState.Insight] = []
+    @State private var showSources = false
+
+    private var profile: UserProfile? { profiles.first }
+    private var currentWeightKg: Double {
+        weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
+    }
+    private var todayStart: Date { Calendar.current.startOfDay(for: Date()) }
+    private var todayFood: [FoodEntry] {
+        allFood.filter { Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
+    }
+    private var eaten: NutrientSet {
+        todayFood.reduce(NutrientSet()) { $0 + $1.nutrients }
+    }
+    private var todayWorkouts: [WorkoutSession] {
+        allWorkouts.filter { Calendar.current.isDate($0.startDate, inSameDayAs: todayStart) }
+    }
+    private var todayWhoop: WhoopDay? {
+        whoopDays.first { Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let profile {
+                        deficitHero(profile: profile)
+                        morningCard(profile: profile)
+                        eatenBurnedRow(profile: profile)
+                        proteinCard(profile: profile)
+                        periodCard(title: "This week", summary: weekSummary)
+                        periodCard(title: "This month", summary: monthSummary)
+                        if let reality {
+                            realityCard(reality)
+                        }
+                        waterCard()
+                        workoutsCard()
+                        ForEach(insights, id: \.title) { insight in
+                            insightCard(insight)
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .ffScreen()
+            .navigationTitle("Today")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Sources") { showSources = true }
+                        .accessibilityLabel("Calorie sources")
+                }
+            }
+            .sheet(isPresented: $showSources) {
+                if let profile {
+                    SourcesView(profile: profile, burn: burn,
+                                currentWeightKg: currentWeightKg)
+                }
+            }
+            .refreshable { await refresh() }
+            .task { await refresh() }
+        }
+    }
+
+    // MARK: - Sections
+
+    private func deficitHero(profile: UserProfile) -> some View {
+        let burned = burn?.totalKcal ?? 0
+        let net = burned - eaten.calories
+        let zone = DeficitEngine.deficitColor(net: net, goal: profile.goal)
+        let color: Color = zone == .deficit ? .ffAccent : (zone == .surplus ? .ffWarning : .ffCarbs)
+        let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
+        let projected = DeficitEngine.projectedEndOfDayBurn(
+            burnSoFar: burned,
+            typicalFractionElapsedByNow: fractionOfDayElapsed())
+        return FFCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(zone == .deficit ? "Deficit" : (zone == .surplus ? "Surplus" : "Maintenance"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.ffTextSecondary)
+                HStack(alignment: .center, spacing: 16) {
+                    MacroRing(fraction: burned > 0 ? eaten.calories / burned : 0,
+                              color: color, size: 92, lineWidth: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(abs(net).ffRounded)
+                            .font(.system(size: 44, weight: .bold))
+                            .foregroundStyle(color)
+                        Text("kcal \(net >= 0 ? "deficit" : "surplus") so far")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.ffTextSecondary)
+                        Text("Projected day: \((projected - eaten.calories) >= 0 ? "+" : "")\((projected - eaten.calories).ffRounded) kcal · Target \(targets.calories.ffRounded)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+                if let label = burn?.sourceLabel {
+                    Text("Burn source: \(label)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func morningCard(profile: UserProfile) -> some View {
+        let recovery = todayWhoop?.recoveryScore
+            ?? recoveryEstimateFromHealth()
+        let sleep = todayWhoop?.sleepHours ?? appState.health.snapshot.sleepHours
+        let strain = todayWhoop?.strain
+        return FFCard {
+            HStack(spacing: 0) {
+                morningStat(title: "Recovery", value: recovery.map { "\(Int($0.rounded()))%" } ?? "—",
+                            symbol: "heart.text.square.fill")
+                Divider().frame(height: 40)
+                morningStat(title: "Sleep", value: sleep.map { "\($0.ffOneDecimal) h" } ?? "—",
+                            symbol: "moon.fill")
+                Divider().frame(height: 40)
+                morningStat(title: "Strain", value: strain.map { $0.ffOneDecimal } ?? "—",
+                            symbol: "bolt.fill")
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func morningStat(title: String, value: String, symbol: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol).foregroundStyle(Color.ffAccent)
+            Text(value).font(.system(size: 20, weight: .bold))
+            Text(title).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title): \(value)")
+    }
+
+    private func recoveryEstimateFromHealth() -> Double? {
+        // Without WHOOP, show a simple readiness estimate from HRV and
+        // resting HR presence — labeled as an estimate in Sources.
+        let snap = appState.health.snapshot
+        guard let hrv = snap.hrvSDNNms, let rhr = snap.restingHeartRateBPM else { return nil }
+        let score = min(99, max(1, (hrv / 1.4) + (70 - rhr)))
+        return score
+    }
+
+    private func eatenBurnedRow(profile: UserProfile) -> some View {
+        let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
+        let remaining = targets.calories - eaten.calories
+        return HStack(spacing: 12) {
+            statCard(title: "Eaten", value: eaten.calories.ffRounded, unit: "kcal")
+            statCard(title: "Burned", value: (burn?.totalKcal ?? 0).ffRounded, unit: "kcal")
+            statCard(title: "Remaining", value: remaining.ffRounded, unit: "kcal",
+                     accent: remaining >= 0 ? Color.ffAccent : Color.ffWarning)
+        }
+    }
+
+    private func statCard(title: String, value: String, unit: String,
+                          accent: Color = .ffTextPrimary) -> some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                Text(value).font(.system(size: 24, weight: .bold)).foregroundStyle(accent)
+                Text(unit).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func proteinCard(profile: UserProfile) -> some View {
+        let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
+        let fraction = targets.protein > 0 ? eaten.protein / targets.protein : 0
+        return FFCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Protein").font(.system(size: 17, weight: .semibold))
+                    Spacer()
+                    Text("\(eaten.protein.ffRounded) / \(targets.protein.ffRounded) g")
+                        .font(.system(size: 15)).foregroundStyle(Color.ffTextSecondary)
+                }
+                ProgressView(value: min(1, fraction))
+                    .tint(Color.ffProtein)
+                    .scaleEffect(x: 1, y: 2.2, anchor: .center)
+                HStack(spacing: 18) {
+                    macroLabel("Carbs", eaten.carbs, targets.carbs, Color.ffCarbs)
+                    macroLabel("Fat", eaten.fat, targets.fat, Color.ffFat)
+                    macroLabel("Fiber", eaten.fiber, 30, Color.ffTextSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Protein \(Int(eaten.protein.rounded())) of \(Int(targets.protein.rounded())) grams")
+    }
+
+    private func macroLabel(_ name: String, _ value: Double, _ goal: Double, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            Text("\(value.ffRounded)/\(goal.ffRounded) g")
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
+        }
+    }
+
+    private func periodCard(title: String, summary: DeficitSummary?) -> some View {
+        FFCard {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                    if let s = summary, s.days > 0 {
+                        Text("\(s.netKcal >= 0 ? "+" : "")\(s.netKcal.ffRounded) kcal")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(s.netKcal >= 0 ? Color.ffAccent : Color.ffWarning)
+                    } else {
+                        Text("Not enough data yet").font(.system(size: 15))
+                    }
+                }
+                Spacer()
+                if let s = summary, s.days > 0 {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Est. fat change")
+                            .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        Text("\(s.estimatedFatLossLb >= 0 ? "−" : "+")\(abs(s.estimatedFatLossLb).ffOneDecimal) lb")
+                            .font(.system(size: 17, weight: .semibold))
+                        Text("estimate").font(.system(size: 13))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func realityCard(_ check: RealityCheck) -> some View {
+        FFCard {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Color.ffCarbs)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Reality check").font(.system(size: 17, weight: .semibold))
+                    Text(check.message).font(.system(size: 15))
+                    Text("Your results and your logs disagree. Targets work better when they match your real trend.")
+                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func waterCard() -> some View {
+        let ml = eaten.waterML
+        return FFCard {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Water").font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                    Text("\(Int(ml.rounded())) ml")
+                        .font(.system(size: 22, weight: .bold))
+                }
+                Spacer()
+                Button {
+                    addWater(250)
+                } label: {
+                    Label("250 ml", systemImage: "plus")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(Color.ffSurfaceRaised)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add 250 milliliters of water")
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func workoutsCard() -> some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Today's workouts").font(.system(size: 17, weight: .semibold))
+                if todayWorkouts.isEmpty {
+                    Text("No workout logged yet today.")
+                        .font(.system(size: 15)).foregroundStyle(Color.ffTextSecondary)
+                }
+                ForEach(todayWorkouts, id: \.id) { s in
+                    HStack {
+                        Image(systemName: "figure.strengthtraining.traditional")
+                            .foregroundStyle(Color.ffAccent)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.title).font(.system(size: 15, weight: .semibold))
+                            Text("\(Int(s.durationSec / 60)) min · \(sourceLabel(s))")
+                                .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        }
+                        Spacer()
+                        if let kcal = s.activeCalories {
+                            Text("\(kcal.ffRounded) kcal").font(.system(size: 15))
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func insightCard(_ insight: AppState.Insight) -> some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(insight.title, systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 17, weight: .semibold))
+                Text(insight.detail).font(.system(size: 15))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - Actions
+
+    private func sourceLabel(_ s: WorkoutSession) -> String {
+        var parts = [s.source.capitalized]
+        if let merged = s.mergedFrom {
+            parts = merged.split(separator: ",").map { $0.capitalized }
+        }
+        return parts.joined(separator: " + ")
+    }
+
+    private func fractionOfDayElapsed() -> Double {
+        let now = Date()
+        let seconds = now.timeIntervalSince(Calendar.current.startOfDay(for: now))
+        // Typical burn curve: about 45% of daily burn happens by midday.
+        let linear = seconds / 86400
+        return min(0.98, max(0.05, linear * 0.92 + 0.04))
+    }
+
+    private func addWater(_ ml: Double) {
+        let e = FoodEntry()
+        e.date = Date()
+        e.dayStart = todayStart
+        e.mealRaw = MealType.snack.rawValue
+        e.name = "Water"
+        e.setNutrients(NutrientSet(waterML: ml))
+        e.source = "manual"
+        context.insert(e)
+        try? context.save()
+        Haptics.success()
+        Task { await appState.health.saveWater(ml: ml, date: Date()) }
+    }
+
+    private func refresh() async {
+        guard let profile else { return }
+        await appState.health.refreshToday()
+        await appState.importHealthWorkouts()
+        await appState.syncWhoop()
+        burn = await appState.todayBurn(profile: profile, currentWeightKg: currentWeightKg)
+        let week = appState.dayEnergySeries(days: 7, profile: profile, currentWeightKg: currentWeightKg)
+        let month = appState.dayEnergySeries(days: 30, profile: profile, currentWeightKg: currentWeightKg)
+        if let b = burn {
+            let todayEnergy = DayEnergy(date: todayStart, burned: b.totalKcal, eaten: eaten.calories)
+            weekSummary = DeficitEngine.summarize(days: week.map(\.day) + [todayEnergy])
+            monthSummary = DeficitEngine.summarize(days: month.map(\.day) + [todayEnergy])
+            if let change = appState.smoothedWeightChange(days: 28) {
+                let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
+                reality = DeficitEngine.realityCheck(days: month.map(\.day) + [todayEnergy],
+                                                     smoothedWeightChangeKg: change,
+                                                     currentCalorieTarget: targets.calories)
+            }
+            appState.pushWatchContext(
+                caloriesLeft: max(0, appState.targets(profile: profile, currentWeightKg: currentWeightKg).calories - eaten.calories),
+                proteinLeft: max(0, appState.targets(profile: profile, currentWeightKg: currentWeightKg).protein - eaten.protein),
+                caloriesGoal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).calories,
+                proteinGoal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).protein)
+        }
+        insights = appState.computeInsights(profile: profile, currentWeightKg: currentWeightKg)
+    }
+}
+
+/// Every calorie number, explained: which source produced it and how.
+struct SourcesView: View {
+    let profile: UserProfile
+    let burn: BurnResult?
+    let currentWeightKg: Double
+    @EnvironmentObject private var appState: AppState
+    @Query(sort: \WhoopDay.dayStart, order: .reverse) private var whoopDays: [WhoopDay]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Today's burn") {
+                    if let burn {
+                        ForEach(burn.breakdown, id: \.label) { line in
+                            HStack {
+                                Text(line.label)
+                                Spacer()
+                                Text("\(line.kcal.ffRounded) kcal")
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                        }
+                        HStack {
+                            Text("Total").fontWeight(.bold)
+                            Spacer()
+                            Text("\(burn.totalKcal.ffRounded) kcal").fontWeight(.bold)
+                        }
+                        Text("Source: \(burn.sourceLabel)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    } else {
+                        Text("No burn data yet. Connect Apple Health or WHOOP, or log a workout.")
+                    }
+                }
+                if let today = whoopDays.first(where: { Calendar.current.isDateInToday($0.dayStart) }),
+                   let kj = today.kilojoules {
+                    Section("WHOOP conversion (debug)") {
+                        Text("WHOOP reports energy in kilojoules.")
+                        HStack { Text("Kilojoules"); Spacer(); Text("\(kj.ffRounded) kJ") }
+                        HStack { Text("Conversion"); Spacer(); Text("÷ 4.184") }
+                        HStack {
+                            Text("Kilocalories"); Spacer()
+                            Text("\((kj / 4.184).ffRounded) kcal")
+                        }
+                        if let strain = today.strain {
+                            HStack { Text("Strain"); Spacer(); Text(strain.ffOneDecimal) }
+                        }
+                    }
+                }
+                Section("How double counting is prevented") {
+                    Text("WHOOP also writes into Apple Health. FuelForm detects WHOOP-sourced Health samples and subtracts them from Watch totals, merges duplicate workouts across WHOOP, Watch, and manual logs, and counts every calorie once.")
+                        .font(.system(size: 15))
+                }
+                Section("Past days") {
+                    ForEach(appState.dayEnergySeries(days: 14, profile: profile,
+                                                     currentWeightKg: currentWeightKg),
+                            id: \.day.date) { item in
+                        HStack {
+                            Text(item.day.date, format: .dateTime.month().day())
+                            Spacer()
+                            Text("\(item.day.burned.ffRounded) kcal · \(item.source)")
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Sources")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,257 @@
+import XCTest
+@testable import FuelForm
+
+final class NutritionMathTests: XCTestCase {
+
+    // MARK: - BMR (Mifflin-St Jeor)
+
+    func testBMRMaleKnownValue() {
+        // 10*80 + 6.25*180 - 5*30 + 5 = 800 + 1125 - 150 + 5 = 1780
+        let value = NutritionMath.bmr(sex: .male, weightKg: 80, heightCm: 180, age: 30)
+        XCTAssertEqual(value, 1780, accuracy: 0.01)
+    }
+
+    func testBMRFemaleKnownValue() {
+        // 10*65 + 6.25*165 - 5*30 - 161 = 650 + 1031.25 - 150 - 161 = 1370.25
+        let value = NutritionMath.bmr(sex: .female, weightKg: 65, heightCm: 165, age: 30)
+        XCTAssertEqual(value, 1370.25, accuracy: 0.01)
+    }
+
+    // MARK: - Activity / TDEE
+
+    func testActivityMultipliers() {
+        XCTAssertEqual(NutritionMath.activityMultiplier(.sedentary), 1.2, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.activityMultiplier(.light), 1.375, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.activityMultiplier(.moderate), 1.55, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.activityMultiplier(.active), 1.725, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.activityMultiplier(.athlete), 1.9, accuracy: 0.0001)
+    }
+
+    func testTDEE() {
+        // 1780 * 1.55 = 2759
+        XCTAssertEqual(NutritionMath.tdee(bmr: 1780, level: .moderate), 2759, accuracy: 0.01)
+        XCTAssertEqual(NutritionMath.tdee(bmr: 1780, level: .sedentary), 2136, accuracy: 0.01)
+    }
+
+    // MARK: - Daily targets
+
+    func testDailyTargetsLose() {
+        // Delta: 0.5 kg/week * 7700 / 7 = 550 kcal/day -> 2759 - 550 = 2209
+        // Protein: 2.2 * 80 = 176 g
+        // Fat: 25% of 2209 = 552.25 kcal / 9 = 61.36 g
+        // Carbs: (2209 - 176*4 - 552.25) / 4 = 952.75 / 4 = 238.1875 g
+        let targets = NutritionMath.dailyTargets(tdee: 2759, goal: .lose, rateKgPerWeek: 0.5, weightKg: 80)
+        XCTAssertEqual(targets.calories, 2209, accuracy: 0.01)
+        XCTAssertEqual(targets.protein, 176, accuracy: 0.01)
+        XCTAssertEqual(targets.fat, 61.36, accuracy: 0.01)
+        XCTAssertEqual(targets.carbs, 238.1875, accuracy: 0.01)
+    }
+
+    func testDailyTargetsMaintain() {
+        // No delta; protein 1.8 * 80 = 144 g
+        let targets = NutritionMath.dailyTargets(tdee: 2600, goal: .maintain, rateKgPerWeek: 0, weightKg: 80)
+        XCTAssertEqual(targets.calories, 2600, accuracy: 0.01)
+        XCTAssertEqual(targets.protein, 144, accuracy: 0.01)
+    }
+
+    func testDailyTargetsGain() {
+        // Delta: 0.25 * 1100 = 275 -> 2600 + 275 = 2875; protein 2.0 * 80 = 160 g
+        let targets = NutritionMath.dailyTargets(tdee: 2600, goal: .gain, rateKgPerWeek: 0.25, weightKg: 80)
+        XCTAssertEqual(targets.calories, 2875, accuracy: 0.01)
+        XCTAssertEqual(targets.protein, 160, accuracy: 0.01)
+    }
+
+    func testDailyTargetsRecomp() {
+        // Recomp eats at TDEE with high protein: 2.2 * 80 = 176 g
+        let targets = NutritionMath.dailyTargets(tdee: 2600, goal: .recomp, rateKgPerWeek: 0.5, weightKg: 80)
+        XCTAssertEqual(targets.calories, 2600, accuracy: 0.01)
+        XCTAssertEqual(targets.protein, 176, accuracy: 0.01)
+    }
+
+    func testDailyTargetsCalorieFloor() {
+        // 1500 - 1.0*1100 = 400, clamped up to the 1200 floor.
+        let targets = NutritionMath.dailyTargets(tdee: 1500, goal: .lose, rateKgPerWeek: 1.0, weightKg: 60)
+        XCTAssertEqual(targets.calories, 1200, accuracy: 0.01)
+    }
+
+    func testDailyTargetsMacrosSumToCalories() {
+        let targets = NutritionMath.dailyTargets(tdee: 2759, goal: .lose, rateKgPerWeek: 0.5, weightKg: 80)
+        let macroCalories = targets.protein * 4 + targets.carbs * 4 + targets.fat * 9
+        XCTAssertEqual(macroCalories, targets.calories, accuracy: 0.5)
+    }
+
+    // MARK: - Adaptive adjustment
+
+    func testAdaptiveLoseMovesTargetDownByAtMost150() {
+        // Estimated TDEE = 2400 - (-0.2 * 1100) = 2620.
+        // Desired for losing 0.5/week = 2620 - 550 = 2070.
+        // Change from 2500 is -430, clamped to -150 -> 2350.
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: 2500, avgDailyIntake: 2400,
+            observedWeightChangeKgPerWeek: -0.2, goal: .lose, rateKgPerWeek: 0.5
+        )
+        XCTAssertEqual(result.newTarget, 2350, accuracy: 0.01)
+        XCTAssertTrue(result.explanation.contains("2,400"))
+        XCTAssertTrue(result.explanation.contains("2,350"))
+    }
+
+    func testAdaptiveGainMovesTargetUpByAtMost150() {
+        // Estimated TDEE = 3000 - (0.1 * 1100) = 2890.
+        // Desired for gaining 0.25/week = 2890 + 275 = 3165.
+        // Change from 2800 is +365, clamped to +150 -> 2950.
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: 2800, avgDailyIntake: 3000,
+            observedWeightChangeKgPerWeek: 0.1, goal: .gain, rateKgPerWeek: 0.25
+        )
+        XCTAssertEqual(result.newTarget, 2950, accuracy: 0.01)
+        XCTAssertTrue(result.explanation.contains("2,950"))
+    }
+
+    func testAdaptiveSignForWeightGainWhileLosing() {
+        // Gaining 0.3/week on 2400 kcal means TDEE is below intake:
+        // estimated TDEE = 2400 - 330 = 2070, so a lose target must drop.
+        // Desired = 2070 - 550 = 1520; change from 2000 is -480 -> clamp -150 -> 1850.
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: 2000, avgDailyIntake: 2400,
+            observedWeightChangeKgPerWeek: 0.3, goal: .lose, rateKgPerWeek: 0.5
+        )
+        XCTAssertEqual(result.newTarget, 1850, accuracy: 0.01)
+        XCTAssertLessThan(result.newTarget, 2000)
+    }
+
+    func testAdaptiveMaintainStaysPutWhenOnTrack() {
+        // Intake 2600, no weight change -> estimated TDEE 2600 = current target.
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: 2600, avgDailyIntake: 2600,
+            observedWeightChangeKgPerWeek: 0, goal: .maintain, rateKgPerWeek: 0
+        )
+        XCTAssertEqual(result.newTarget, 2600, accuracy: 0.01)
+    }
+
+    func testAdaptiveNeverGoesBelow1200() {
+        // Estimated TDEE = 1500 - 0.5*1100 = 950; desired = 950 - 550 = 400.
+        // Change from 1250 clamps to -150 -> 1100, then the floor lifts it to 1200.
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: 1250, avgDailyIntake: 1500,
+            observedWeightChangeKgPerWeek: 0.5, goal: .lose, rateKgPerWeek: 0.5
+        )
+        XCTAssertEqual(result.newTarget, 1200, accuracy: 0.01)
+    }
+
+    func testAdaptiveSmallChangeIsNotClamped() {
+        // Estimated TDEE = 2500 - 0 = 2500; desired (lose 0.25) = 2500 - 275 = 2225.
+        // Change from 2300 is -75, inside the +-150 band -> 2225 exactly.
+        let result = NutritionMath.adaptiveAdjustment(
+            currentTarget: 2300, avgDailyIntake: 2500,
+            observedWeightChangeKgPerWeek: 0, goal: .lose, rateKgPerWeek: 0.25
+        )
+        XCTAssertEqual(result.newTarget, 2225, accuracy: 0.01)
+    }
+
+    // MARK: - Recipes
+
+    func testRecipePerServingFourServings() {
+        let ingredients = [
+            NutrientSet(calories: 800, protein: 40, carbs: 80, fat: 32, fiber: 8, sugar: 4, sodium: 400, waterML: 0),
+            NutrientSet(calories: 400, protein: 20, carbs: 40, fat: 16, fiber: 4, sugar: 2, sodium: 200, waterML: 0),
+        ]
+        // Totals (1200, 60, 120, 48, 12, 6, 600, 0) / 4 = (300, 15, 30, 12, 3, 1.5, 150, 0)
+        let perServing = NutritionMath.recipePerServing(ingredients: ingredients, servings: 4)
+        XCTAssertEqual(perServing.calories, 300, accuracy: 0.001)
+        XCTAssertEqual(perServing.protein, 15, accuracy: 0.001)
+        XCTAssertEqual(perServing.carbs, 30, accuracy: 0.001)
+        XCTAssertEqual(perServing.fat, 12, accuracy: 0.001)
+        XCTAssertEqual(perServing.fiber, 3, accuracy: 0.001)
+        XCTAssertEqual(perServing.sugar, 1.5, accuracy: 0.001)
+        XCTAssertEqual(perServing.sodium, 150, accuracy: 0.001)
+    }
+
+    func testRecipeZeroServingsTreatedAsOne() {
+        let ingredients = [
+            NutrientSet(calories: 800, protein: 40, carbs: 80, fat: 32, fiber: 8, sugar: 4, sodium: 400, waterML: 0),
+            NutrientSet(calories: 400, protein: 20, carbs: 40, fat: 16, fiber: 4, sugar: 2, sodium: 200, waterML: 0),
+        ]
+        let perServing = NutritionMath.recipePerServing(ingredients: ingredients, servings: 0)
+        XCTAssertEqual(perServing.calories, 1200, accuracy: 0.001)
+        XCTAssertEqual(perServing.protein, 60, accuracy: 0.001)
+    }
+
+    func testRecipeNegativeServingsTreatedAsOne() {
+        let ingredients = [NutrientSet(calories: 500, protein: 25, carbs: 50, fat: 20)]
+        let perServing = NutritionMath.recipePerServing(ingredients: ingredients, servings: -3)
+        XCTAssertEqual(perServing.calories, 500, accuracy: 0.001)
+    }
+
+    func testRecipeEmptyIngredients() {
+        let perServing = NutritionMath.recipePerServing(ingredients: [], servings: 4)
+        XCTAssertEqual(perServing, NutrientSet())
+    }
+
+    // MARK: - Ten sample days verification
+
+    /// Field-by-field sum, written out in the test so the check does not
+    /// depend on the `+` operator defined in Contracts.swift.
+    private func add(_ a: NutrientSet, _ b: NutrientSet) -> NutrientSet {
+        return NutrientSet(
+            calories: a.calories + b.calories,
+            protein: a.protein + b.protein,
+            carbs: a.carbs + b.carbs,
+            fat: a.fat + b.fat,
+            fiber: a.fiber + b.fiber,
+            sugar: a.sugar + b.sugar,
+            sodium: a.sodium + b.sodium,
+            waterML: a.waterML + b.waterML
+        )
+    }
+
+    private func sum(_ items: [NutrientSet]) -> NutrientSet {
+        return items.reduce(NutrientSet(), add)
+    }
+
+    /// Shorthand so the day tables below stay readable:
+    /// (calories, protein, carbs, fat, fiber, sugar, sodium, waterML).
+    private func n(_ cal: Double, _ p: Double, _ c: Double, _ f: Double,
+                   _ fi: Double, _ s: Double, _ na: Double, _ w: Double) -> NutrientSet {
+        return NutrientSet(calories: cal, protein: p, carbs: c, fat: f,
+                           fiber: fi, sugar: s, sodium: na, waterML: w)
+    }
+
+    func testTenSampleDaysTotals() {
+        // Each day is breakfast, lunch, dinner. Expected totals were summed
+        // by hand from the rows, e.g. Day 1 calories: 500 + 600 + 700 = 1800,
+        // protein: 30 + 40 + 45 = 115, sodium: 400 + 500 + 600 = 1500.
+        let days: [[NutrientSet]] = [
+            [n(500, 30, 50, 20, 5, 10, 400, 250), n(600, 40, 60, 25, 6, 12, 500, 250), n(700, 45, 70, 30, 7, 14, 600, 500)],
+            [n(450, 25, 55, 18, 4, 20, 300, 240), n(650, 42, 58, 28, 5, 8, 700, 240), n(800, 50, 80, 32, 8, 10, 800, 480)],
+            [n(520, 32, 48, 22, 6, 9, 450, 250), n(580, 38, 62, 24, 4, 11, 550, 250), n(720, 47, 75, 29, 6, 13, 620, 500)],
+            [n(480, 28, 52, 20, 5, 15, 380, 240), n(610, 41, 59, 26, 5, 9, 580, 240), n(690, 44, 72, 31, 7, 12, 610, 480)],
+            [n(510, 31, 49, 21, 6, 10, 420, 250), n(590, 39, 61, 25, 5, 10, 560, 250), n(710, 46, 74, 30, 6, 14, 630, 500)],
+            [n(470, 27, 54, 19, 4, 18, 360, 240), n(640, 43, 57, 27, 5, 8, 690, 240), n(790, 49, 79, 33, 8, 11, 790, 480)],
+            [n(530, 33, 47, 23, 6, 9, 460, 250), n(570, 37, 63, 23, 4, 12, 540, 250), n(730, 48, 76, 28, 6, 13, 640, 500)],
+            [n(490, 29, 51, 20, 5, 14, 390, 240), n(620, 40, 60, 26, 5, 9, 590, 240), n(680, 43, 71, 31, 7, 12, 600, 480)],
+            [n(505, 30, 50, 21, 5, 11, 410, 250), n(595, 39, 61, 25, 5, 10, 565, 250), n(715, 46, 73, 30, 6, 13, 625, 500)],
+            [n(460, 26, 56, 18, 4, 19, 350, 240), n(655, 42, 58, 28, 5, 8, 705, 240), n(805, 51, 81, 32, 8, 10, 810, 480)],
+        ]
+        let expectedDays: [NutrientSet] = [
+            n(1800, 115, 180, 75, 18, 36, 1500, 1000),
+            n(1900, 117, 193, 78, 17, 38, 1800, 960),
+            n(1820, 117, 185, 75, 16, 33, 1620, 1000),
+            n(1780, 113, 183, 77, 17, 36, 1570, 960),
+            n(1810, 116, 184, 76, 17, 34, 1610, 1000),
+            n(1900, 119, 190, 79, 17, 37, 1840, 960),
+            n(1830, 118, 186, 74, 16, 34, 1640, 1000),
+            n(1790, 112, 182, 77, 17, 35, 1580, 960),
+            n(1815, 115, 184, 76, 16, 34, 1600, 1000),
+            n(1920, 119, 195, 78, 17, 37, 1865, 960),
+        ]
+        XCTAssertEqual(days.count, 10)
+        for (index, day) in days.enumerated() {
+            XCTAssertEqual(sum(day), expectedDays[index], "Day \(index + 1) totals")
+        }
+        // Grand total across all ten days, summed from the day totals above:
+        // calories 1800+1900+1820+1780+1810+1900+1830+1790+1815+1920 = 18365,
+        // protein 115+117+117+113+116+119+118+112+115+119 = 1161, etc.
+        let grand = days.flatMap { $0 }.reduce(NutrientSet(), add)
+        XCTAssertEqual(grand, n(18365, 1161, 1862, 765, 168, 354, 16625, 9800))
+    }
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Partial Info.plist: Xcode merges these keys with the generated
+	     ones (GENERATE_INFOPLIST_FILE = YES). It carries only what the
+	     INFOPLIST_KEY_* build settings cannot express: the fuelform://
+	     URL scheme the WHOOP OAuth redirect (fuelform://whoop-callback)
+	     returns to. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.fuelform.app.whoop</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fuelform</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

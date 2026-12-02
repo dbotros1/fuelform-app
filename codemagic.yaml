@@ -1,0 +1,93 @@
+# FuelForm iOS + watchOS build pipelines — Codemagic
+#
+# Two workflows:
+#   ios-tests      — builds the app and runs the full unit + UI test
+#                    suite on an iPhone simulator. No signing needed.
+#                    This is the zero-bug gate: two consecutive clean
+#                    runs of this workflow are required before a build
+#                    is called done.
+#   ios-testflight — signs with the manually uploaded Apple Distribution
+#                    certificate + App Store provisioning profiles and
+#                    uploads to TestFlight via Apple ID + app-specific
+#                    password (the ASC API key route is not enabled on
+#                    Danny's account — same pattern as the other apps).
+#
+# One-time setup is in BUILD.md. Bump CURRENT_PROJECT_VERSION in the
+# Xcode project before every TestFlight build (Codemagic does not
+# auto-increment for this project).
+workflows:
+  ios-tests:
+    name: FuelForm tests (unit + UI, simulator)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      vars:
+        XCODE_PROJECT: "FuelForm.xcodeproj"
+        XCODE_SCHEME: "FuelForm"
+      xcode: latest
+    scripts:
+      - name: Run the full test suite on iPhone 16 Pro simulator
+        script: |
+          xcodebuild test \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+            -resultBundlePath build/TestResults-Pro.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Run unit tests on iPhone SE simulator (small-screen pass)
+        script: |
+          xcodebuild test \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation),OS=latest' \
+            -only-testing:FuelFormTests \
+            -resultBundlePath build/TestResults-SE.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+    artifacts:
+      - build/*.xcresult
+      - /tmp/xcodebuild_logs/*.log
+
+  ios-testflight:
+    name: FuelForm iOS to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      groups:
+        # APPLE_ID and APP_SPECIFIC_PASSWORD (same values as the other
+        # apps' Codemagic variable group).
+        - app_store_credentials
+      vars:
+        # Numeric App Store Connect app ID for FuelForm.
+        # REPLACE after the ASC app record exists (see BUILD.md step 2).
+        APP_STORE_APP_ID: "REPLACE_WITH_APP_STORE_CONNECT_APP_ID"
+        XCODE_PROJECT: "FuelForm.xcodeproj"
+        XCODE_SCHEME: "FuelForm"
+        BUNDLE_ID: "com.fuelformapp.app"
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.fuelformapp.app
+      xcode: latest
+    scripts:
+      - name: Set up a temporary keychain
+        script: |
+          keychain initialize
+      - name: Add the uploaded signing certificate to the keychain
+        script: |
+          keychain add-certificates
+      - name: Apply provisioning profiles to the project
+        script: |
+          xcode-project use-profiles
+      - name: Build the .ipa
+        script: |
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        # Upload only (no submit_to_testflight): Codemagic needs an ASC
+        # API key for the beta-review submit step, and API access is not
+        # enabled on this account. An uploaded build still appears in
+        # TestFlight for internal testing.
+        apple_id: $APPLE_ID
+        password: $APP_SPECIFIC_PASSWORD

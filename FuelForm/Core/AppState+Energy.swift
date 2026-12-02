@@ -1,0 +1,263 @@
+import Foundation
+import SwiftData
+
+/// Energy services: WHOOP sync, burn reconciliation inputs, deficit
+/// summaries, the reality check, and WHOOP × food pattern insights.
+extension AppState {
+
+    // MARK: - WHOOP sync
+
+    /// Pulls the last `days` days from the WHOOP API (when configured and
+    /// connected), upserts WhoopDay rows, and imports WHOOP workouts —
+    /// merging them into existing entries when they duplicate a Watch or
+    /// manual log of the same workout.
+    public func syncWhoop(days: Int = 30) async {
+        guard let context = modelContext, WhoopConfig.isConfigured else { return }
+        let api = WhoopAPI()
+        guard api.isConnected else { return }
+        let end = Date()
+        guard let start = Calendar.current.date(byAdding: .day, value: -days, to: end) else { return }
+        guard let bundles = try? await api.fetchDays(start: start, end: end) else { return }
+
+        let existingDays = (try? context.fetch(FetchDescriptor<WhoopDay>())) ?? []
+        let byDay = Dictionary(existingDays.map { (Calendar.current.startOfDay(for: $0.dayStart), $0) },
+                               uniquingKeysWith: { a, _ in a })
+        for bundle in bundles {
+            let dayStart = Calendar.current.startOfDay(for: bundle.date)
+            let row = byDay[dayStart] ?? {
+                let r = WhoopDay(); r.dayStart = dayStart; context.insert(r); return r
+            }()
+            row.strain = bundle.cycle?.score?.strain
+            row.kilojoules = bundle.cycle?.score?.kilojoules
+            if let c = bundle.cycle {
+                let span = (c.end ?? Date()).timeIntervalSince(c.start) / 3600.0
+                row.coverageFraction = min(1, max(0, span / 24.0))
+                if c.score == nil { row.coverageFraction = 0 }
+            }
+            row.recoveryScore = bundle.recovery?.score?.recoveryScore
+            // An HRV of exactly 0 is corrupt data, not physiology.
+            row.hrvMs = bundle.recovery?.score?.hrvRmssdMilli.flatMap { $0 > 0 ? $0 : nil }
+            row.restingHR = bundle.recovery?.score?.restingHeartRate
+            row.spo2 = bundle.recovery?.score?.spo2Percentage
+            row.skinTempC = bundle.recovery?.score?.skinTempCelsius
+            row.sleepPerformance = bundle.sleep?.score?.sleepPerformancePercentage
+            row.sleepHours = bundle.sleep?.totalSleepHours
+            row.updatedAt = Date()
+
+            for w in bundle.workouts {
+                mergeWhoopWorkout(w, context: context)
+            }
+        }
+        try? context.save()
+    }
+
+    private func mergeWhoopWorkout(_ w: WhoopWorkout, context: ModelContext) {
+        // Corrupt records (end at or before start) are skipped, never stored.
+        guard w.end > w.start else { return }
+        let kind = AppState.kind(forTitle: w.sportName ?? "")
+        let externalID = "whoop:\(w.id)"
+        let existing = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
+        if existing.contains(where: { $0.externalID == externalID }) { return }
+        let candidate = WorkoutFingerprint(start: w.start,
+                                           durationSec: w.end.timeIntervalSince(w.start),
+                                           kind: kind, source: "whoop")
+        for s in existing {
+            let other = WorkoutFingerprint(start: s.startDate, durationSec: s.durationSec,
+                                           kind: AppState.kind(forTitle: s.title), source: s.source)
+            if WorkoutDedupe.isDuplicate(candidate, other) {
+                var merged = Set((s.mergedFrom ?? s.source).split(separator: ",").map(String.init))
+                merged.insert("whoop")
+                s.mergedFrom = merged.sorted().joined(separator: ",")
+                return
+            }
+        }
+        let session = WorkoutSession()
+        session.startDate = w.start
+        session.endDate = w.end
+        session.title = w.sportName ?? "WHOOP Workout"
+        session.source = "whoop"
+        session.externalID = externalID
+        session.activeCalories = w.score.flatMap { s in
+            (s.kilojoules > 0 && s.kilojoules <= 20000) ? s.kilojoules / 4.184 : nil
+        }
+        context.insert(session)
+    }
+
+    // MARK: - Burn inputs (today)
+
+    /// Builds today's reconciliation inputs from live sources.
+    public func todayBurnInputs(profile: UserProfile, currentWeightKg: Double) async -> BurnInputs {
+        guard let context = modelContext else { return BurnInputs() }
+        let snap = health.snapshot
+        let breakdown = await HealthSourceBreakdown.todayWhoopEnergy()
+        let today = Calendar.current.startOfDay(for: Date())
+        let whoopDay = (try? context.fetch(FetchDescriptor<WhoopDay>()))?
+            .first { Calendar.current.isDate($0.dayStart, inSameDayAs: today) }
+
+        // Manual workouts today that match nothing else.
+        let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
+        let todays = sessions.filter { Calendar.current.isDate($0.startDate, inSameDayAs: today) }
+        var manualUnmatched: Double = 0
+        for s in todays where s.source == "manual" {
+            let fp = WorkoutFingerprint(start: s.startDate, durationSec: s.durationSec,
+                                        kind: AppState.kind(forTitle: s.title), source: "manual")
+            let matched = todays.contains { other in
+                other.id != s.id && WorkoutDedupe.isDuplicate(fp,
+                    WorkoutFingerprint(start: other.startDate, durationSec: other.durationSec,
+                                       kind: AppState.kind(forTitle: other.title), source: other.source))
+            }
+            if !matched { manualUnmatched += AppState.estimatedWorkoutKcal(session: s, weightKg: currentWeightKg) }
+        }
+
+        let bmr = NutritionMath.bmr(sex: profile.sex, weightKg: currentWeightKg,
+                                    heightCm: profile.heightCm, age: profile.age)
+        return BurnInputs(
+            whoopTotalKcal: whoopDay?.kcal,
+            whoopCoverageFraction: whoopDay?.coverageFraction ?? 0,
+            watchActiveKcal: snap.activeCalories,
+            watchRestingKcal: snap.restingCalories,
+            healthWhoopActiveKcal: breakdown.whoopActiveKcal,
+            healthWhoopRestingKcal: breakdown.whoopRestingKcal,
+            manualUnmatchedKcal: manualUnmatched,
+            estimatedRestingKcal: bmr)
+    }
+
+    public static func estimatedWorkoutKcal(session: WorkoutSession, weightKg: Double) -> Double {
+        let distance = session.sortedSets.compactMap(\.distanceKm).reduce(0, +)
+        if distance > 0 { return distance * weightKg * 1.02 }
+        let minutes = max(1, session.durationSec / 60)
+        return minutes * weightKg * 0.09   // ≈ moderate strength/cardio mix
+    }
+
+    public func todayBurn(profile: UserProfile, currentWeightKg: Double) async -> BurnResult {
+        let inputs = await todayBurnInputs(profile: profile, currentWeightKg: currentWeightKg)
+        let fraction = profile.conservativeEnabled ? profile.conservativePercent / 100.0 : 1.0
+        let mode = BurnSourceMode(rawValue: profile.burnSourceModeRaw) ?? .smartBlend
+        return Reconciliation.dailyBurn(inputs, mode: mode, conservativeFraction: fraction)
+    }
+
+    // MARK: - Day energy series (week / month / reality check)
+
+    /// Burn for past days: WHOOP total when present, else the reconciled
+    /// live value for today, else a TDEE estimate (labeled in Sources).
+    public func dayEnergySeries(days: Int, profile: UserProfile,
+                                currentWeightKg: Double) -> [(day: DayEnergy, source: String)] {
+        guard let context = modelContext else { return [] }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let foods = (try? context.fetch(FetchDescriptor<FoodEntry>())) ?? []
+        let whoopDays = (try? context.fetch(FetchDescriptor<WhoopDay>())) ?? []
+        let bmr = NutritionMath.bmr(sex: profile.sex, weightKg: currentWeightKg,
+                                    heightCm: profile.heightCm, age: profile.age)
+        let tdee = NutritionMath.tdee(bmr: bmr, level: profile.activity)
+        var out: [(DayEnergy, String)] = []
+        for offset in stride(from: days - 1, through: 0, by: -1) {
+            guard let day = cal.date(byAdding: .day, value: -offset, to: today) else { continue }
+            let eaten = foods.filter { cal.isDate($0.dayStart, inSameDayAs: day) }
+                .reduce(0) { $0 + $1.calories }
+            if let wd = whoopDays.first(where: { cal.isDate($0.dayStart, inSameDayAs: day) }),
+               let kcal = wd.kcal {
+                out.append((DayEnergy(date: day, burned: kcal, eaten: eaten), "WHOOP"))
+            } else if offset > 0 {
+                out.append((DayEnergy(date: day, burned: tdee, eaten: eaten), "Estimate"))
+            }
+        }
+        return out
+    }
+
+    /// Smoothed weight change (kg) over the period: difference between the
+    /// 7-day average weight at the end and at the start (needs >= 14 days
+    /// of weight data to be meaningful; returns nil otherwise).
+    public func smoothedWeightChange(days: Int) -> Double? {
+        guard let context = modelContext else { return nil }
+        let weights = ((try? context.fetch(FetchDescriptor<WeightEntry>())) ?? [])
+            .sorted { $0.date < $1.date }
+        guard let last = weights.last else { return nil }
+        let cal = Calendar.current
+        func avg(endingAt end: Date, span: Int) -> Double? {
+            guard let start = cal.date(byAdding: .day, value: -span, to: end) else { return nil }
+            let slice = weights.filter { $0.date >= start && $0.date <= end }
+            guard slice.count >= 3 else { return nil }
+            return slice.reduce(0) { $0 + $1.weightKg } / Double(slice.count)
+        }
+        guard let endAvg = avg(endingAt: last.date, span: 7),
+              let startDate = cal.date(byAdding: .day, value: -days, to: last.date),
+              let startAvg = avg(endingAt: startDate, span: 7) else { return nil }
+        return endAvg - startAvg
+    }
+
+    // MARK: - Insights (WHOOP × food patterns; 14+ days only)
+
+    public struct Insight: Equatable {
+        public var title: String
+        public var detail: String
+    }
+
+    public func computeInsights(profile: UserProfile, currentWeightKg: Double) -> [Insight] {
+        guard let context = modelContext else { return [] }
+        let cal = Calendar.current
+        let targets = self.targets(profile: profile, currentWeightKg: currentWeightKg)
+        let foods = (try? context.fetch(FetchDescriptor<FoodEntry>())) ?? []
+        let whoopDays = ((try? context.fetch(FetchDescriptor<WhoopDay>())) ?? [])
+            .filter { $0.recoveryScore != nil }
+            .sorted { $0.dayStart < $1.dayStart }
+        var insights: [Insight] = []
+
+        func dayFood(_ day: Date) -> [FoodEntry] {
+            foods.filter { cal.isDate($0.dayStart, inSameDayAs: day) }
+        }
+
+        // Recovery vs yesterday's protein.
+        var hitRec: [Double] = [], missRec: [Double] = []
+        for wd in whoopDays {
+            guard let yesterday = cal.date(byAdding: .day, value: -1, to: wd.dayStart),
+                  let rec = wd.recoveryScore else { continue }
+            let protein = dayFood(yesterday).reduce(0) { $0 + $1.protein }
+            if protein >= targets.protein * 0.9 { hitRec.append(rec) } else { missRec.append(rec) }
+        }
+        if hitRec.count + missRec.count >= 14, !hitRec.isEmpty, !missRec.isEmpty {
+            let a = hitRec.reduce(0, +) / Double(hitRec.count)
+            let b = missRec.reduce(0, +) / Double(missRec.count)
+            insights.append(Insight(
+                title: "Protein and recovery",
+                detail: "On days after you hit your protein target, your average WHOOP recovery is \(Int(a.rounded())) vs \(Int(b.rounded())) after days you missed it. Pattern from \(hitRec.count + missRec.count) days, not medical advice."))
+        }
+
+        // Sleep performance vs last meal time.
+        var earlySleep: [Double] = [], lateSleep: [Double] = []
+        let sleepDays = ((try? context.fetch(FetchDescriptor<WhoopDay>())) ?? [])
+            .filter { $0.sleepPerformance != nil }
+        for wd in sleepDays {
+            guard let perf = wd.sleepPerformance else { continue }
+            let entries = dayFood(wd.dayStart).filter { $0.calories > 0 }
+            guard let lastMeal = entries.map(\.date).max() else { continue }
+            let hour = cal.component(.hour, from: lastMeal)
+            if hour < 20 { earlySleep.append(perf) } else if hour >= 21 { lateSleep.append(perf) }
+        }
+        if earlySleep.count + lateSleep.count >= 14, !earlySleep.isEmpty, !lateSleep.isEmpty {
+            let a = earlySleep.reduce(0, +) / Double(earlySleep.count)
+            let b = lateSleep.reduce(0, +) / Double(lateSleep.count)
+            insights.append(Insight(
+                title: "Late eating and sleep",
+                detail: "Your average sleep performance is \(Int(a.rounded()))% when your last meal is before 8 PM and \(Int(b.rounded()))% when it is after 9 PM. Pattern from \(earlySleep.count + lateSleep.count) days, not medical advice."))
+        }
+
+        // Strain vs intake.
+        var highStrainEaten: [Double] = [], lowStrainEaten: [Double] = []
+        for wd in ((try? context.fetch(FetchDescriptor<WhoopDay>())) ?? []) {
+            guard let strain = wd.strain else { continue }
+            let eaten = dayFood(wd.dayStart).reduce(0) { $0 + $1.calories }
+            guard eaten > 0 else { continue }
+            if strain >= 14 { highStrainEaten.append(eaten) } else if strain <= 10 { lowStrainEaten.append(eaten) }
+        }
+        if highStrainEaten.count + lowStrainEaten.count >= 14,
+           !highStrainEaten.isEmpty, !lowStrainEaten.isEmpty {
+            let a = highStrainEaten.reduce(0, +) / Double(highStrainEaten.count)
+            let b = lowStrainEaten.reduce(0, +) / Double(lowStrainEaten.count)
+            insights.append(Insight(
+                title: "Strain and fueling",
+                detail: "On high-strain days (14+) you average \(Int(a.rounded())) kcal eaten vs \(Int(b.rounded())) on low-strain days (under 10). Your target is \(Int(targets.calories.rounded())) kcal. Pattern, not medical advice."))
+        }
+        return insights
+    }
+}

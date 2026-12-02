@@ -1,0 +1,548 @@
+import Foundation
+
+// MARK: - Public models
+
+public struct FoodSearchResult: Identifiable, Equatable {
+    public let id: String            // "usda:<fdcId>" or "off:<barcode>"
+    public let name: String
+    public let brand: String?
+    public let barcode: String?
+    public let per100g: NutrientSet  // nutrients per 100 g (or 100 ml)
+    public let servingDescription: String?  // e.g. "1 sandwich (250 g)" when known
+    public let servingGrams: Double?
+
+    public init(
+        id: String,
+        name: String,
+        brand: String?,
+        barcode: String?,
+        per100g: NutrientSet,
+        servingDescription: String?,
+        servingGrams: Double?
+    ) {
+        self.id = id
+        self.name = name
+        self.brand = brand
+        self.barcode = barcode
+        self.per100g = per100g
+        self.servingDescription = servingDescription
+        self.servingGrams = servingGrams
+    }
+}
+
+public enum FoodAPIError: Error {
+    case network
+    case decoding
+    case notFound
+    case rateLimited
+}
+
+// MARK: - FoodAPI
+
+public enum FoodAPI {
+
+    /// USDA FoodData Central API key.
+    /// "DEMO_KEY" is rate-limited and shared — Danny will replace it with a
+    /// free personal key from https://fdc.nal.usda.gov/api-key-signup.html
+    public static let usdaAPIKey = "DEMO_KEY"
+
+    private static let usdaSearchEndpoint = "https://api.nal.usda.gov/fdc/v1/foods/search"
+    private static let offSearchEndpoint = "https://world.openfoodfacts.org/cgi/search.pl"
+    private static let offProductEndpoint = "https://world.openfoodfacts.org/api/v2/product"
+
+    private static let offFields = "code,product_name,brands,nutriments,serving_size,serving_quantity"
+
+    // MARK: Search
+
+    /// Searches USDA FoodData Central and Open Food Facts concurrently.
+    /// USDA results come first; duplicates (same lowercase name + brand) are dropped.
+    /// If one source fails, results from the other are still returned.
+    /// Throws only when both sources fail.
+    public static func search(query: String) async throws -> [FoodSearchResult] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        async let usdaResults = fetchUSDASearch(query: trimmed)
+        async let offResults = fetchOFFSearch(query: trimmed)
+
+        var usda: [FoodSearchResult] = []
+        var off: [FoodSearchResult] = []
+        var usdaError: Error?
+        var offError: Error?
+
+        do { usda = try await usdaResults } catch { usdaError = error }
+        do { off = try await offResults } catch { offError = error }
+
+        if usdaError != nil && offError != nil {
+            throw usdaError ?? FoodAPIError.network
+        }
+
+        var seen = Set<String>()
+        var merged: [FoodSearchResult] = []
+        for result in usda + off {
+            let key = result.name.lowercased() + "|" + (result.brand?.lowercased() ?? "")
+            if seen.insert(key).inserted {
+                merged.append(result)
+            }
+        }
+        return merged
+    }
+
+    // MARK: Barcode lookup
+
+    /// Looks up a barcode on Open Food Facts first.
+    /// Falls back to a USDA search by GTIN/UPC when OFF has no usable product.
+    /// Throws `.notFound` when neither source knows the code.
+    public static func lookupBarcode(_ code: String) async throws -> FoodSearchResult {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw FoodAPIError.notFound }
+
+        if let result = try? await fetchOFFProduct(code: trimmed) {
+            return result
+        }
+
+        // Fallback: USDA search using the barcode as the GTIN/UPC query.
+        let candidates = (try? await fetchUSDASearch(query: trimmed)) ?? []
+        if let match = candidates.first(where: { $0.barcode == trimmed }) ?? candidates.first {
+            return match
+        }
+        throw FoodAPIError.notFound
+    }
+
+    // MARK: Pure nutrient helpers (used by tests)
+
+    /// Scales a per-100 g nutrient set to an arbitrary gram amount.
+    public static func nutrients(per100g: NutrientSet, grams: Double) -> NutrientSet {
+        let factor = clamp(grams) / 100.0
+        return NutrientSet(
+            calories: per100g.calories * factor,
+            protein: per100g.protein * factor,
+            carbs: per100g.carbs * factor,
+            fat: per100g.fat * factor,
+            fiber: per100g.fiber * factor,
+            sugar: per100g.sugar * factor,
+            sodium: per100g.sodium * factor,
+            waterML: per100g.waterML * factor
+        )
+    }
+
+    /// Nutrients for `servings` servings of a search result.
+    /// Falls back to a 100 g serving when the result has no serving weight.
+    public static func nutrients(forServing result: FoodSearchResult, servings: Double) -> NutrientSet {
+        let gramsPerServing = result.servingGrams ?? 100
+        return nutrients(per100g: result.per100g, grams: gramsPerServing * clamp(servings))
+    }
+
+    // MARK: - USDA
+
+    private static func fetchUSDASearch(query: String) async throws -> [FoodSearchResult] {
+        guard var components = URLComponents(string: usdaSearchEndpoint) else {
+            throw FoodAPIError.network
+        }
+        components.queryItems = [
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "api_key", value: usdaAPIKey),
+            URLQueryItem(name: "pageSize", value: "15"),
+            URLQueryItem(name: "dataType", value: "Branded"),
+            URLQueryItem(name: "dataType", value: "Foundation"),
+            URLQueryItem(name: "dataType", value: "SR Legacy"),
+        ]
+        guard let url = components.url else { throw FoodAPIError.network }
+
+        let response: USDASearchResponse = try await fetchJSON(url: url)
+        return (response.foods ?? []).compactMap(mapUSDAFood)
+    }
+
+    private static func mapUSDAFood(_ food: USDAFood) -> FoodSearchResult? {
+        let name = (food.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+
+        let brand = firstNonEmpty(food.brandName, food.brandOwner)
+        let servingGrams = usdaServingGrams(food)
+        let servingDescription = usdaServingDescription(food)
+
+        let per100g: NutrientSet
+        if let label = food.labelNutrients, label.hasAnyValue, let grams = servingGrams, grams > 0 {
+            // Branded foods: labelNutrients are per serving — scale to per 100 g.
+            per100g = scale(label.asNutrientSet, fromGrams: grams)
+        } else if let nutrients = food.foodNutrients, !nutrients.isEmpty {
+            // Foundation / SR Legacy (and Branded foodNutrients) are per 100 g.
+            per100g = nutrientSet(fromUSDANutrients: nutrients)
+        } else if let label = food.labelNutrients, label.hasAnyValue {
+            // No usable serving weight: store the per-serving values as-is and
+            // keep the serving weight so serving math still works.
+            per100g = label.asNutrientSet
+        } else {
+            return nil
+        }
+
+        guard per100g.calories > 0 || per100g.protein > 0 else { return nil }
+
+        return FoodSearchResult(
+            id: "usda:\(food.fdcId)",
+            name: name,
+            brand: brand,
+            barcode: firstNonEmpty(food.gtinUpc),
+            per100g: per100g,
+            servingDescription: servingDescription,
+            servingGrams: servingGrams
+        )
+    }
+
+    /// Serving weight in grams. "g" and "ml" are used directly (ml treated as
+    /// grams); "oz" is converted; any other unit falls back to the raw numeric
+    /// serving size so per-serving label values can still be scaled.
+    private static func usdaServingGrams(_ food: USDAFood) -> Double? {
+        guard let size = food.servingSize, size > 0 else { return nil }
+        switch (food.servingSizeUnit ?? "").lowercased() {
+        case "g", "gram", "grams", "ml", "milliliter", "milliliters", "":
+            return size
+        case "oz", "ounce", "ounces":
+            return size * 28.3495
+        default:
+            return size
+        }
+    }
+
+    private static func usdaServingDescription(_ food: USDAFood) -> String? {
+        if let household = firstNonEmpty(food.householdServingFullText) {
+            return household
+        }
+        if let size = food.servingSize, let unit = firstNonEmpty(food.servingSizeUnit) {
+            let sizeText = size == size.rounded()
+                ? String(Int(size))
+                : String(size)
+            return "\(sizeText) \(unit)"
+        }
+        return nil
+    }
+
+    private static func nutrientSet(fromUSDANutrients nutrients: [USDANutrient]) -> NutrientSet {
+        func value(number: String, nameFragments: [String]) -> USDANutrient? {
+            if let byNumber = nutrients.first(where: { $0.nutrientNumber == number }) {
+                return byNumber
+            }
+            return nutrients.first { nutrient in
+                let name = (nutrient.nutrientName ?? "").lowercased()
+                return nameFragments.contains { name.contains($0) }
+            }
+        }
+
+        func grams(_ nutrient: USDANutrient?) -> Double {
+            guard let raw = nutrient?.value else { return 0 }
+            // All macro values are expected in grams; convert mg just in case.
+            if (nutrient?.unitName ?? "").uppercased() == "MG" {
+                return clamp(raw / 1000.0)
+            }
+            return clamp(raw)
+        }
+
+        var calories = 0.0
+        if let energy = value(number: "1008", nameFragments: ["energy"]) {
+            let raw = energy.value ?? 0
+            if (energy.unitName ?? "").uppercased() == "KJ" {
+                calories = clamp(raw / 4.184)
+            } else {
+                calories = clamp(raw)
+            }
+        }
+
+        var sodiumMG = 0.0
+        if let sodium = value(number: "1093", nameFragments: ["sodium"]) {
+            let raw = sodium.value ?? 0
+            if (sodium.unitName ?? "").uppercased() == "G" {
+                sodiumMG = clamp(raw * 1000.0)
+            } else {
+                sodiumMG = clamp(raw) // expected unit: mg
+            }
+        }
+
+        return NutrientSet(
+            calories: calories,
+            protein: grams(value(number: "1003", nameFragments: ["protein"])),
+            carbs: grams(value(number: "1005", nameFragments: ["carbohydrate, by difference", "carbohydrate"])),
+            fat: grams(value(number: "1004", nameFragments: ["total lipid"])),
+            fiber: grams(value(number: "1079", nameFragments: ["fiber, total dietary", "fiber"])),
+            sugar: grams(value(number: "1063", nameFragments: ["total sugars", "sugars, total", "sugars"])),
+            sodium: sodiumMG,
+            waterML: 0
+        )
+    }
+
+    // MARK: - Open Food Facts
+
+    private static func fetchOFFSearch(query: String) async throws -> [FoodSearchResult] {
+        guard var components = URLComponents(string: offSearchEndpoint) else {
+            throw FoodAPIError.network
+        }
+        components.queryItems = [
+            URLQueryItem(name: "action", value: "process"),
+            URLQueryItem(name: "search_terms", value: query),
+            URLQueryItem(name: "json", value: "1"),
+            URLQueryItem(name: "page_size", value: "15"),
+            URLQueryItem(name: "fields", value: offFields),
+        ]
+        guard let url = components.url else { throw FoodAPIError.network }
+
+        let response: OFFSearchResponse = try await fetchJSON(url: url)
+        return (response.products ?? []).compactMap(mapOFFProduct)
+    }
+
+    private static func fetchOFFProduct(code: String) async throws -> FoodSearchResult {
+        guard var components = URLComponents(string: "\(offProductEndpoint)/\(code).json") else {
+            throw FoodAPIError.network
+        }
+        components.queryItems = [
+            URLQueryItem(name: "fields", value: offFields),
+        ]
+        guard let url = components.url else { throw FoodAPIError.network }
+
+        let response: OFFProductResponse = try await fetchJSON(url: url)
+        guard response.status == 1, let product = response.product else {
+            throw FoodAPIError.notFound
+        }
+        guard let result = mapOFFProduct(product, fallbackBarcode: code) else {
+            throw FoodAPIError.notFound
+        }
+        return result
+    }
+
+    private static func mapOFFProduct(_ product: OFFProduct, fallbackBarcode: String? = nil) -> FoodSearchResult? {
+        let name = (product.productName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+
+        let barcode = firstNonEmpty(product.code, fallbackBarcode)
+        guard let nutriments = product.nutriments else { return nil }
+
+        var calories = nutriments.value("energy-kcal_100g") ?? 0
+        if calories == 0, let kilojoules = nutriments.value("energy_100g") {
+            calories = kilojoules / 4.184 // energy_100g is in kJ
+        }
+
+        var sodiumMG = 0.0
+        if let sodiumGrams = nutriments.value("sodium_100g") {
+            sodiumMG = sodiumGrams * 1000.0 // OFF sodium_100g is in grams
+        } else if let saltGrams = nutriments.value("salt_100g") {
+            sodiumMG = (saltGrams / 2.5) * 1000.0 // salt ≈ sodium × 2.5
+        }
+
+        let per100g = NutrientSet(
+            calories: clamp(calories),
+            protein: clamp(nutriments.value("proteins_100g") ?? 0),
+            carbs: clamp(nutriments.value("carbohydrates_100g") ?? 0),
+            fat: clamp(nutriments.value("fat_100g") ?? 0),
+            fiber: clamp(nutriments.value("fiber_100g") ?? 0),
+            sugar: clamp(nutriments.value("sugars_100g") ?? 0),
+            sodium: clamp(sodiumMG),
+            waterML: 0
+        )
+        guard per100g.calories > 0 || per100g.protein > 0 else { return nil }
+
+        let brand = firstNonEmpty(product.brands)?
+            .split(separator: ",")
+            .first
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+
+        return FoodSearchResult(
+            id: "off:\(barcode ?? name.lowercased())",
+            name: name,
+            brand: (brand?.isEmpty == false) ? brand : nil,
+            barcode: barcode,
+            per100g: per100g,
+            servingDescription: firstNonEmpty(product.servingSize),
+            servingGrams: product.servingQuantity?.value.flatMap { $0 > 0 ? $0 : nil }
+        )
+    }
+
+    // MARK: - Networking
+
+    private static func fetchJSON<T: Decodable>(url: URL) async throws -> T {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("FuelForm/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let data: Data
+        do {
+            let (fetched, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse {
+                switch http.statusCode {
+                case 200...299:
+                    break
+                case 404:
+                    throw FoodAPIError.notFound
+                case 429:
+                    throw FoodAPIError.rateLimited
+                default:
+                    throw FoodAPIError.network
+                }
+            }
+            data = fetched
+        } catch let error as FoodAPIError {
+            throw error
+        } catch {
+            throw FoodAPIError.network
+        }
+
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw FoodAPIError.decoding
+        }
+    }
+
+    // MARK: - Small utilities
+
+    /// Clamps NaN / infinity / negative values to 0.
+    private static func clamp(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return max(0, value)
+    }
+
+    private static func scale(_ set: NutrientSet, fromGrams grams: Double) -> NutrientSet {
+        guard grams > 0 else { return set }
+        let factor = 100.0 / grams
+        return NutrientSet(
+            calories: clamp(set.calories * factor),
+            protein: clamp(set.protein * factor),
+            carbs: clamp(set.carbs * factor),
+            fat: clamp(set.fat * factor),
+            fiber: clamp(set.fiber * factor),
+            sugar: clamp(set.sugar * factor),
+            sodium: clamp(set.sodium * factor),
+            waterML: clamp(set.waterML * factor)
+        )
+    }
+
+    private static func firstNonEmpty(_ values: String?...) -> String? {
+        for value in values {
+            if let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return nil
+    }
+}
+
+// MARK: - USDA decoding (private)
+
+private struct USDASearchResponse: Decodable {
+    let foods: [USDAFood]?
+}
+
+private struct USDAFood: Decodable {
+    let fdcId: Int
+    let description: String?
+    let brandOwner: String?
+    let brandName: String?
+    let gtinUpc: String?
+    let servingSize: Double?
+    let servingSizeUnit: String?
+    let householdServingFullText: String?
+    let foodNutrients: [USDANutrient]?
+    let labelNutrients: USDALabelNutrients?
+}
+
+private struct USDANutrient: Decodable {
+    let nutrientName: String?
+    let nutrientNumber: String?
+    let value: Double?
+    let unitName: String?
+}
+
+/// USDA labelNutrients are per serving; sodium is in mg, everything else in g / kcal.
+private struct USDALabelNutrients: Decodable {
+    struct Entry: Decodable {
+        let value: Double?
+    }
+
+    let calories: Entry?
+    let protein: Entry?
+    let carbohydrates: Entry?
+    let fat: Entry?
+    let fiber: Entry?
+    let sugars: Entry?
+    let sodium: Entry?
+
+    var hasAnyValue: Bool {
+        asNutrientSet.calories > 0 || asNutrientSet.protein > 0
+            || asNutrientSet.carbs > 0 || asNutrientSet.fat > 0
+    }
+
+    var asNutrientSet: NutrientSet {
+        func clamped(_ entry: Entry?) -> Double {
+            guard let value = entry?.value, value.isFinite else { return 0 }
+            return max(0, value)
+        }
+        return NutrientSet(
+            calories: clamped(calories),
+            protein: clamped(protein),
+            carbs: clamped(carbohydrates),
+            fat: clamped(fat),
+            fiber: clamped(fiber),
+            sugar: clamped(sugars),
+            sodium: clamped(sodium),
+            waterML: 0
+        )
+    }
+}
+
+// MARK: - Open Food Facts decoding (private)
+
+private struct OFFSearchResponse: Decodable {
+    let products: [OFFProduct]?
+}
+
+private struct OFFProductResponse: Decodable {
+    let status: Int?
+    let product: OFFProduct?
+}
+
+private struct OFFProduct: Decodable {
+    let code: String?
+    let productName: String?
+    let brands: String?
+    let nutriments: OFFNutriments?
+    let servingSize: String?
+    let servingQuantity: FlexibleDouble?
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case productName = "product_name"
+        case brands
+        case nutriments
+        case servingSize = "serving_size"
+        case servingQuantity = "serving_quantity"
+    }
+}
+
+/// OFF nutriments are a loosely typed dictionary; only the keys we use are read,
+/// each tolerating number-or-string values.
+private struct OFFNutriments: Decodable {
+    private let values: [String: FlexibleDouble]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        values = (try? container.decode([String: FlexibleDouble].self)) ?? [:]
+    }
+
+    func value(_ key: String) -> Double? {
+        values[key]?.value
+    }
+}
+
+/// Decodes a JSON number or a numeric string into a Double; anything else is nil.
+private struct FlexibleDouble: Decodable {
+    let value: Double?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Double.self) {
+            value = number
+        } else if let string = try? container.decode(String.self) {
+            value = Double(string)
+        } else {
+            value = nil
+        }
+    }
+}

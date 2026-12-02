@@ -1,0 +1,16 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcresult
+
+# Secrets — NEVER commit. WhoopSecrets.plist holds Danny's WHOOP
+# developer client ID/secret once he registers the developer app.
+WhoopSecrets.plist
+**/WhoopSecrets.plist
+
+# Misc
+.DS_Store
+*.ipa
+*.dSYM.zip

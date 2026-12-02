@@ -1,0 +1,11 @@
+# FuelForm server bits. The iOS app is fully local-first; Netlify hosts
+# the WHOOP webhook receiver plus a mock WHOOP Developer API v2 service
+# (netlify/functions/whoop-oauth.ts, whoop-api.ts, whoop-data.ts,
+# whoop-webhook-fire.ts — see netlify/MOCK-WHOOP.md). Each function
+# declares its own path(s) via `export const config`, so no redirects
+# are needed here.
+[build]
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"

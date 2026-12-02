@@ -1,0 +1,148 @@
+import Foundation
+
+// MARK: - Deficit / surplus math
+//
+// Everything here works off reconciled burn numbers (see
+// Reconciliation.swift) and logged intake. The engine is deliberately
+// plain arithmetic: sums, one projection, and one "reality check" that
+// compares what the trackers predicted against what the scale actually
+// did, so a systematically optimistic wearable cannot quietly stall a
+// cut for months.
+
+/// One day's energy balance. `net` is positive in a deficit.
+public struct DayEnergy: Equatable {
+    public var date: Date
+    public var burned: Double
+    public var eaten: Double
+    public init(date: Date, burned: Double, eaten: Double) {
+        self.date = date
+        self.burned = burned
+        self.eaten = eaten
+    }
+    /// burned − eaten. Positive = deficit, negative = surplus.
+    public var net: Double { burned - eaten }
+}
+
+/// Aggregated balance over a set of days.
+public struct DeficitSummary: Equatable {
+    public var days: Int
+    public var totalBurned: Double
+    public var totalEaten: Double
+    /// Cumulative deficit (+) or surplus (−), in kcal.
+    public var netKcal: Double
+    public var averageDailyNet: Double
+    /// −netKcal / 7700, so a deficit yields a NEGATIVE change (a loss).
+    /// 7700 kcal ≈ 1 kg of body mass — an approximation, used for
+    /// direction and rough magnitude only.
+    public var estimatedWeightChangeKg: Double
+    /// netKcal / 3500 (positive when in deficit). 3500 kcal ≈ 1 lb of
+    /// fat is the classic rule of thumb; the UI labels this an estimate.
+    public var estimatedFatLossLb: Double
+}
+
+/// The result of comparing tracked deficit against measured weight
+/// change. Produced only when the trackers look meaningfully optimistic
+/// during a sustained deficit (see `realityCheck`).
+public struct RealityCheck: Equatable {
+    /// Multiply tracked burn by this to match reality (e.g. 0.88).
+    public var trackedBurnScaleFactor: Double
+    /// How high the tracked burn appears, in whole percent (e.g. 12).
+    public var overestimatePercent: Double
+    /// Suggested new daily calorie target.
+    public var adjustedDailyTarget: Double
+    /// Plain one-sentence summary for the UI.
+    public var message: String
+}
+
+/// Balance zones for coloring a day or period. The names describe the
+/// ENERGY BALANCE itself, not goal progress: `.deficit` always means
+/// burned noticeably more than eaten, `.surplus` the reverse — even for
+/// a gain goal, where a surplus is the aim. Keeping one meaning per
+/// name lets the same colors be reused on every screen.
+public enum DeficitZone: String, Equatable { case deficit, maintenance, surplus }
+
+public enum DeficitEngine {
+
+    /// Straightforward sums over the given days. Empty input yields an
+    /// all-zero summary (no division by zero, no NaN).
+    public static func summarize(days: [DayEnergy]) -> DeficitSummary {
+        let totalBurned = days.reduce(0) { $0 + $1.burned }
+        let totalEaten = days.reduce(0) { $0 + $1.eaten }
+        let net = totalBurned - totalEaten
+        let count = days.count
+        return DeficitSummary(
+            days: count,
+            totalBurned: totalBurned,
+            totalEaten: totalEaten,
+            netKcal: net,
+            averageDailyNet: count > 0 ? net / Double(count) : 0,
+            estimatedWeightChangeKg: -net / 7700,
+            estimatedFatLossLb: net / 3500)
+    }
+
+    /// Projects the full-day burn from the burn so far, given the
+    /// fraction of the day's typical burn that has usually elapsed by
+    /// now (from the user's history). The fraction is clamped to
+    /// 0.05...1 so an early-morning check cannot project an absurd
+    /// total; a zero burn so far projects zero.
+    public static func projectedEndOfDayBurn(burnSoFar: Double,
+                                             typicalFractionElapsedByNow: Double) -> Double {
+        guard burnSoFar > 0 else { return 0 }
+        let fraction = typicalFractionElapsedByNow.isFinite
+            ? min(1, max(0.05, typicalFractionElapsedByNow)) : 1
+        return burnSoFar / fraction
+    }
+
+    /// Compares the tracked deficit with the deficit implied by the
+    /// (smoothed) scale trend. Returns nil unless there is something
+    /// worth correcting:
+    ///  - fewer than 14 days of data — too noisy to judge;
+    ///  - no tracked deficit (predictedDeficit <= 0) — the correction
+    ///    only addresses overestimated burn DURING a deficit;
+    ///  - the gap between predicted and actual is at most 25% of the
+    ///    predicted deficit — trackers and scale agree well enough.
+    ///
+    /// When it does fire, the whole divergence is attributed to burn
+    /// overestimation (intake logging is the user's own record; burn is
+    /// the device estimate), giving a scale factor for tracked burn and
+    /// a calorie target lowered by the average daily divergence,
+    /// floored at 1200 kcal and rounded to the nearest 10.
+    public static func realityCheck(days: [DayEnergy], smoothedWeightChangeKg: Double,
+                                    currentCalorieTarget: Double) -> RealityCheck? {
+        guard days.count >= 14 else { return nil }
+
+        let predictedDeficit = days.reduce(0) { $0 + $1.net }
+        guard predictedDeficit > 0 else { return nil }
+
+        // Losing weight (negative change) means a real deficit happened.
+        let actualDeficit = -smoothedWeightChangeKg * 7700
+        let divergence = predictedDeficit - actualDeficit
+        guard divergence > 0.25 * predictedDeficit else { return nil }
+
+        let totalBurn = days.reduce(0) { $0 + $1.burned }
+        guard totalBurn > 0 else { return nil }
+
+        let scale = min(1, max(0.5, (totalBurn - divergence) / totalBurn))
+        let overestimatePercent = ((1 - scale) * 100).rounded()
+        let lowered = currentCalorieTarget - divergence / Double(days.count)
+        let adjustedDailyTarget = (max(1200, lowered) / 10).rounded() * 10
+        let message = "Your tracked burn appears ~\(Int(overestimatePercent))% high; "
+            + "adjusted target: \(Int(adjustedDailyTarget)) kcal"
+        return RealityCheck(trackedBurnScaleFactor: scale,
+                            overestimatePercent: overestimatePercent,
+                            adjustedDailyTarget: adjustedDailyTarget,
+                            message: message)
+    }
+
+    /// Classifies a net balance for display. Thresholds: ±100 kcal for
+    /// lose / recomp / gain, ±150 kcal for maintain (a wider "close
+    /// enough" band, since maintenance is the goal itself there).
+    /// Gain intentionally uses the same balance semantics as lose —
+    /// see the note on `DeficitZone`.
+    public static func deficitColor(net: Double, goal: GoalType) -> DeficitZone {
+        let threshold: Double = goal == .maintain ? 150 : 100
+        if net > threshold { return .deficit }
+        if net < -threshold { return .surplus }
+        return .maintenance
+    }
+}
