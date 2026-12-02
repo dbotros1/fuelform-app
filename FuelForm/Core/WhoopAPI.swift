@@ -65,6 +65,18 @@ public actor WhoopTokenStore {
 
     // MARK: Keychain primitives
 
+    /// Process-local fallback, used ONLY when the Keychain itself is
+    /// unavailable in the current process. SecItem calls fail with
+    /// errSecMissingEntitlement (-34018) when the binary carries no
+    /// application identifier — exactly the case in CI, where the
+    /// test workflow builds with CODE_SIGNING_ALLOWED=NO. Silently
+    /// dropping the write there made every stored token read back as
+    /// nil and surfaced downstream as a misleading "not connected".
+    /// On any signed build (device, TestFlight, App Store) the
+    /// Keychain works, the fallback is never written, and tokens
+    /// remain Keychain-only.
+    private var memoryFallback: [String: String] = [:]
+
     private func baseQuery(account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -74,6 +86,15 @@ public actor WhoopTokenStore {
     }
 
     private func set(_ value: String, account: String) {
+        if keychainSet(value, account: account) {
+            memoryFallback[account] = nil
+        } else {
+            memoryFallback[account] = value
+        }
+    }
+
+    /// Writes to the Keychain; returns whether the value landed.
+    private func keychainSet(_ value: String, account: String) -> Bool {
         let data = Data(value.utf8)
         let query = baseQuery(account: account)
         let attributes: [String: Any] = [
@@ -81,16 +102,21 @@ public actor WhoopTokenStore {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            var addQuery = query
-            addQuery[kSecValueData as String] = data
-            addQuery[kSecAttrAccessible as String] =
-                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(addQuery as CFDictionary, nil)
-        }
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        var addQuery = query
+        addQuery[kSecValueData as String] = data
+        addQuery[kSecAttrAccessible as String] =
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
     }
 
     private func get(account: String) -> String? {
+        if let value = keychainGet(account: account) { return value }
+        return memoryFallback[account]
+    }
+
+    private func keychainGet(account: String) -> String? {
         var query = baseQuery(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -102,6 +128,7 @@ public actor WhoopTokenStore {
 
     private func delete(account: String) {
         SecItemDelete(baseQuery(account: account) as CFDictionary)
+        memoryFallback[account] = nil
     }
 }
 
@@ -402,7 +429,10 @@ public final class WhoopAPI: @unchecked Sendable {
                 ("end", WhoopDateParser.string(from: end)),
                 ("limit", "25"),
             ]
-            if let nextToken { query.append(("next_token", nextToken)) }
+            // WHOOP v2 is asymmetric here: the response field is
+            // "next_token" (see WhoopPage), but the request query
+            // parameter that consumes it is "nextToken".
+            if let nextToken { query.append(("nextToken", nextToken)) }
             let data = try await authorizedGET(path: path, query: query)
             let page: WhoopPage<Element>
             do {

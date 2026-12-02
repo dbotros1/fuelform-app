@@ -179,6 +179,10 @@ public struct CycleScore: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case strain, kilojoules
+        // The mock server spells the energy field "kilojoule"
+        // (singular); the live API uses "kilojoules". Accept both —
+        // same dual-spelling tolerance as WorkoutScore's zone keys.
+        case kilojoule
         case averageHeartRate = "average_heart_rate"
         case maxHeartRate = "max_heart_rate"
     }
@@ -189,6 +193,18 @@ public struct CycleScore: Decodable, Equatable {
         self.kilojoules = kilojoules
         self.averageHeartRate = averageHeartRate
         self.maxHeartRate = maxHeartRate
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        strain = try container.decodeFlexibleDouble(forKey: .strain)
+        if container.contains(.kilojoules) {
+            kilojoules = try container.decodeFlexibleDouble(forKey: .kilojoules)
+        } else {
+            kilojoules = try container.decodeFlexibleDouble(forKey: .kilojoule)
+        }
+        averageHeartRate = try container.decode(Int.self, forKey: .averageHeartRate)
+        maxHeartRate = try container.decode(Int.self, forKey: .maxHeartRate)
     }
 }
 
@@ -324,6 +340,8 @@ public struct WorkoutScore: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case strain, kilojoules
+        // Singular spelling served by the mock; see CycleScore.
+        case kilojoule
         case averageHeartRate = "average_heart_rate"
         case maxHeartRate = "max_heart_rate"
         case zoneDuration = "zone_duration"
@@ -344,7 +362,11 @@ public struct WorkoutScore: Decodable, Equatable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         strain = try container.decodeFlexibleDouble(forKey: .strain)
-        kilojoules = try container.decodeFlexibleDouble(forKey: .kilojoules)
+        if container.contains(.kilojoules) {
+            kilojoules = try container.decodeFlexibleDouble(forKey: .kilojoules)
+        } else {
+            kilojoules = try container.decodeFlexibleDouble(forKey: .kilojoule)
+        }
         averageHeartRate = try container.decode(Int.self, forKey: .averageHeartRate)
         maxHeartRate = try container.decode(Int.self, forKey: .maxHeartRate)
         if let zones = try container.decodeIfPresent([String: Int].self, forKey: .zoneDuration) {
