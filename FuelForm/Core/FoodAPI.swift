@@ -285,7 +285,7 @@ public enum FoodAPI {
         guard let url = components.url else { throw FoodAPIError.network }
 
         let response: OFFSearchResponse = try await fetchJSON(url: url)
-        return (response.products ?? []).compactMap(mapOFFProduct)
+        return (response.products ?? []).compactMap { mapOFFProduct($0) }
     }
 
     private static func fetchOFFProduct(code: String) async throws -> FoodSearchResult {

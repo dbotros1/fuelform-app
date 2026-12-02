@@ -27,13 +27,12 @@ extension AppState {
             let row = byDay[dayStart] ?? {
                 let r = WhoopDay(); r.dayStart = dayStart; context.insert(r); return r
             }()
-            row.strain = bundle.cycle?.score?.strain
-            row.kilojoules = bundle.cycle?.score?.kilojoules
-            if let c = bundle.cycle {
-                let span = (c.end ?? Date()).timeIntervalSince(c.start) / 3600.0
-                row.coverageFraction = min(1, max(0, span / 24.0))
-                if c.score == nil { row.coverageFraction = 0 }
-            }
+            row.strain = bundle.cycle.score?.strain
+            row.kilojoules = bundle.cycle.score?.kilojoules
+            let c = bundle.cycle
+            let span = (c.end ?? Date()).timeIntervalSince(c.start) / 3600.0
+            row.coverageFraction = min(1, max(0, span / 24.0))
+            if c.score == nil { row.coverageFraction = 0 }
             row.recoveryScore = bundle.recovery?.score?.recoveryScore
             // An HRV of exactly 0 is corrupt data, not physiology.
             row.hrvMs = bundle.recovery?.score?.hrvRmssdMilli.flatMap { $0 > 0 ? $0 : nil }
