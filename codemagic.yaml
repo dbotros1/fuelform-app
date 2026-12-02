@@ -26,20 +26,167 @@ workflows:
         XCODE_SCHEME: "FuelForm"
       xcode: latest
     scripts:
-      - name: Run the full test suite on iPhone 16 Pro simulator
+      - name: Run the full test suite on the largest available iPhone simulator
         script: |
+          set -e
+          # Pick the simulator at runtime: build images change which
+          # iPhone models exist, so never hard-code a model name here.
+          # "largest" = highest-numbered Pro iPhone available, else
+          # the highest-numbered iPhone available.
+          SELECTION=$(python3 - largest <<'PYEOF'
+          import json, re, subprocess, sys
+
+          mode = sys.argv[1]
+          raw = subprocess.run(
+              ["xcrun", "simctl", "list", "devices", "available", "--json"],
+              capture_output=True, text=True)
+          if raw.returncode != 0:
+              sys.stderr.write(
+                  "ERROR: could not list simulators:\n" + raw.stderr + "\n")
+              sys.exit(1)
+
+          data = json.loads(raw.stdout)
+          iphones = []
+          for devices in (data.get("devices") or {}).values():
+              for d in devices or []:
+                  name = d.get("name") or ""
+                  if not name.startswith("iPhone"):
+                      continue
+                  if d.get("isAvailable") is False or d.get("availabilityError"):
+                      continue
+                  udid = d.get("udid")
+                  if not udid:
+                      continue
+                  m = re.search(r"iPhone\s+(\d+)", name)
+                  iphones.append({
+                      "name": name,
+                      "udid": udid,
+                      "number": int(m.group(1)) if m else -1,
+                      "pro": "Pro" in name,
+                      "max": "Max" in name,
+                      "se": name.startswith("iPhone SE"),
+                  })
+
+          if not iphones:
+              sys.stderr.write(
+                  "ERROR: no available iPhone simulator on this build machine.\n")
+              sys.exit(1)
+
+          def rank(d):
+              return (d["number"], 1 if d["max"] else 0, d["name"])
+
+          if mode == "largest":
+              pros = [d for d in iphones if d["pro"]]
+              chosen = sorted(pros or iphones, key=rank)[-1]
+          else:
+              ses = [d for d in iphones if d["se"]]
+              plain = [d for d in iphones
+                       if not d["pro"] and not d["max"] and d["number"] >= 0]
+              if ses:
+                  chosen = sorted(ses, key=rank)[-1]
+              elif plain:
+                  chosen = sorted(plain, key=rank)[0]
+              elif len(iphones) == 1:
+                  chosen = iphones[0]
+              else:
+                  chosen = sorted(iphones, key=rank)[0]
+
+          print(chosen["name"] + "\t" + chosen["udid"])
+          PYEOF
+          )
+          DEVICE_NAME=$(printf '%s' "$SELECTION" | cut -f1)
+          DEVICE_UDID=$(printf '%s' "$SELECTION" | cut -f2)
+          if [ -z "$DEVICE_UDID" ]; then
+            echo "ERROR: simulator selection came back empty."
+            exit 1
+          fi
+          echo "Running full test suite on: $DEVICE_NAME ($DEVICE_UDID)"
           xcodebuild test \
             -project "$XCODE_PROJECT" \
             -scheme "$XCODE_SCHEME" \
-            -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+            -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
             -resultBundlePath build/TestResults-Pro.xcresult \
             CODE_SIGNING_ALLOWED=NO
-      - name: Run unit tests on iPhone SE simulator (small-screen pass)
+      - name: Run unit tests on the smallest available iPhone simulator
         script: |
+          set -e
+          # Pick the simulator at runtime: build images change which
+          # iPhone models exist, so never hard-code a model name here.
+          # "smallest" = an SE model if one exists, else the
+          # lowest-numbered non-Pro, non-Max iPhone available, else
+          # the lowest-numbered iPhone available.
+          SELECTION=$(python3 - smallest <<'PYEOF'
+          import json, re, subprocess, sys
+
+          mode = sys.argv[1]
+          raw = subprocess.run(
+              ["xcrun", "simctl", "list", "devices", "available", "--json"],
+              capture_output=True, text=True)
+          if raw.returncode != 0:
+              sys.stderr.write(
+                  "ERROR: could not list simulators:\n" + raw.stderr + "\n")
+              sys.exit(1)
+
+          data = json.loads(raw.stdout)
+          iphones = []
+          for devices in (data.get("devices") or {}).values():
+              for d in devices or []:
+                  name = d.get("name") or ""
+                  if not name.startswith("iPhone"):
+                      continue
+                  if d.get("isAvailable") is False or d.get("availabilityError"):
+                      continue
+                  udid = d.get("udid")
+                  if not udid:
+                      continue
+                  m = re.search(r"iPhone\s+(\d+)", name)
+                  iphones.append({
+                      "name": name,
+                      "udid": udid,
+                      "number": int(m.group(1)) if m else -1,
+                      "pro": "Pro" in name,
+                      "max": "Max" in name,
+                      "se": name.startswith("iPhone SE"),
+                  })
+
+          if not iphones:
+              sys.stderr.write(
+                  "ERROR: no available iPhone simulator on this build machine.\n")
+              sys.exit(1)
+
+          def rank(d):
+              return (d["number"], 1 if d["max"] else 0, d["name"])
+
+          if mode == "largest":
+              pros = [d for d in iphones if d["pro"]]
+              chosen = sorted(pros or iphones, key=rank)[-1]
+          else:
+              ses = [d for d in iphones if d["se"]]
+              plain = [d for d in iphones
+                       if not d["pro"] and not d["max"] and d["number"] >= 0]
+              if ses:
+                  chosen = sorted(ses, key=rank)[-1]
+              elif plain:
+                  chosen = sorted(plain, key=rank)[0]
+              elif len(iphones) == 1:
+                  chosen = iphones[0]
+              else:
+                  chosen = sorted(iphones, key=rank)[0]
+
+          print(chosen["name"] + "\t" + chosen["udid"])
+          PYEOF
+          )
+          DEVICE_NAME=$(printf '%s' "$SELECTION" | cut -f1)
+          DEVICE_UDID=$(printf '%s' "$SELECTION" | cut -f2)
+          if [ -z "$DEVICE_UDID" ]; then
+            echo "ERROR: simulator selection came back empty."
+            exit 1
+          fi
+          echo "Running unit tests on: $DEVICE_NAME ($DEVICE_UDID)"
           xcodebuild test \
             -project "$XCODE_PROJECT" \
             -scheme "$XCODE_SCHEME" \
-            -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation),OS=latest' \
+            -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
             -only-testing:FuelFormTests \
             -resultBundlePath build/TestResults-SE.xcresult \
             CODE_SIGNING_ALLOWED=NO
