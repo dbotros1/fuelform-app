@@ -65,7 +65,7 @@ extension AppState {
             let other = WorkoutFingerprint(start: s.startDate, durationSec: s.durationSec,
                                            kind: AppState.kind(forTitle: s.title), source: s.source)
             if WorkoutDedupe.isDuplicate(candidate, other) {
-                var merged = Set((s.mergedFrom ?? s.source).split(separator: ",").map(String.init))
+                var merged = Set((s.mergedFrom ?? s.source).split(separator: ",").map { String($0) })
                 merged.insert("whoop")
                 s.mergedFrom = merged.sorted().joined(separator: ",")
                 return

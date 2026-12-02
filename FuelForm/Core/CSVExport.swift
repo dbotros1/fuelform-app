@@ -52,11 +52,11 @@ public enum CSVExport {
             for (i, set) in s.sortedSets.enumerated() {
                 let exerciseText: String = esc(set.exerciseName)
                 let setText: String = String(i + 1)
-                let repsText: String = set.reps.map(String.init) ?? ""
-                let weightText: String = set.weightKg.map(String.init) ?? ""
-                let durationText: String = set.durationSec.map(String.init) ?? ""
-                let distanceText: String = set.distanceKm.map(String.init) ?? ""
-                let rpeText: String = set.rpe.map(String.init) ?? ""
+                let repsText: String = set.reps.map { String($0) } ?? ""
+                let weightText: String = set.weightKg.map { String($0) } ?? ""
+                let durationText: String = set.durationSec.map { String($0) } ?? ""
+                let distanceText: String = set.distanceKm.map { String($0) } ?? ""
+                let rpeText: String = set.rpe.map { String($0) } ?? ""
                 let row: [String] = [startText, endText, titleText, s.source, exerciseText,
                                      setText, repsText, weightText, durationText, distanceText,
                                      rpeText]
@@ -71,7 +71,7 @@ public enum CSVExport {
         for e in entries.sorted(by: { $0.date < $1.date }) {
             let dateText: String = iso.string(from: e.date)
             let weightText: String = String(e.weightKg)
-            let bodyFatText: String = e.bodyFatPct.map(String.init) ?? ""
+            let bodyFatText: String = e.bodyFatPct.map { String($0) } ?? ""
             let row: [String] = [dateText, weightText, bodyFatText]
             lines.append(row.joined(separator: ","))
         }
