@@ -25,7 +25,11 @@ workflows:
   ios-tests:
     name: FuelForm tests (unit + UI, simulator)
     instance_type: mac_mini_m2
-    max_build_duration: 60
+    # 120 (raised Dec 3, 2026): with the StoreKit tests skipped, the
+    # two full-suite cells take ~57 min together, so the 60-minute
+    # cap cut off the one-iOS-back unit cells in build #28 even
+    # though every test that ran had passed.
+    max_build_duration: 120
     environment:
       vars:
         XCODE_PROJECT: "FuelForm.xcodeproj"
