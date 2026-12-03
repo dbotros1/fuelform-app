@@ -78,7 +78,7 @@ final class StoreKitConfigTests: XCTestCase {
     @MainActor
     func testExpiryEndsAccess() async throws {
         let session = try makeSession()
-        try session.buyProduct(identifier: EntitlementResolver.yearlyProductID)
+        try await session.buyProduct(identifier: EntitlementResolver.yearlyProductID)
 
         let manager = EntitlementManager(source: StoreKitEntitlementSource())
         await manager.refresh()
@@ -94,7 +94,7 @@ final class StoreKitConfigTests: XCTestCase {
     @MainActor
     func testRefundEndsAccess() async throws {
         let session = try makeSession()
-        try session.buyProduct(identifier: EntitlementResolver.monthlyProductID)
+        try await session.buyProduct(identifier: EntitlementResolver.monthlyProductID)
 
         let manager = EntitlementManager(source: StoreKitEntitlementSource())
         await manager.refresh()
@@ -107,7 +107,7 @@ final class StoreKitConfigTests: XCTestCase {
             }
         }
         let id = try XCTUnwrap(transactionID)
-        try session.refundTransaction(identifier: id)
+        try session.refundTransaction(identifier: UInt(id))
 
         await manager.refresh()
         XCTAssertFalse(manager.isPro, "a refunded subscription must end Pro access")
