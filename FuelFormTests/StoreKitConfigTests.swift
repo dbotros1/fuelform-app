@@ -66,6 +66,14 @@ final class StoreKitConfigTests: XCTestCase {
         XCTAssertFalse(manager.productsLoadFailed)
         let monthly = try XCTUnwrap(manager.monthlyProduct)
 
+        // StoreKit asks apps to listen for transaction updates
+        // around a purchase; do it here so the purchase below is
+        // observed (and the compiler stays quiet about it).
+        let transactionListener = Task {
+            for await _ in Transaction.updates {}
+        }
+        defer { transactionListener.cancel() }
+
         let outcome = await manager.purchase(monthly)
         XCTAssertEqual(outcome, .success)
         XCTAssertTrue(manager.isPro)

@@ -5,7 +5,13 @@
 #                    suite on an iPhone simulator. No signing needed.
 #                    This is the zero-bug gate: two consecutive clean
 #                    runs of this workflow are required before a build
-#                    is called done.
+#                    is called done. The 11 StoreKit tests are SKIPPED
+#                    here (Danny's decision, Dec 3, 2026): SKTestSession
+#                    cannot run outside a logged-in GUI session, so on
+#                    CI they fail or hang; payments are verified on a
+#                    real phone via TestFlight sandbox instead. Every
+#                    xcodebuild test call below carries the same three
+#                    -skip-testing flags for those 11 tests.
 #   ios-testflight — signs with the manually uploaded Apple Distribution
 #                    certificate + App Store provisioning profiles and
 #                    uploads to TestFlight via Apple ID + app-specific
@@ -204,6 +210,9 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
@@ -212,6 +221,9 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
@@ -233,6 +245,9 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
@@ -241,6 +256,9 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
@@ -262,6 +280,9 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
@@ -270,6 +291,9 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
@@ -291,6 +315,9 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
@@ -299,6 +326,9 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
@@ -320,6 +350,9 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
@@ -328,6 +361,9 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
@@ -349,6 +385,9 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
@@ -357,6 +396,9 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -skip-testing:FuelFormTests/StoreKitConfigTests \
+              -skip-testing:FuelFormUITests/PaywallUITests \
+              -skip-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
