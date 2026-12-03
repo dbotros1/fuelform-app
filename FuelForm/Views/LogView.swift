@@ -111,6 +111,8 @@ struct WaterLogView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @State private var ml: Double = 250
+    /// Double-tap guard: one tap, one entry.
+    @State private var added = false
 
     var body: some View {
         NavigationStack {
@@ -121,6 +123,8 @@ struct WaterLogView: View {
                     .tint(Color.ffAccent)
                     .accessibilityLabel("Water amount in milliliters")
                 FFPrimaryButton(title: "Add water") {
+                    guard !added else { return }
+                    added = true
                     let e = FoodEntry()
                     e.date = Date()
                     e.dayStart = Calendar.current.startOfDay(for: Date())
@@ -156,6 +160,8 @@ struct LogWeightView: View {
     @State private var bodyFatText = ""
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
+    /// Double-tap guard: one tap, one entry.
+    @State private var saved = false
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
@@ -209,10 +215,12 @@ struct LogWeightView: View {
     }
 
     private func save() {
+        guard !saved else { return }
         guard let value = Double(weightText), value > 0, value < 1000 else {
             saveError = "Enter a weight above 0 and below 1000."
             return
         }
+        saved = true
         saveError = nil
         let kg = WeightUnit.kg(from: value, unit: unit)
         let e = WeightEntry()
@@ -238,6 +246,8 @@ struct TypedWorkoutView: View {
     @State private var parsed: ParsedWorkout? = nil
     @State private var error: String? = nil
     @State private var confirmDiscard = false
+    /// Double-tap guard: one tap, one entry.
+    @State private var saved = false
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
@@ -297,12 +307,21 @@ struct TypedWorkoutView: View {
                 }
             }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
-                Button("Discard workout", role: .destructive) { dismiss() }
+                Button("Discard workout", role: .destructive) {
+                    EntryDraftStore.clearWorkoutText()
+                    dismiss()
+                }
                 Button("Keep editing") {}
             } message: {
                 Text("The workout text you typed will be lost.")
             }
             .interactiveDismissDisabled(hasUnsavedInput)
+            // The draft is persisted on every edit and restored on
+            // open, so killing the app mid-entry loses nothing.
+            .onAppear { text = EntryDraftStore.workoutText() }
+            .onChange(of: text) { _, newValue in
+                EntryDraftStore.saveWorkoutText(newValue)
+            }
         }
     }
 
@@ -327,7 +346,9 @@ struct TypedWorkoutView: View {
     }
 
     private func save(_ parsed: ParsedWorkout) {
+        guard !saved else { return }
         guard !parsed.exercises.isEmpty else { return }
+        saved = true
         let now = Date()
         let duration = parsed.totalDurationSec
             ?? parsed.exercises.flatMap(\.sets).compactMap(\.durationSec).reduce(0, +)
@@ -366,6 +387,7 @@ struct TypedWorkoutView: View {
                 try? context.save()
             }
         }
+        EntryDraftStore.clearWorkoutText()
         dismiss()
     }
 }
@@ -381,6 +403,8 @@ struct TypedFoodView: View {
     @State private var items: [ParsedFoodItem] = []
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
+    /// Double-tap guard: one tap, one entry.
+    @State private var saved = false
 
     /// Typed text and parsed items must never vanish silently:
     /// leaving with input present asks first (the same pattern as
@@ -448,20 +472,31 @@ struct TypedFoodView: View {
                 }
             }
             .confirmationDialog("Discard this meal?", isPresented: $confirmDiscard) {
-                Button("Discard meal", role: .destructive) { dismiss() }
+                Button("Discard meal", role: .destructive) {
+                    EntryDraftStore.clearMealText()
+                    dismiss()
+                }
                 Button("Keep editing") {}
             } message: {
                 Text("The meal text you typed will be lost.")
             }
             .interactiveDismissDisabled(hasUnsavedInput)
+            // The draft is persisted on every edit and restored on
+            // open, so killing the app mid-entry loses nothing.
+            .onAppear { text = EntryDraftStore.mealText() }
+            .onChange(of: text) { _, newValue in
+                EntryDraftStore.saveMealText(newValue)
+            }
         }
     }
 
     private func save() {
+        guard !saved else { return }
         guard items.contains(where: { $0.confidence > 0 }) else {
             saveError = "Nothing here has nutrition yet. Search to add the unknown items, or edit the description."
             return
         }
+        saved = true
         saveError = nil
         let now = Date()
         var totals = NutrientSet()
@@ -485,6 +520,7 @@ struct TypedFoodView: View {
                                                carbs: totals.carbs, fat: totals.fat, date: now)
             }
         }
+        EntryDraftStore.clearMealText()
         dismiss()
     }
 }
