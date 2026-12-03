@@ -12,6 +12,14 @@ extension AppState {
     /// merging them into existing entries when they duplicate a Watch or
     /// manual log of the same workout.
     public func syncWhoop(days: Int = 30) async {
+        await syncWhoop(days: days, api: WhoopAPI())
+    }
+
+    /// The sync itself, with the API injected so unit tests can run
+    /// it end to end over a mock transport (mid-pagination failure
+    /// atomicity, retry dedupe). Production always uses the public
+    /// entry point above, which builds the real API.
+    func syncWhoop(days: Int, api: WhoopAPI) async {
         // WHOOP is a FuelForm Pro feature: for free users nothing is
         // fetched, merged, or stored. If the entitlement has not
         // resolved yet (cold launch), resolve it first so a Pro user
@@ -21,7 +29,6 @@ extension AppState {
         }
         guard EntitlementManager.shared.isUnlocked(.whoop) else { return }
         guard let context = modelContext, WhoopConfig.isConfigured else { return }
-        let api = WhoopAPI()
         guard await api.isConnected else { return }
         let end = Date()
         guard let start = Calendar.current.date(byAdding: .day, value: -days, to: end) else { return }

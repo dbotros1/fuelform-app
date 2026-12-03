@@ -356,6 +356,12 @@ public enum FoodAPI {
 
     // MARK: - Networking
 
+    /// Test seam: unit tests substitute a session backed by a mock
+    /// protocol to prove lookup-failure behavior (both providers
+    /// down throws; one down still returns the other's results).
+    /// Production always uses .shared.
+    public static var session: URLSession = .shared
+
     private static func fetchJSON<T: Decodable>(url: URL) async throws -> T {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
@@ -364,7 +370,7 @@ public enum FoodAPI {
 
         let data: Data
         do {
-            let (fetched, response) = try await URLSession.shared.data(for: request)
+            let (fetched, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse {
                 switch http.statusCode {
                 case 200...299:
