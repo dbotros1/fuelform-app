@@ -28,6 +28,15 @@ final class EntitlementManagerTests: XCTestCase {
         }
 
         func currentSnapshots() async -> [TransactionSnapshot] {
+            lockedSnapshots()
+        }
+
+        /// The locked read, in a synchronous helper: NSLock must
+        /// not be locked or unlocked from an async context, so the
+        /// async protocol requirement above forwards here. The
+        /// lock protects exactly the same `snapshots` read as
+        /// before.
+        private func lockedSnapshots() -> [TransactionSnapshot] {
             lock.lock()
             defer { lock.unlock() }
             return snapshots

@@ -254,33 +254,66 @@ public final class HealthKitManager: ObservableObject {
     public func saveWorkout(activityName: String, start: Date, end: Date, activeCalories: Double?) async -> String? {
         guard isAvailable, end > start else { return nil }
         let activityType = Self.activityType(forNameOrKind: activityName)
-        var energy: HKQuantity? = nil
-        if let activeCalories {
-            energy = HKQuantity(unit: .kilocalorie(), doubleValue: activeCalories)
-        }
-        let workout = HKWorkout(
-            activityType: activityType,
-            start: start,
-            end: end,
-            duration: end.timeIntervalSince(start),
-            totalEnergyBurned: energy,
-            totalDistance: nil,
-            metadata: nil
-        )
-        let saved: Bool = await withCheckedContinuation { continuation in
-            store.save(workout) { success, error in
+        // HKWorkoutBuilder replaces the deprecated HKWorkout
+        // initializer: same activity type and start/end (the
+        // builder derives the same duration), energy carried as an
+        // active-energy sample on the workout — which is where a
+        // built workout's totalEnergyBurned comes from — and no
+        // distance or metadata, exactly as before. The finished
+        // workout registers in HealthWriteRegistry the same way.
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = activityType
+        let builder = HKWorkoutBuilder(healthStore: store,
+                                       configuration: configuration,
+                                       device: .local())
+        let began: Bool = await withCheckedContinuation { continuation in
+            builder.beginCollection(withStart: start) { success, error in
                 if let error {
                     Self.debugLog("saveWorkout error: \(error.localizedDescription)")
                 }
                 continuation.resume(returning: success)
             }
         }
-        if saved {
-            HealthWriteRegistry.register(
-                typeIdentifier: HealthWriteRegistry.workoutIdentifier,
-                uuid: workout.uuid)
+        guard began else { return nil }
+        if let activeCalories,
+           let energyType = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) {
+            let sample = HKQuantitySample(
+                type: energyType,
+                quantity: HKQuantity(unit: .kilocalorie(), doubleValue: activeCalories),
+                start: start,
+                end: end)
+            let added: Bool = await withCheckedContinuation { continuation in
+                builder.add([sample]) { success, error in
+                    if let error {
+                        Self.debugLog("saveWorkout error: \(error.localizedDescription)")
+                    }
+                    continuation.resume(returning: success)
+                }
+            }
+            guard added else { return nil }
         }
-        return saved ? workout.uuid.uuidString : nil
+        let ended: Bool = await withCheckedContinuation { continuation in
+            builder.endCollection(withEnd: end) { success, error in
+                if let error {
+                    Self.debugLog("saveWorkout error: \(error.localizedDescription)")
+                }
+                continuation.resume(returning: success)
+            }
+        }
+        guard ended else { return nil }
+        let workout: HKWorkout? = await withCheckedContinuation { continuation in
+            builder.finishWorkout { workout, error in
+                if let error {
+                    Self.debugLog("saveWorkout error: \(error.localizedDescription)")
+                }
+                continuation.resume(returning: workout)
+            }
+        }
+        guard let workout else { return nil }
+        HealthWriteRegistry.register(
+            typeIdentifier: HealthWriteRegistry.workoutIdentifier,
+            uuid: workout.uuid)
+        return workout.uuid.uuidString
     }
 
     public func saveFood(calories: Double, protein: Double, carbs: Double, fat: Double, date: Date) async {
