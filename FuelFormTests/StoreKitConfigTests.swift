@@ -40,7 +40,7 @@ final class StoreKitConfigTests: XCTestCase {
         XCTAssertEqual(yearly.subscription?.subscriptionPeriod.value, 1)
     }
 
-    func testBothPlansCarryASevenDayFreeTrial() async throws {
+    func testBothPlansCarryAFourteenDayFreeTrial() async throws {
         _ = try makeSession()
         let products = try await Product.products(
             for: [EntitlementResolver.monthlyProductID, EntitlementResolver.yearlyProductID])
@@ -50,7 +50,7 @@ final class StoreKitConfigTests: XCTestCase {
                                       "\(product.id) must carry the introductory offer")
             XCTAssertEqual(intro.paymentMode, .freeTrial, product.id)
             XCTAssertEqual(intro.period.unit, .day, product.id)
-            XCTAssertEqual(intro.period.value, 7, product.id)
+            XCTAssertEqual(intro.period.value, 14, product.id)
             XCTAssertEqual(intro.price, Decimal(0), product.id)
         }
     }

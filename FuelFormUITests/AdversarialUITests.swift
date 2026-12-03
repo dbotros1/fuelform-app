@@ -63,7 +63,7 @@ final class AdversarialUITests: XCTestCase {
         app.buttons["Type a workout"].tap()
         let field = app.textFields["Workout description"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
+        tapFieldAndWaitForKeyboardFocus(field)
         field.typeText("bench 99999x8")
         app.buttons["Parse"].tap()
         let nothing = app.staticTexts.matching(
@@ -71,6 +71,28 @@ final class AdversarialUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(nothing.waitForExistence(timeout: 5),
                       "Absurd weight should produce the nothing-could-be-read state")
+    }
+
+    /// typeText fails unless the field actually holds keyboard
+    /// focus, and existence does not imply focus: the field enters
+    /// the accessibility tree while its sheet is still animating,
+    /// and a tap delivered mid-animation can be swallowed, leaving
+    /// the field unfocused ("Neither element nor any descendant has
+    /// keyboard focus"). Tap, wait on the focus state itself, and
+    /// retry the tap once before giving up.
+    private func tapFieldAndWaitForKeyboardFocus(_ field: XCUIElement) {
+        field.tap()
+        if waitForKeyboardFocus(field) { return }
+        field.tap()
+        XCTAssertTrue(waitForKeyboardFocus(field),
+                      "Workout description field never took keyboard focus")
+    }
+
+    private func waitForKeyboardFocus(_ field: XCUIElement) -> Bool {
+        let focused = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == true"),
+            object: field)
+        return XCTWaiter.wait(for: [focused], timeout: 5) == .completed
     }
 
     /// Largest Dynamic Type: the original test waited only for the
