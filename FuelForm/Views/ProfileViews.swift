@@ -186,7 +186,7 @@ struct ProfileView: View {
             }
             .navigationTitle("Profile")
             .sheet(isPresented: $showingHealthPermission) {
-                HealthPermissionView()
+                HealthPermissionView { }
             }
         }
     }

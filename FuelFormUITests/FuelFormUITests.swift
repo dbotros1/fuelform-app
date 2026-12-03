@@ -78,6 +78,7 @@ final class FuelFormUITests: XCTestCase {
     func testTypedFoodFlow() {
         let app = launch(["-seedHistory"])
         app.tabBars.buttons["Log"].tap()
+        screenshot(app, "Log-Tab")
         app.buttons["Type a meal"].tap()
         let field = app.textFields["Meal description"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

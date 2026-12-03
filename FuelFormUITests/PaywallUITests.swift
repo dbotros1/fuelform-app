@@ -28,6 +28,14 @@ final class PaywallUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    private func screenshot(_ app: XCUIApplication, _ name: String) {
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func assertPaywallShown(_ app: XCUIApplication,
                                     file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.staticTexts["Know your true deficit."].waitForExistence(timeout: 8),
@@ -47,6 +55,7 @@ final class PaywallUITests: XCTestCase {
         XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
         whoopRow.tap()
         assertPaywallShown(app)
+        screenshot(app, "Paywall-Plans")
         XCTAssertTrue(app.staticTexts["Yearly"].waitForExistence(timeout: 10),
                       "Yearly plan should load from the StoreKit configuration")
         XCTAssertTrue(app.staticTexts["Monthly"].exists,
