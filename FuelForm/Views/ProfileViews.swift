@@ -38,6 +38,7 @@ struct ProNavRow<Destination: View>: View {
             }
         } else {
             Button {
+                Analytics.track(.paywallViewed(source: Self.paywallSource(for: feature)))
                 entitlements.presentPaywall()
             } label: {
                 HStack {
@@ -45,10 +46,10 @@ struct ProNavRow<Destination: View>: View {
                         .foregroundStyle(Color.ffTextPrimary)
                     Spacer()
                     Text("Pro")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.ff(.footnote, weight: .semibold))
                         .foregroundStyle(Color.black)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                         .background(Color.ffAccent)
                         .clipShape(Capsule())
                 }
@@ -56,10 +57,28 @@ struct ProNavRow<Destination: View>: View {
             .buttonStyle(.plain)
         }
     }
+
+    /// Analytics source token for this row's feature. The taxonomy
+    /// has a fixed token vocabulary; features without their own
+    /// token count as Profile entry points, since the row lives in
+    /// Profile.
+    private static func paywallSource(for feature: ProFeature) -> String {
+        switch feature {
+        case .whoop: return "whoop"
+        case .insights: return "insights"
+        case .weeklyReport: return "weeklyReport"
+        case .csvExport: return "export"
+        case .unlimitedHistory: return "history"
+        case .trueDeficit, .adaptiveTargets, .realityCheck: return "profile"
+        }
+    }
 }
 
 struct ProfileView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    /// Icon column in the Apple Health row; scales with Dynamic
+    /// Type (A29) so the symbol grows with the text beside it.
+    @ScaledMetric(relativeTo: .body) private var rowIconWidth: CGFloat = 24
     @State private var versionTaps = 0
     @State private var showDeveloper = false
     @State private var showingHealthPermission = false
@@ -108,16 +127,16 @@ struct ProfileView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "heart.fill")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.ff(.subheadline, weight: .semibold))
                                     .foregroundStyle(Color.ffAccent)
-                                    .frame(width: 24)
+                                    .frame(width: rowIconWidth)
                                     .accessibilityHidden(true)
                                 Text("Apple Health")
-                                    .font(.system(size: 16))
+                                    .font(.ff(.callout))
                                     .foregroundStyle(Color.ffTextPrimary)
                                 Spacer()
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.ff(.footnote, weight: .semibold))
                                     .foregroundStyle(Color.ffTextSecondary)
                                     .accessibilityHidden(true)
                             }
@@ -164,6 +183,10 @@ struct ProfileView: View {
                             Label("Diagnostics", systemImage: "waveform.path.ecg.rectangle.fill")
                         }
                         .accessibilityIdentifier("profile.diagnosticsRow")
+                        NavigationLink { HelpFeedbackView() } label: {
+                            Label("Help and Feedback", systemImage: "questionmark.circle.fill")
+                        }
+                        .accessibilityIdentifier("profile.helpRow")
                     }
                     Section {
                         Button {
@@ -198,12 +221,12 @@ struct ProfileView: View {
                 .foregroundStyle(Color.ffAccent)
             if case .trial(let expires) = entitlements.status {
                 Text("Free trial. Renews on \(expires.formatted(date: .abbreviated, time: .omitted)) unless cancelled.")
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
             if case .gracePeriod = entitlements.status {
                 Text("There is a problem with your payment method. Update it in your Apple account settings to keep Pro.")
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffWarning)
             }
             Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
@@ -211,6 +234,7 @@ struct ProfileView: View {
             }
         } else {
             Button {
+                Analytics.track(.paywallViewed(source: "profile"))
                 entitlements.presentPaywall()
             } label: {
                 HStack {
@@ -218,19 +242,19 @@ struct ProfileView: View {
                         .foregroundStyle(Color.ffTextPrimary)
                     Spacer()
                     Text("7 days free")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.ff(.footnote, weight: .semibold))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
             }
             .buttonStyle(.plain)
             if case .expired = entitlements.status {
                 Text("Your subscription has ended. Renew to turn Pro features back on.")
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
             if case .revoked = entitlements.status {
                 Text("Your subscription was refunded, so Pro features are off.")
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
         }
@@ -266,7 +290,7 @@ struct ProfileView: View {
                 Text("Use email instead")
             }
             Text("There is no FuelForm server. Your profile and logs are stored on this device and in your own private iCloud, whichever way you sign in, so they stay yours and sync between your devices. Email sign-in simply labels this profile with your email address.")
-                .font(.system(size: 13))
+                .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
         }
     }
@@ -322,6 +346,11 @@ struct GoalsEditorView: View {
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
     @State private var heightFeet = ""
     @State private var suggestion: (target: Double, explanation: String)? = nil
+    /// Numeric entry field widths; they scale with Dynamic Type
+    /// (A29) so digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var heightFieldWidth: CGFloat = 80
+    @ScaledMetric(relativeTo: .body) private var rateFieldWidth: CGFloat = 70
+    @ScaledMetric(relativeTo: .body) private var overrideFieldWidth: CGFloat = 90
 
     private var currentWeightKg: Double { weights.first?.weightKg ?? 80 }
     private var targets: AppState.Targets {
@@ -342,7 +371,7 @@ struct GoalsEditorView: View {
                     TextField("178", value: $profile.heightCm, format: .number)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 80)
+                        .frame(width: heightFieldWidth)
                 }
                 Picker("Activity", selection: $profile.activityRaw) {
                     ForEach(ActivityLevel.allCases, id: \.rawValue) { level in
@@ -350,7 +379,7 @@ struct GoalsEditorView: View {
                     }
                 }
                 Text(profile.activity.detail)
-                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             Section("Goal") {
                 Picker("Goal", selection: $profile.goalRaw) {
@@ -368,7 +397,7 @@ struct GoalsEditorView: View {
                                   format: .number)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 70)
+                            .frame(width: rateFieldWidth)
                     }
                 }
                 Picker("Weight unit", selection: $profile.unitRaw) {
@@ -388,7 +417,7 @@ struct GoalsEditorView: View {
                         .accessibilityLabel("Override calories")
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
+                        .frame(width: overrideFieldWidth)
                 }
                 HStack {
                     Text("Override protein (g)")
@@ -397,28 +426,31 @@ struct GoalsEditorView: View {
                         .accessibilityLabel("Override protein in grams")
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 90)
+                        .frame(width: overrideFieldWidth)
                 }
             }
             Section("Adaptive targets") {
                 if entitlements.isUnlocked(.adaptiveTargets) {
                     Toggle("Adjust weekly from my real trend", isOn: $profile.adaptiveEnabled)
                     Text("FuelForm compares your actual weight trend with your intake and nudges the calorie target, like MacroFactor. It never changes anything without showing you.")
-                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     Button("Check this week's adjustment") { computeSuggestion() }
                     if let s = suggestion {
-                        Text(s.explanation).font(.system(size: 15))
+                        Text(s.explanation).font(.ff(.subheadline))
                         Button("Set my target to \(s.target.ffRounded) kcal") {
                             profile.calorieTargetOverride = s.target
                             suggestion = nil
                         }
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.ff(.callout, weight: .semibold))
                     }
                 } else {
                     Text("Adaptive targets compare your real weight trend with your intake and suggest a corrected target each week. Part of FuelForm Pro.")
-                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
-                    Button("See FuelForm Pro") { entitlements.presentPaywall() }
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+                    Button("See FuelForm Pro") {
+                        Analytics.track(.paywallViewed(source: "profile"))
+                        entitlements.presentPaywall()
+                    }
+                        .font(.ff(.callout, weight: .semibold))
                 }
             }
         }
@@ -474,7 +506,7 @@ struct BurnSettingsView: View {
                 }
                 .pickerStyle(.inline)
                 Text("Smart Blend uses WHOOP for your 24-hour total and Apple Watch only for time WHOOP was not worn. WHOOP samples inside Apple Health are always excluded so nothing counts twice.")
-                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             Section("Conservative mode") {
                 Toggle("Count only part of exercise calories", isOn: $profile.conservativeEnabled)
@@ -483,7 +515,7 @@ struct BurnSettingsView: View {
                         Text("Count \(Int(profile.conservativePercent))% of exercise calories")
                     }
                     Text("Trackers overestimate burn. Conservative mode discounts the exercise portion of your burn, never your resting burn.")
-                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
         }
@@ -514,7 +546,7 @@ struct WhoopConnectView: View {
                 if !WhoopConfig.isConfigured {
                     Label("WHOOP connection is not set up yet", systemImage: "exclamationmark.circle")
                     Text("FuelForm needs a free WHOOP developer app (client ID and secret) before anyone can connect. Once those exist, connecting here takes one sign-in. The app works fully without WHOOP.")
-                        .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
                 } else if connected {
                     Label("Connected to WHOOP", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.ffAccent)
@@ -527,13 +559,13 @@ struct WhoopConnectView: View {
                     }
                 } else {
                     Text("Connect your WHOOP to bring recovery, strain, sleep, and total daily burn into your deficit numbers.")
-                        .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
                     Button("Connect WHOOP") { connect() }
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                 }
                 if busy { ProgressView() }
                 if !status.isEmpty {
-                    Text(status).font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                    Text(status).font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
         }
@@ -577,7 +609,7 @@ struct DeveloperView: View {
                 .pickerStyle(.inline)
                 .onChange(of: source) { _, new in WhoopConfig.dataSource = new }
                 Text("TestFlight and debug builds default to the mock WHOOP service (demo data for a 30-year-old woman). Live uses api.prod.whoop.com. Switching needs no code changes — endpoints and credentials come from config.")
-                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             Section("Latest WHOOP day (raw)") {
                 if let d = whoopDays.first {
@@ -646,18 +678,19 @@ struct TrendsView: View {
                 .pickerStyle(.segmented)
                 if !entitlements.isUnlocked(.unlimitedHistory) {
                     Button {
+                        Analytics.track(.paywallViewed(source: "history"))
                         entitlements.presentPaywall()
                     } label: {
                         HStack {
                             Text("90-day and 1-year trends are part of FuelForm Pro")
-                                .font(.system(size: 14))
+                                .font(.ff(.subheadline))
                                 .foregroundStyle(Color.ffTextPrimary)
                             Spacer()
                             Text("Pro")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.ff(.footnote, weight: .semibold))
                                 .foregroundStyle(Color.black)
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .padding(.vertical, 4)
                                 .background(Color.ffAccent)
                                 .clipShape(Capsule())
                         }
@@ -702,7 +735,7 @@ struct TrendsView: View {
                 }
                 if !measureError.isEmpty {
                     Text(measureError)
-                        .font(.system(size: 14))
+                        .font(.ff(.subheadline))
                         .foregroundStyle(Color.ffWarning)
                 }
             }
@@ -714,7 +747,7 @@ struct TrendsView: View {
                         Text("\(m.valueCm.ffOneDecimal) cm")
                             .foregroundStyle(Color.ffTextSecondary)
                         Text(m.date, format: .dateTime.month().day())
-                            .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                            .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     }
                 }
             }
@@ -734,15 +767,15 @@ struct ProgressPhotosView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Progress photos are private. They are stored with the rest of your FuelForm data on your devices and in your own private iCloud. They are never shared with anyone.")
-                    .font(.system(size: 14)).foregroundStyle(Color.ffTextSecondary)
+                    .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Label("Add progress photo", systemImage: "plus")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(Color.ffAccent).foregroundStyle(Color.black)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
-                LazyVGrid(columns: columns, spacing: 10) {
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(photos, id: \.id) { p in
                         if let data = p.imageData, let img = UIImage(data: data) {
                             Image(uiImage: img)
@@ -902,17 +935,17 @@ struct RemindersView: View {
                     DatePicker("Time", selection: dailyTime, displayedComponents: .hourAndMinute)
                 }
                 Text("One short reminder at the time you pick. Off unless you turn it on.")
-                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             Section("Weekly report") {
                 Toggle("Weekly report reminder", isOn: weeklyToggle)
                 Text("Sundays at 6 PM, when your weekly report is ready.")
-                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             if reminders.authorization == .denied {
                 Section {
                     Text("Notifications are turned off for FuelForm. To allow them, open the Settings app, choose FuelForm, then Notifications.")
-                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
         }
@@ -943,7 +976,7 @@ struct ExportView: View {
                 shareRow("Weights CSV", CSVExport.weightsCSV(entries: weights), "fuelform-weights.csv")
             }
             Text("Exports are created on your device. Nothing is uploaded.")
-                .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
         }
         .navigationTitle("Export")
     }
@@ -965,6 +998,7 @@ struct DeleteAccountView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    @Query(sort: \WorkoutSession.startDate) private var sessions: [WorkoutSession]
     @State private var confirmText = ""
     @State private var deleted = false
     @State private var deleting = false
@@ -972,8 +1006,8 @@ struct DeleteAccountView: View {
     var body: some View {
         Form {
             Section {
-                Text("This permanently deletes your FuelForm profile, food logs, workouts, weights, photos, custom foods, recipes, and WHOOP connection from this device and your private iCloud database. Data you wrote into Apple Health stays in Apple Health, where you can delete it in the Health app.")
-                    .font(.system(size: 14))
+                Text("This permanently deletes your FuelForm profile, food logs, workouts, weights, photos, custom foods, recipes, and WHOOP connection from this device and your private iCloud database. It also removes the workouts, food, water, and weight entries FuelForm wrote into Apple Health from this phone. Entries written by the FuelForm Watch app stay in Apple Health, where you can remove them in the Health app.")
+                    .font(.ff(.subheadline))
             }
             Section("Type DELETE to confirm") {
                 TextField("DELETE", text: $confirmText)
@@ -996,6 +1030,17 @@ struct DeleteAccountView: View {
     }
 
     private func deleteAll() async {
+        // A35: remove what FuelForm wrote into Apple Health before
+        // the local wipe. Workouts logged on this phone (typed or
+        // manual) carry their HealthKit UUID on the session, which
+        // also covers workouts written before the write registry
+        // existed; the registry covers the food, water, and weight
+        // samples, which have no model object to hold an ID.
+        let ownWorkoutIDs = sessions
+            .filter { $0.source == "typed" || $0.source == "manual" }
+            .compactMap(\.externalID)
+        await appState.health.deleteWorkouts(uuidStrings: ownWorkoutIDs)
+        await appState.health.deleteOwnHealthData()
         // The wipe itself lives in AccountWipe so it is covered by
         // unit tests; what stays here is view/AppState business:
         // telling the Watch, and starting over with a fresh profile.

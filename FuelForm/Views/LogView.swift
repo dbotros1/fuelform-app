@@ -3,6 +3,9 @@ import SwiftData
 
 /// The Log tab: every fast way to record food, workouts, water, weight.
 struct LogView: View {
+    /// Icon column in the log rows; scales with Dynamic Type (A29)
+    /// so the row symbols grow with the text beside them.
+    @ScaledMetric(relativeTo: .body) private var iconColumnWidth: CGFloat = 28
     @State private var showTypedWorkout = false
     @State private var showTypedFood = false
     @State private var showSearch = false
@@ -49,11 +52,11 @@ struct LogView: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .foregroundStyle(Color.ffAccent)
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 17, weight: .semibold))
+                    .frame(width: iconColumnWidth)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.ff(.headline))
                         .foregroundStyle(Color.ffTextPrimary)
-                    Text(subtitle).font(.system(size: 13))
+                    Text(subtitle).font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
                 Spacer()
@@ -113,12 +116,15 @@ struct WaterLogView: View {
     @State private var ml: Double = 250
     /// Double-tap guard: one tap, one entry.
     @State private var added = false
+    /// The amount readout is a display numeral; it scales with
+    /// Dynamic Type relative to largeTitle (A29).
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 40
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
                 Text("\(Int(ml)) ml")
-                    .font(.system(size: 40, weight: .bold))
+                    .font(.system(size: amountSize, weight: .bold))
                 Slider(value: $ml, in: 50...1000, step: 50)
                     .tint(Color.ffAccent)
                     .accessibilityLabel("Water amount in milliliters")
@@ -134,6 +140,7 @@ struct WaterLogView: View {
                     e.source = "manual"
                     context.insert(e)
                     try? context.save()
+                    if Analytics.claimFirstLog(.water) { Analytics.track(.firstLog(kind: .water)) }
                     Haptics.success()
                     Task { await appState.health.saveWater(ml: ml, date: Date()) }
                     dismiss()
@@ -229,6 +236,7 @@ struct LogWeightView: View {
         if let bf = Double(bodyFatText), bf > 0, bf < 80 { e.bodyFatPct = bf / 100 }
         context.insert(e)
         try? context.save()
+        if Analytics.claimFirstLog(.weight) { Analytics.track(.firstLog(kind: .weight)) }
         Haptics.success()
         Task { await appState.health.saveWeight(kg: kg, date: Date()) }
         dismiss()
@@ -266,7 +274,7 @@ struct TypedWorkoutView: View {
                         .lineLimit(3...6)
                         .accessibilityLabel("Workout description")
                     Button("Parse") { parse() }
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                 }
                 if let error {
                     Section { Text(error).foregroundStyle(Color.ffWarning) }
@@ -280,21 +288,21 @@ struct TypedWorkoutView: View {
                         ForEach(parsed.exercises.indices, id: \.self) { i in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(parsed.exercises[i].name)
-                                    .font(.system(size: 17, weight: .semibold))
+                                    .font(.ff(.headline))
                                 ForEach(parsed.exercises[i].sets.indices, id: \.self) { j in
                                     Text(setDescription(parsed.exercises[i].sets[j]))
-                                        .font(.system(size: 15))
+                                        .font(.ff(.subheadline))
                                         .foregroundStyle(Color.ffTextSecondary)
                                 }
                             }
                         }
                         if !parsed.unparsedRemainder.isEmpty {
                             Text("Could not read: \(parsed.unparsedRemainder)")
-                                .font(.system(size: 13))
+                                .font(.ff(.footnote))
                                 .foregroundStyle(Color.ffWarning)
                         }
                         Button("Save workout") { save(parsed) }
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                     }
                 }
             }
@@ -378,6 +386,7 @@ struct TypedWorkoutView: View {
             }
         }
         try? context.save()
+        if Analytics.claimFirstLog(.workout) { Analytics.track(.firstLog(kind: .workout)) }
         Haptics.success()
         Task {
             if let uuid = await appState.health.saveWorkout(
@@ -426,19 +435,19 @@ struct TypedFoodView: View {
                         }
                     }
                     Button("Parse") { items = FoodParser.parse(text) }
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                 }
                 if !items.isEmpty {
                     Section("Check it, then save") {
                         ForEach(items.indices, id: \.self) { i in
                             HStack {
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(items[i].name.capitalized)
-                                        .font(.system(size: 16, weight: .medium))
+                                        .font(.ff(.callout, weight: .medium))
                                     Text(items[i].confidence == 0
                                          ? "Not in the built-in list — search to add nutrition"
                                          : "\(items[i].nutrients.calories.ffRounded) kcal · P \(items[i].nutrients.protein.ffRounded) · C \(items[i].nutrients.carbs.ffRounded) · F \(items[i].nutrients.fat.ffRounded)")
-                                        .font(.system(size: 13))
+                                        .font(.ff(.footnote))
                                         .foregroundStyle(Color.ffTextSecondary)
                                 }
                                 Spacer()
@@ -459,7 +468,7 @@ struct TypedFoodView: View {
                             Text(saveError).foregroundStyle(Color.ffWarning)
                         }
                         Button("Save meal") { save() }
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                     }
                 }
             }
@@ -513,6 +522,7 @@ struct TypedFoodView: View {
             totals = totals + item.nutrients
         }
         try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
         if totals.calories > 0 {
             Task {

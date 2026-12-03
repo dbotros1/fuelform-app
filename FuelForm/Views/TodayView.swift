@@ -20,6 +20,11 @@ struct TodayView: View {
     @State private var showSources = false
     @ObservedObject private var entitlements = EntitlementManager.shared
 
+    // Display numerals (A29): fixed design sizes that scale with
+    // Dynamic Type relative to the nearest text style.
+    @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 44
+    @ScaledMetric(relativeTo: .title2) private var statNumberSize: CGFloat = 24
+
     private var profile: UserProfile? { profiles.first }
     private var currentWeightKg: Double {
         weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
@@ -87,6 +92,7 @@ struct TodayView: View {
                         if entitlements.isUnlocked(.trueDeficit) {
                             showSources = true
                         } else {
+                            Analytics.track(.paywallViewed(source: "todaySources"))
                             entitlements.presentPaywall()
                         }
                     }
@@ -100,7 +106,13 @@ struct TodayView: View {
                 }
             }
             .refreshable { await refresh() }
-            .task { await refresh() }
+            .task {
+                // Feed the rating prompt's positive-moment tracker
+                // from the same day starts the streak display uses.
+                RatePromptTracker.shared.recordPositiveMomentIfReached(
+                    dayStarts: allFood.map(\.dayStart))
+                await refresh()
+            }
         }
     }
 
@@ -118,31 +130,31 @@ struct TodayView: View {
         return FFCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text(zone == .deficit ? "Deficit" : (zone == .surplus ? "Surplus" : "Maintenance"))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.ff(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.ffTextSecondary)
                 HStack(alignment: .center, spacing: 16) {
                     MacroRing(fraction: burned > 0 ? eaten.calories / burned : 0,
                               color: color, size: 92, lineWidth: 10)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(abs(net).ffRounded)
-                            .font(.system(size: 44, weight: .bold))
+                            .font(.system(size: heroNumberSize, weight: .bold))
                             .foregroundStyle(color)
                         Text("kcal \(net >= 0 ? "deficit" : "surplus") so far")
-                            .font(.system(size: 15))
+                            .font(.ff(.subheadline))
                             .foregroundStyle(Color.ffTextSecondary)
                         Text("Projected day: \((projected - eaten.calories) >= 0 ? "+" : "")\((projected - eaten.calories).ffRounded) kcal · Target \(targets.calories.ffRounded)")
-                            .font(.system(size: 13))
+                            .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                 }
                 if let label = burn?.sourceLabel {
                     Text("Burn source: \(label)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.ff(.footnote, weight: .medium))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
                 if currentStreak >= 2 {
                     Label("\(currentStreak)-day logging streak", systemImage: "flame.fill")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.ff(.footnote, weight: .medium))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
             }
@@ -173,8 +185,8 @@ struct TodayView: View {
     private func morningStat(title: String, value: String, symbol: String) -> some View {
         VStack(spacing: 4) {
             Image(systemName: symbol).foregroundStyle(Color.ffAccent)
-            Text(value).font(.system(size: 20, weight: .bold))
-            Text(title).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            Text(value).font(.ff(.title3, weight: .bold))
+            Text(title).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -205,9 +217,9 @@ struct TodayView: View {
                           accent: Color = .ffTextPrimary) -> some View {
         FFCard {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
-                Text(value).font(.system(size: 24, weight: .bold)).foregroundStyle(accent)
-                Text(unit).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                Text(title).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+                Text(value).font(.system(size: statNumberSize, weight: .bold)).foregroundStyle(accent)
+                Text(unit).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -217,17 +229,17 @@ struct TodayView: View {
         let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
         let fraction = targets.protein > 0 ? eaten.protein / targets.protein : 0
         return FFCard {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Protein").font(.system(size: 17, weight: .semibold))
+                    Text("Protein").font(.ff(.headline))
                     Spacer()
                     Text("\(eaten.protein.ffRounded) / \(targets.protein.ffRounded) g")
-                        .font(.system(size: 15)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
                 }
                 ProgressView(value: min(1, fraction))
                     .tint(Color.ffProtein)
                     .scaleEffect(x: 1, y: 2.2, anchor: .center)
-                HStack(spacing: 18) {
+                HStack(spacing: 16) {
                     macroLabel("Carbs", eaten.carbs, targets.carbs, Color.ffCarbs)
                     macroLabel("Fat", eaten.fat, targets.fat, Color.ffFat)
                     macroLabel("Fiber", eaten.fiber, 30, Color.ffTextSecondary)
@@ -240,10 +252,10 @@ struct TodayView: View {
     }
 
     private func macroLabel(_ name: String, _ value: Double, _ goal: Double, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(name).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             Text("\(value.ffRounded)/\(goal.ffRounded) g")
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
+                .font(.ff(.subheadline, weight: .semibold)).foregroundStyle(color)
         }
     }
 
@@ -251,24 +263,24 @@ struct TodayView: View {
         FFCard {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .semibold))
+                    Text(title).font(.ff(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.ffTextSecondary)
                     if let s = summary, s.days > 0 {
                         Text("\(s.netKcal >= 0 ? "+" : "")\(s.netKcal.ffRounded) kcal")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.ff(.title2, weight: .bold))
                             .foregroundStyle(s.netKcal >= 0 ? Color.ffAccent : Color.ffWarning)
                     } else {
-                        Text("Not enough data yet").font(.system(size: 15))
+                        Text("Not enough data yet").font(.ff(.subheadline))
                     }
                 }
                 Spacer()
                 if let s = summary, s.days > 0 {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("Est. fat change")
-                            .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                            .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                         Text("\(s.estimatedFatLossLb >= 0 ? "−" : "+")\(abs(s.estimatedFatLossLb).ffOneDecimal) lb")
-                            .font(.system(size: 17, weight: .semibold))
-                        Text("estimate").font(.system(size: 13))
+                            .font(.ff(.headline))
+                        Text("estimate").font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                 }
@@ -283,10 +295,10 @@ struct TodayView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Color.ffCarbs)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Reality check").font(.system(size: 17, weight: .semibold))
-                    Text(check.message).font(.system(size: 15))
+                    Text("Reality check").font(.ff(.headline))
+                    Text(check.message).font(.ff(.subheadline))
                     Text("Your results and your logs disagree. Targets work better when they match your real trend.")
-                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,18 +310,18 @@ struct TodayView: View {
         return FFCard {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Water").font(.system(size: 15, weight: .semibold))
+                    Text("Water").font(.ff(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.ffTextSecondary)
                     Text("\(Int(ml.rounded())) ml")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.ff(.title2, weight: .bold))
                 }
                 Spacer()
                 Button {
                     addWater(250)
                 } label: {
                     Label("250 ml", systemImage: "plus")
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .font(.ff(.subheadline, weight: .semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 12)
                         .frame(minHeight: 44)
                         .background(Color.ffSurfaceRaised)
                         .clipShape(Capsule())
@@ -324,24 +336,24 @@ struct TodayView: View {
 
     private func workoutsCard() -> some View {
         FFCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Today's workouts").font(.system(size: 17, weight: .semibold))
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Today's workouts").font(.ff(.headline))
                 if todayWorkouts.isEmpty {
                     Text("No workout logged yet today.")
-                        .font(.system(size: 15)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
                 }
                 ForEach(todayWorkouts, id: \.id) { s in
                     HStack {
                         Image(systemName: "figure.strengthtraining.traditional")
                             .foregroundStyle(Color.ffAccent)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(s.title).font(.system(size: 15, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title).font(.ff(.subheadline, weight: .semibold))
                             Text("\(Int(s.durationSec / 60)) min · \(sourceLabel(s))")
-                                .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                                .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                         }
                         Spacer()
                         if let kcal = s.activeCalories {
-                            Text("\(kcal.ffRounded) kcal").font(.system(size: 15))
+                            Text("\(kcal.ffRounded) kcal").font(.ff(.subheadline))
                         }
                     }
                 }
@@ -354,19 +366,24 @@ struct TodayView: View {
     /// one tap to the paywall. No nagging elsewhere.
     private func proUpsellCard() -> some View {
         Button {
+            // The taxonomy's fixed vocabulary has no generic Today
+            // token; the card is Today's Pro entry point and leads
+            // with the True Deficit pitch, so it counts under
+            // todaySources.
+            Analytics.track(.paywallViewed(source: "todaySources"))
             entitlements.presentPaywall()
         } label: {
             FFCard {
                 HStack(spacing: 12) {
                     Image(systemName: "flame.fill")
-                        .font(.system(size: 22))
+                        .font(.ff(.title2))
                         .foregroundStyle(Color.ffAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("FuelForm Pro")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                             .foregroundStyle(Color.ffTextPrimary)
                         Text("WHOOP, true deficit, adaptive targets, and insights. Starts with 7 days free.")
-                            .font(.system(size: 13))
+                            .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                     Spacer()
@@ -384,8 +401,8 @@ struct TodayView: View {
         FFCard {
             VStack(alignment: .leading, spacing: 4) {
                 Label(insight.title, systemImage: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 17, weight: .semibold))
-                Text(insight.detail).font(.system(size: 15))
+                    .font(.ff(.headline))
+                Text(insight.detail).font(.ff(.subheadline))
                     .foregroundStyle(Color.ffTextSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -420,6 +437,7 @@ struct TodayView: View {
         e.source = "manual"
         context.insert(e)
         try? context.save()
+        if Analytics.claimFirstLog(.water) { Analytics.track(.firstLog(kind: .water)) }
         Haptics.success()
         Task { await appState.health.saveWater(ml: ml, date: Date()) }
     }
@@ -489,7 +507,7 @@ struct SourcesView: View {
                             Text("\(burn.totalKcal.ffRounded) kcal").fontWeight(.bold)
                         }
                         Text("Source: \(burn.sourceLabel)")
-                            .font(.system(size: 13))
+                            .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     } else {
                         Text("No burn data yet. Connect Apple Health or WHOOP, or log a workout.")
@@ -512,7 +530,7 @@ struct SourcesView: View {
                 }
                 Section("How double counting is prevented") {
                     Text("WHOOP also writes into Apple Health. FuelForm detects WHOOP-sourced Health samples and subtracts them from Watch totals, merges duplicate workouts across WHOOP, Watch, and manual logs, and counts every calorie once.")
-                        .font(.system(size: 15))
+                        .font(.ff(.subheadline))
                 }
                 Section("Past days") {
                     ForEach(appState.dayEnergySeries(days: 14, profile: profile,

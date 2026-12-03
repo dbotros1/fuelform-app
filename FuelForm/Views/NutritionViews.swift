@@ -31,7 +31,7 @@ struct NutritionView: View {
                             .accessibilityLabel("Previous day")
                         Spacer()
                         Text(day, format: .dateTime.weekday(.wide).month().day())
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                         Spacer()
                         Button { shiftDay(1) } label: {
                             Image(systemName: "chevron.right")
@@ -41,13 +41,13 @@ struct NutritionView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Next day")
                     }
-                    HStack(spacing: 14) {
+                    HStack(spacing: 16) {
                         Text("\(totals.calories.ffRounded) kcal").fontWeight(.bold)
                         Text("P \(totals.protein.ffRounded)").foregroundStyle(Color.ffProtein)
                         Text("C \(totals.carbs.ffRounded)").foregroundStyle(Color.ffCarbs)
                         Text("F \(totals.fat.ffRounded)").foregroundStyle(Color.ffFat)
                     }
-                    .font(.system(size: 15))
+                    .font(.ff(.subheadline))
                 }
                 ForEach(MealType.allCases, id: \.self) { meal in
                     Section(meal.displayName) {
@@ -126,6 +126,7 @@ struct NutritionView: View {
             context.insert(copy)
         }
         try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
     }
 }
@@ -150,15 +151,15 @@ struct FoodSearchView: View {
                 ForEach(results) { r in
                     Button { selected = r } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(r.name).foregroundStyle(Color.ffTextPrimary)
                                 Text(r.brand ?? r.servingDescription ?? "")
-                                    .font(.system(size: 13))
+                                    .font(.ff(.footnote))
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                             Spacer()
                             Text("\(r.per100g.calories.ffRounded) kcal/100g")
-                                .font(.system(size: 13))
+                                .font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
                     }
@@ -220,7 +221,7 @@ struct AddFoodView: View {
                     }
                     .accessibilityLabel("Amount in grams")
                     if let s = result.servingDescription {
-                        Text(s).font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        Text(s).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     }
                 }
                 Section("Nutrition for this amount") {
@@ -271,6 +272,7 @@ struct AddFoodView: View {
         e.barcode = result.barcode
         context.insert(e)
         try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
         Task {
             await appState.health.saveFood(calories: nutrients.calories, protein: nutrients.protein,
@@ -382,6 +384,11 @@ struct PhotoLogView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
+    /// Numeric entry field widths; they scale with Dynamic Type
+    /// (A29) so digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var kcalFieldWidth: CGFloat = 80
+    @ScaledMetric(relativeTo: .body) private var macroFieldWidth: CGFloat = 48
+
     /// A description, parsed items, edited numbers, or an attached
     /// photo must never vanish silently: leaving with input present
     /// asks first (the same pattern as the live workout logger's
@@ -400,7 +407,7 @@ struct PhotoLogView: View {
                               systemImage: "photo")
                     }
                     Text("FuelForm does not guess from the photo. Describe the meal below; the estimate comes from your words and you can edit every number before saving.")
-                        .font(.system(size: 13))
+                        .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
                 Section("Describe the meal") {
@@ -411,12 +418,12 @@ struct PhotoLogView: View {
                         ForEach(MealType.allCases, id: \.self) { m in Text(m.displayName).tag(m) }
                     }
                     Button("Estimate") { items = FoodParser.parse(description) }
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                 }
                 if !items.isEmpty {
                     Section("Estimate — check and edit") {
                         ForEach(items.indices, id: \.self) { i in
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 HStack {
                                     Text(items[i].name.capitalized)
                                     Spacer()
@@ -426,7 +433,7 @@ struct PhotoLogView: View {
                                         TextField("kcal", value: $items[i].nutrients.calories, format: .number)
                                             .keyboardType(.decimalPad)
                                             .multilineTextAlignment(.trailing)
-                                            .frame(width: 80)
+                                            .frame(width: kcalFieldWidth)
                                         Text("kcal").foregroundStyle(Color.ffTextSecondary)
                                     }
                                 }
@@ -443,7 +450,7 @@ struct PhotoLogView: View {
                             Text(saveError).foregroundStyle(Color.ffWarning)
                         }
                         Button("Save estimate") { save() }
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                     }
                 }
             }
@@ -470,10 +477,10 @@ struct PhotoLogView: View {
             Text(label).foregroundStyle(Color.ffTextSecondary)
             TextField(label, value: value, format: .number)
                 .keyboardType(.decimalPad)
-                .frame(width: 48)
+                .frame(width: macroFieldWidth)
             Text("g").foregroundStyle(Color.ffTextSecondary)
         }
-        .font(.system(size: 13))
+        .font(.ff(.footnote))
     }
 
     private func save() {
@@ -495,6 +502,7 @@ struct PhotoLogView: View {
             context.insert(e)
         }
         try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
         dismiss()
     }
@@ -513,9 +521,9 @@ struct CustomFoodsView: View {
             ForEach(foods, id: \.id) { f in
                 Button { editing = f } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(f.name).foregroundStyle(Color.ffTextPrimary)
-                            Text(f.servingDescription).font(.system(size: 13))
+                            Text(f.servingDescription).font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
                         Spacer()
@@ -530,7 +538,7 @@ struct CustomFoodsView: View {
                 try? context.save()
             }
             Button("New custom food") { creating = true }
-                .font(.system(size: 17, weight: .semibold))
+                .font(.ff(.headline))
         }
         .navigationTitle("Custom foods")
         .sheet(item: $editing) { f in CustomFoodEditor(food: f) }
@@ -554,6 +562,9 @@ struct CustomFoodEditor: View {
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
     @State private var initialSnapshot: String? = nil
+    /// Numeric entry field width; scales with Dynamic Type (A29)
+    /// so digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
 
     /// Entered values must never vanish silently: leaving with any
     /// field changed from its starting value asks first (the same
@@ -631,7 +642,7 @@ struct CustomFoodEditor: View {
             TextField("0", text: binding)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .frame(width: 90)
+                .frame(width: numFieldWidth)
                 .accessibilityLabel(label)
         }
     }
@@ -688,10 +699,10 @@ struct RecipesView: View {
                     RecipeDetailView(recipe: r)
                 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(r.name)
                             Text("\(Int(r.servings)) servings")
-                                .font(.system(size: 13))
+                                .font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
                         Spacer()
@@ -705,7 +716,7 @@ struct RecipesView: View {
                 try? context.save()
             }
             Button("New recipe") { creating = true }
-                .font(.system(size: 17, weight: .semibold))
+                .font(.ff(.headline))
         }
         .navigationTitle("Recipes")
         .sheet(isPresented: $creating) { RecipeEditor() }
@@ -782,7 +793,7 @@ struct RecipeEditor: View {
                         let per = NutritionMath.recipePerServing(ingredients: ingredients.map(\.nutrients),
                                                                  servings: servings)
                         Text("Per serving: \(per.calories.ffRounded) kcal · P \(per.protein.ffRounded)")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.ff(.subheadline, weight: .semibold))
                     }
                 }
                 if let saveError {
@@ -863,7 +874,7 @@ struct RecipeDetailView: View {
                     ForEach(MealType.allCases, id: \.self) { m in Text(m.displayName).tag(m) }
                 }
                 Button("Add to today") { log() }
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.ff(.headline))
             }
         }
         .navigationTitle(recipe.name)
@@ -885,6 +896,7 @@ struct RecipeDetailView: View {
         e.source = "recipe"
         context.insert(e)
         try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
         dismiss()
     }
@@ -909,7 +921,7 @@ struct SavedMealsView: View {
                 }
                 if !saveNote.isEmpty {
                     Text(saveNote)
-                        .font(.system(size: 14))
+                        .font(.ff(.subheadline))
                         .foregroundStyle(Color.ffWarning)
                 }
             }
@@ -922,10 +934,10 @@ struct SavedMealsView: View {
                         logMeal(m)
                     } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(m.name).foregroundStyle(Color.ffTextPrimary)
                                 Text("\(m.items.count) items")
-                                    .font(.system(size: 13))
+                                    .font(.ff(.footnote))
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                             Spacer()
@@ -978,6 +990,7 @@ struct SavedMealsView: View {
             context.insert(e)
         }
         try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
     }
 }

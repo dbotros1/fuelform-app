@@ -87,6 +87,10 @@ struct DeficitTimelineProvider: TimelineProvider {
 struct DeficitWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: DeficitEntry
+    /// The deficit readout is a display numeral; it keeps its
+    /// design size and scales with Dynamic Type relative to
+    /// largeTitle (A29, same pattern as the app target).
+    @ScaledMetric(relativeTo: .largeTitle) private var deficitNumberSize: CGFloat = 40
 
     var body: some View {
         switch family {
@@ -115,23 +119,23 @@ struct DeficitWidgetView: View {
     private var smallView: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(entry.hasData ? zoneWord.capitalized : "Today")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(.footnote, weight: .semibold))
                 .foregroundStyle(secondaryText)
             if entry.hasData {
                 Text(roundedText(entry.deficitKcal))
-                    .font(.system(size: 40, weight: .bold))
+                    .font(.system(size: deficitNumberSize, weight: .bold))
                     .foregroundStyle(entry.deficitKcal >= 0 ? lime : .orange)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text("kcal \(zoneWord) so far")
-                    .font(.system(size: 13))
+                    .font(.system(.footnote))
                     .foregroundStyle(secondaryText)
             } else {
                 Text("No data yet")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(.headline))
                     .foregroundStyle(.white)
                 Text("Open FuelForm to see today's deficit")
-                    .font(.system(size: 13))
+                    .font(.system(.footnote))
                     .foregroundStyle(secondaryText)
             }
         }
@@ -143,23 +147,23 @@ struct DeficitWidgetView: View {
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.hasData ? zoneWord.capitalized : "Today")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(.footnote, weight: .semibold))
                     .foregroundStyle(secondaryText)
                 if entry.hasData {
                     Text(roundedText(entry.deficitKcal))
-                        .font(.system(size: 40, weight: .bold))
+                        .font(.system(size: deficitNumberSize, weight: .bold))
                         .foregroundStyle(entry.deficitKcal >= 0 ? lime : .orange)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text("kcal \(zoneWord) so far")
-                        .font(.system(size: 13))
+                        .font(.system(.footnote))
                         .foregroundStyle(secondaryText)
                 } else {
                     Text("No data yet")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(.headline))
                         .foregroundStyle(.white)
                     Text("Open FuelForm to sync today")
-                        .font(.system(size: 13))
+                        .font(.system(.footnote))
                         .foregroundStyle(secondaryText)
                 }
             }
@@ -179,10 +183,10 @@ struct DeficitWidgetView: View {
     private func statRow(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label)
-                .font(.system(size: 11))
+                .font(.system(.caption2))
                 .foregroundStyle(secondaryText)
             Text(value)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(.white)
         }
     }

@@ -150,7 +150,7 @@ public final class EntitlementManager: ObservableObject {
         updatesTask = Task { [weak self] in
             guard let self else { return }
             for await snapshots in self.source.snapshotUpdates() {
-                self.status = EntitlementResolver.status(from: snapshots, now: Date())
+                self.applyStatus(from: snapshots)
             }
         }
     }
@@ -161,7 +161,61 @@ public final class EntitlementManager: ObservableObject {
             return
         }
         let snapshots = await source.currentSnapshots()
-        status = EntitlementResolver.status(from: snapshots, now: Date())
+        applyStatus(from: snapshots)
+    }
+
+    /// Applies a resolver status computed from StoreKit snapshots
+    /// and reports subscription lifecycle transitions to Analytics:
+    /// a trial starting from a resolved free/expired/revoked state,
+    /// a direct subscription starting the same way, and a trial
+    /// converting to paid. The initial resolution from `.unknown`
+    /// reports nothing — it is the app learning the state, not a
+    /// transition — and the persona-override paths assign `status`
+    /// directly, so test builds never reach here.
+    private func applyStatus(from snapshots: [TransactionSnapshot]) {
+        let newStatus = EntitlementResolver.status(from: snapshots, now: Date())
+        if let plan = Self.planToken(from: snapshots) {
+            let wasTrial: Bool = { if case .trial = status { return true }; return false }()
+            let wasResolvedNonPro: Bool = {
+                switch status {
+                case .free, .expired, .revoked: return true
+                default: return false
+                }
+            }()
+            switch newStatus {
+            case .trial:
+                if !wasTrial && wasResolvedNonPro {
+                    Analytics.track(.trialStarted(plan: plan))
+                }
+            case .subscribed:
+                if wasTrial {
+                    Analytics.track(.trialConverted(plan: plan))
+                } else if wasResolvedNonPro {
+                    Analytics.track(.subscriptionStarted(plan: plan))
+                }
+            default:
+                break
+            }
+        }
+        status = newStatus
+    }
+
+    /// "monthly" or "yearly" for the snapshot holding a current Pro
+    /// transaction, or nil when no Pro transaction is active.
+    private static func planToken(from snapshots: [TransactionSnapshot]) -> String? {
+        let candidates = snapshots.filter {
+            $0.revocationDate == nil
+                && EntitlementResolver.proProductIDs.contains($0.productID)
+        }
+        // Subscription statuses keep expired transactions visible;
+        // prefer a snapshot whose period has not ended.
+        let now = Date()
+        guard let active = candidates.first(where: {
+            $0.expirationDate.map { $0 > now } ?? true
+        }) ?? candidates.first else { return nil }
+        if active.productID == EntitlementResolver.monthlyProductID { return "monthly" }
+        if active.productID == EntitlementResolver.yearlyProductID { return "yearly" }
+        return nil
     }
 
     // MARK: Products

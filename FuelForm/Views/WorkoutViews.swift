@@ -26,7 +26,7 @@ struct WorkoutsView: View {
                         liveDraft = LiveDraft(title: "Workout", exercises: [])
                     } label: {
                         Label("Start empty workout", systemImage: "play.fill")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                     }
                     if let last = sessions.first {
                         Button {
@@ -42,11 +42,11 @@ struct WorkoutsView: View {
                             liveDraft = LiveDraft.fromTemplate(t)
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(t.name).font(.system(size: 17, weight: .semibold))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.name).font(.ff(.headline))
                                         .foregroundStyle(Color.ffTextPrimary)
                                     Text("\(t.exercises.count) exercises")
-                                        .font(.system(size: 13))
+                                        .font(.ff(.footnote))
                                         .foregroundStyle(Color.ffTextSecondary)
                                 }
                                 Spacer()
@@ -72,16 +72,17 @@ struct WorkoutsView: View {
                         NavigationLink {
                             SessionDetailView(session: s)
                         } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(s.title).font(.system(size: 16, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.title).font(.ff(.callout, weight: .semibold))
                                 Text("\(s.startDate.formatted(date: .abbreviated, time: .shortened)) · \(s.sortedSets.count) sets · \(s.source.capitalized)")
-                                    .font(.system(size: 13))
+                                    .font(.ff(.footnote))
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                         }
                     }
                     if hasOlderSessions {
                         Button {
+                            Analytics.track(.paywallViewed(source: "history"))
                             entitlements.presentPaywall()
                         } label: {
                             HStack {
@@ -89,10 +90,10 @@ struct WorkoutsView: View {
                                     .foregroundStyle(Color.ffTextPrimary)
                                 Spacer()
                                 Text("Pro")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.ff(.footnote, weight: .semibold))
                                     .foregroundStyle(Color.black)
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
+                                    .padding(.vertical, 4)
                                     .background(Color.ffAccent)
                                     .clipShape(Capsule())
                             }
@@ -166,6 +167,9 @@ struct LiveWorkoutView: View {
     @State private var confirmDiscard = false
     @State private var confirmEmptyFinish = false
     @State private var startedAt = Date()
+    /// Weight entry field width; scales with Dynamic Type (A29) so
+    /// digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var weightFieldWidth: CGFloat = 70
 
     init(initialDraft: LiveDraft) {
         _draft = State(initialValue: initialDraft)
@@ -178,7 +182,7 @@ struct LiveWorkoutView: View {
             List {
                 Section {
                     TextField("Workout name", text: $draft.title)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                         .accessibilityLabel("Workout name")
                 }
                 ForEach($draft.exercises) { $exercise in
@@ -196,7 +200,7 @@ struct LiveWorkoutView: View {
                                           format: .number)
                                     .keyboardType(.decimalPad)
                                     .multilineTextAlignment(.trailing)
-                                    .frame(width: 70)
+                                    .frame(width: weightFieldWidth)
                                     .accessibilityLabel("Weight in \(unit == .lb ? "pounds" : "kilograms")")
                                 Text(unit == .lb ? "lb" : "kg")
                                     .foregroundStyle(Color.ffTextSecondary)
@@ -216,7 +220,7 @@ struct LiveWorkoutView: View {
                 }
                 Section {
                     Button("Add exercise") { showPicker = true }
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                 }
                 Section {
                     FFPrimaryButton(title: "Finish workout") { finish() }
@@ -300,6 +304,7 @@ struct LiveWorkoutView: View {
             }
         }
         try? context.save()
+        if Analytics.claimFirstLog(.workout) { Analytics.track(.firstLog(kind: .workout)) }
         Haptics.success()
         Task {
             if let uuid = await appState.health.saveWorkout(
@@ -340,7 +345,7 @@ struct ExercisePickerView: View {
                         HStack {
                             Text(info.name).foregroundStyle(Color.ffTextPrimary)
                             Spacer()
-                            Text(info.equipment).font(.system(size: 13))
+                            Text(info.equipment).font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
                     }
@@ -359,8 +364,8 @@ struct ExercisePickerView: View {
 
     private func chip(_ label: String, _ value: String?) -> some View {
         Button(label) { group = value }
-            .font(.system(size: 14, weight: .semibold))
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .font(.ff(.subheadline, weight: .semibold))
+            .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(minHeight: 44)
             .background(group == value ? Color.ffAccent : Color.ffSurfaceRaised)
             .foregroundStyle(group == value ? Color.black : Color.ffTextPrimary)
@@ -374,21 +379,24 @@ struct RestTimerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var secondsLeft = 90
     @State private var running = false
+    /// The countdown is a display numeral; it scales with Dynamic
+    /// Type relative to largeTitle (A29).
+    @ScaledMetric(relativeTo: .largeTitle) private var timerSize: CGFloat = 56
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             Text("Rest")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.ff(.headline))
                 .foregroundStyle(Color.ffTextSecondary)
             Text(String(format: "%d:%02d", secondsLeft / 60, secondsLeft % 60))
-                .font(.system(size: 56, weight: .bold))
+                .font(.system(size: timerSize, weight: .bold))
                 .accessibilityLabel("Rest timer \(secondsLeft) seconds remaining")
             HStack(spacing: 12) {
                 ForEach([60, 90, 120, 180], id: \.self) { s in
                     Button("\(s)s") { secondsLeft = s; running = true }
                         .buttonStyle(.plain)
-                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
                         .frame(minHeight: 44)
                         .background(Color.ffSurfaceRaised).clipShape(Capsule())
                         .contentShape(Capsule())
@@ -396,7 +404,7 @@ struct RestTimerView: View {
             }
             HStack(spacing: 12) {
                 Button(running ? "Pause" : "Start") { running.toggle() }
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.ff(.headline))
                 Button("Done") { dismiss() }
             }
         }

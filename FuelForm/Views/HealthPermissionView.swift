@@ -5,6 +5,11 @@ public struct HealthPermissionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isRequesting = false
 
+    /// Header symbol size and row icon column; both scale with
+    /// Dynamic Type (A29) so symbols grow with the text beside them.
+    @ScaledMetric(relativeTo: .largeTitle) private var headerIconSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .body) private var iconColumnWidth: CGFloat = 28
+
     private let onDone: () -> Void
 
     public init(onDone: @escaping () -> Void) {
@@ -52,16 +57,16 @@ public struct HealthPermissionView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "heart.text.square.fill")
-                .font(.system(size: 40))
+                .font(.system(size: headerIconSize))
                 .foregroundStyle(Color.ffAccent)
                 .accessibilityHidden(true)
 
             Text("Connect Apple Health")
-                .font(.system(size: 28, weight: .bold))
+                .font(.ff(.title, weight: .bold))
                 .foregroundStyle(Color.ffTextPrimary)
 
             Text("FuelForm uses Apple Health to show your activity, sleep and recovery alongside your training and food.")
-                .font(.system(size: 17))
+                .font(.ff(.body))
                 .foregroundStyle(Color.ffTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -70,7 +75,7 @@ public struct HealthPermissionView: View {
     private var readSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What FuelForm reads")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.ff(.headline))
                 .foregroundStyle(Color.ffTextPrimary)
 
             VStack(spacing: 0) {
@@ -86,7 +91,7 @@ public struct HealthPermissionView: View {
     private var writeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What FuelForm writes")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.ff(.headline))
                 .foregroundStyle(Color.ffTextPrimary)
 
             VStack(spacing: 0) {
@@ -102,13 +107,13 @@ public struct HealthPermissionView: View {
     private func rowView(_ row: PermissionRow) -> some View {
         HStack(spacing: 12) {
             Image(systemName: row.symbol)
-                .font(.system(size: 17))
+                .font(.ff(.body))
                 .foregroundStyle(Color.ffAccent)
-                .frame(width: 28)
+                .frame(width: iconColumnWidth)
                 .accessibilityHidden(true)
 
             Text(row.label)
-                .font(.system(size: 15))
+                .font(.ff(.subheadline))
                 .foregroundStyle(Color.ffTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -119,14 +124,14 @@ public struct HealthPermissionView: View {
     }
 
     private var privacyLine: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: "lock.fill")
-                .font(.system(size: 15))
+                .font(.ff(.subheadline))
                 .foregroundStyle(Color.ffTextSecondary)
                 .accessibilityHidden(true)
 
             Text("Your health data stays in Apple Health and on your devices. FuelForm never sells data.")
-                .font(.system(size: 15))
+                .font(.ff(.subheadline))
                 .foregroundStyle(Color.ffTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -134,7 +139,7 @@ public struct HealthPermissionView: View {
 
     private var unavailableNote: some View {
         Text("Apple Health is not available on this device, so this step is skipped. FuelForm still works fully without it.")
-            .font(.system(size: 15))
+            .font(.ff(.subheadline))
             .foregroundStyle(Color.ffTextSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(16)
@@ -154,7 +159,7 @@ public struct HealthPermissionView: View {
                             .tint(Color.ffBackground)
                     } else {
                         Text("Connect Apple Health")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -171,7 +176,7 @@ public struct HealthPermissionView: View {
                 onDone()
             } label: {
                 Text("Not now")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.ff(.body, weight: .medium))
                     .foregroundStyle(Color.ffTextSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 52)
@@ -180,7 +185,7 @@ public struct HealthPermissionView: View {
             .disabled(isRequesting)
 
             Text("FuelForm works fully without Apple Health. You can connect later in Settings.")
-                .font(.system(size: 13))
+                .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)

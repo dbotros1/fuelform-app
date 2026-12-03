@@ -13,6 +13,9 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedProductID: String = EntitlementResolver.yearlyProductID
     @State private var purchasing = false
+    /// The header flame is a display icon; it keeps its design size
+    /// and scales with Dynamic Type relative to largeTitle (A29).
+    @ScaledMetric(relativeTo: .largeTitle) private var headerIconSize: CGFloat = 34
 
     private var selectedProduct: Product? {
         entitlements.products.first { $0.id == selectedProductID }
@@ -43,7 +46,7 @@ struct PaywallView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 22))
+                            .font(.ff(.title2))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                     .accessibilityLabel("Close")
@@ -62,12 +65,12 @@ struct PaywallView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: "flame.fill")
-                .font(.system(size: 34))
+                .font(.system(size: headerIconSize))
                 .foregroundStyle(Color.ffAccent)
             Text("Know your true deficit.")
-                .font(.system(size: 28, weight: .bold))
+                .font(.ff(.title, weight: .bold))
             Text("FuelForm Pro connects WHOOP, reconciles every calorie source, and adapts your targets from your real trend.")
-                .font(.system(size: 15))
+                .font(.ff(.subheadline))
                 .foregroundStyle(Color.ffTextSecondary)
         }
     }
@@ -76,10 +79,10 @@ struct PaywallView: View {
         FFCard {
             VStack(alignment: .leading, spacing: 6) {
                 Label("FuelForm Pro is active", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.ff(.headline))
                     .foregroundStyle(Color.ffAccent)
                 Text(statusLine)
-                    .font(.system(size: 15))
+                    .font(.ff(.subheadline))
                     .foregroundStyle(Color.ffTextSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,14 +110,14 @@ struct PaywallView: View {
             ForEach(ProFeature.allCases, id: \.self) { feature in
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.ff(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.ffAccent)
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(feature.title)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.ff(.callout, weight: .semibold))
                         Text(feature.detail)
-                            .font(.system(size: 13))
+                            .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                 }
@@ -128,14 +131,14 @@ struct PaywallView: View {
                 if entitlements.productsLoadFailed {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Plans are unavailable right now.")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.ff(.subheadline, weight: .semibold))
                         Text("Check your connection and try again.")
-                            .font(.system(size: 14))
+                            .font(.ff(.subheadline))
                             .foregroundStyle(Color.ffTextSecondary)
                         Button("Try again") {
                             Task { await entitlements.loadProducts() }
                         }
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.ff(.callout, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
@@ -145,7 +148,7 @@ struct PaywallView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Loading plans")
-                            .font(.system(size: 15))
+                            .font(.ff(.subheadline))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,19 +171,19 @@ struct PaywallView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
+                    .font(.ff(.title2))
                     .foregroundStyle(selected ? Color.ffAccent : Color.ffTextSecondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isYearly ? "Yearly" : "Monthly")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.ff(.headline))
                         .foregroundStyle(Color.ffTextPrimary)
                     Text(planSubtitle(product))
-                        .font(.system(size: 13))
+                        .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
                 Spacer()
                 Text(product.displayPrice)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.ff(.body, weight: .bold))
                     .foregroundStyle(Color.ffTextPrimary)
             }
             .padding(16)
@@ -219,27 +222,27 @@ struct PaywallView: View {
 
             if case .pending = entitlements.purchasePhase {
                 Text("Your purchase is waiting for approval. Pro turns on as soon as it is approved.")
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
                     .multilineTextAlignment(.center)
             }
             if case .failed(let message) = entitlements.purchasePhase {
                 Text(message)
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffWarning)
                     .multilineTextAlignment(.center)
             }
 
             if let product = selectedProduct {
                 Text(termsText(for: product))
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
 
             Text("Payment is charged to your Apple account. Subscriptions are governed by Apple's standard terms (apple.com/legal/internet-services/itunes/dev/stdeula).")
-                .font(.system(size: 12))
+                .font(.ff(.caption))
                 .foregroundStyle(Color.ffTextSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -291,12 +294,12 @@ struct PaywallView: View {
             Button("Restore purchases") {
                 Task { await entitlements.restorePurchases() }
             }
-            .font(.system(size: 16, weight: .semibold))
+            .font(.ff(.callout, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 48)
 
             if let message = entitlements.restoreMessage {
                 Text(message)
-                    .font(.system(size: 13))
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
                     .multilineTextAlignment(.center)
             }
@@ -310,25 +313,46 @@ struct PaywallView: View {
 struct ProLockView: View {
     let feature: ProFeature
     @ObservedObject private var entitlements = EntitlementManager.shared
+    /// The lock is a display icon; it keeps its design size and
+    /// scales with Dynamic Type relative to largeTitle (A29).
+    @ScaledMetric(relativeTo: .largeTitle) private var lockIconSize: CGFloat = 30
+
+    /// Analytics source token for the locked feature's own screen
+    /// (the lock view replaces that screen's content). Features
+    /// without their own taxonomy token count under the surface
+    /// they live on: True Deficit and the reality check under
+    /// todaySources, adaptive targets under profile.
+    private static func paywallSource(for feature: ProFeature) -> String {
+        switch feature {
+        case .whoop: return "whoop"
+        case .insights: return "insights"
+        case .weeklyReport: return "weeklyReport"
+        case .csvExport: return "export"
+        case .unlimitedHistory: return "history"
+        case .trueDeficit, .realityCheck: return "todaySources"
+        case .adaptiveTargets: return "profile"
+        }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
             Image(systemName: "lock.fill")
-                .font(.system(size: 30))
+                .font(.system(size: lockIconSize))
                 .foregroundStyle(Color.ffAccent)
             Text(feature.title)
-                .font(.system(size: 22, weight: .bold))
+                .font(.ff(.title2, weight: .bold))
                 .multilineTextAlignment(.center)
             Text(feature.detail)
-                .font(.system(size: 15))
+                .font(.ff(.subheadline))
                 .foregroundStyle(Color.ffTextSecondary)
                 .multilineTextAlignment(.center)
             Text("This is part of FuelForm Pro. The free plan keeps food and workout logging, Apple Health sync, and the basic Today screen.")
-                .font(.system(size: 14))
+                .font(.ff(.subheadline))
                 .foregroundStyle(Color.ffTextSecondary)
                 .multilineTextAlignment(.center)
             FFPrimaryButton(title: "See FuelForm Pro") {
+                Analytics.track(.paywallViewed(source: Self.paywallSource(for: feature)))
                 entitlements.presentPaywall()
             }
             Spacer()

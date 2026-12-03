@@ -1,0 +1,136 @@
+import XCTest
+
+/// App Store screenshot captures. These tests exist to produce the
+/// listing images, in the order APPSTORE-METADATA.md lists them;
+/// each capture is attached with lifetime .keepAlways so CI keeps
+/// the PNGs as build artifacts.
+///
+/// Device sizes come from the CI device matrix, not from the test:
+/// run this suite on the largest cell (iPhone Pro Max class) for
+/// the 6.9 inch set and on a 6.5 inch device for the second set —
+/// the test itself is size-agnostic and simply captures whatever
+/// device it runs on. Names are stable across sizes so the two sets
+/// line up file-for-file.
+///
+/// The functional assertions in here are deliberately light (the
+/// real suites cover behavior); these tests fail loudly only when a
+/// screen cannot be reached at all, which would make the capture
+/// worthless anyway.
+final class ScreenshotTests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ args: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = args
+        app.launch()
+        return app
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func row(_ app: XCUIApplication, containing text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// The rebuilt three-screen onboarding: goal, weight,
+    /// permissions — then straight into the app. Also serves as the
+    /// smoke test that the whole flow is skippable and lands on
+    /// Today.
+    func testCaptureOnboarding() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["What is your goal?"].waitForExistence(timeout: 10))
+        capture(app, "Onboarding-1-Goal")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["What do you weigh?"].waitForExistence(timeout: 5))
+        capture(app, "Onboarding-2-Weight")
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5))
+        capture(app, "Onboarding-3-Permissions")
+        app.buttons["Start using FuelForm"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10),
+                      "Finishing onboarding must land on the main tabs")
+    }
+
+    /// Listing shots 1 and 3: Today with a live deficit, then the
+    /// Sources breakdown behind it (seeded persona runs as Pro).
+    func testCaptureTodayAndSources() {
+        let app = launch(["-seedHistory"])
+        XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 15))
+        capture(app, "AppStore-01-Today")
+        app.buttons["Calorie sources"].tap()
+        XCTAssertTrue(app.staticTexts["Sources"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-03-Sources")
+    }
+
+    /// Listing shot 2: a typed meal parsed into nutrients.
+    func testCaptureFoodParsing() {
+        let app = launch(["-seedHistory"])
+        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Log"].tap()
+        app.buttons["Type a meal"].tap()
+        let field = app.textFields["Meal description"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("2 eggs, toast with butter, black coffee")
+        app.buttons["Parse"].tap()
+        XCTAssertTrue(app.buttons["Save meal"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-02-FoodParse")
+    }
+
+    /// Listing shots 4 and 5: the weekly report (via Profile) and
+    /// the Workouts tab with templates and personal records.
+    func testCaptureWeeklyReportAndWorkouts() {
+        let app = launch(["-seedHistory"])
+        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Profile"].tap()
+        let reportRow = row(app, containing: "Weekly report")
+        XCTAssertTrue(reportRow.waitForExistence(timeout: 5))
+        reportRow.tap()
+        XCTAssertTrue(app.staticTexts["Last 7 days"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-04-WeeklyReport")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["Workouts"].tap()
+        XCTAssertTrue(app.staticTexts["Push"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-05-Workouts")
+    }
+
+    /// Listing shot 6: the paywall, from the free persona, with both
+    /// plans and the trial terms loaded from the StoreKit
+    /// configuration.
+    func testCapturePaywall() {
+        let app = launch(["-seedHistory", "-ffFreeTier"])
+        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Profile"].tap()
+        let whoopRow = row(app, containing: "WHOOP")
+        XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
+        whoopRow.tap()
+        XCTAssertTrue(app.staticTexts["Know your true deficit."].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Yearly"].waitForExistence(timeout: 10))
+        capture(app, "AppStore-06-Paywall")
+    }
+
+    /// The main tabs not covered above, for the listing's optional
+    /// extra slots and for the launch report.
+    func testCaptureRemainingTabs() {
+        let app = launch(["-seedHistory"])
+        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.buttons["Type a meal"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-Extra-Log")
+        app.tabBars.buttons["Nutrition"].tap()
+        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-Extra-Nutrition")
+        app.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(app.staticTexts["FuelForm Pro"].waitForExistence(timeout: 5))
+        capture(app, "AppStore-Extra-Profile")
+    }
+}

@@ -157,6 +157,7 @@ struct RootView: View {
         .sheet(isPresented: $showHealthPrompt, onDismiss: showPostOnboardingPaywallIfNeeded) {
             HealthPermissionView { }
         }
+        .ffUpdateCheck()
         .onChange(of: profile?.onboardingComplete) { _, done in
             if done == true, let p = profile, !p.healthPromptShown {
                 p.healthPromptShown = true
@@ -178,6 +179,7 @@ struct RootView: View {
         defaults.set(true, forKey: key)
         if ProGate.shouldShowPostOnboardingPaywall(
             isPro: EntitlementManager.shared.isPro, alreadyShown: alreadyShown) {
+            Analytics.track(.paywallViewed(source: "onboarding"))
             EntitlementManager.shared.presentPaywall()
         }
     }
@@ -208,7 +210,7 @@ struct RootView: View {
                 showQuickLog = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.ff(.title2, weight: .bold))
                     .foregroundStyle(Color.black)
                     .frame(width: 56, height: 56)
                     .background(Color.ffAccent)

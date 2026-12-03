@@ -1,149 +1,96 @@
 import SwiftUI
 import SwiftData
+import HealthKit
 
-/// First-run setup: about you → activity → goal → your targets.
-/// One question per step, big type, one obvious next step.
+/// First-run setup, rebuilt for the launch bar: three screens, then
+/// the app. Goal → weight → permissions, one ask per screen, a
+/// one-line reason under each ask, and every screen skippable — a
+/// new user can be logging their first meal in well under a minute.
+///
+/// What is deliberately not asked here: age, sex, height, and
+/// activity level. The profile carries sensible defaults for those
+/// and they are editable any time in Profile → Goals; asking them
+/// up front cost more drop-off than the extra precision was worth.
+/// Weight is asked because targets are calculated from it — and it
+/// is still skippable: Today works without it (it falls back until
+/// the first weight is logged) and the Log tab takes a weight in two
+/// taps.
+///
+/// State for every step lives in this view (not in the steps), so
+/// going Back never deletes anything the user typed.
 struct OnboardingView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var appState: AppState
     @State private var step = 0
     @State private var weightText = ""
-    @State private var heightText = ""
-    @State private var aboutError = ""
+    @State private var weightError = ""
+    @State private var healthRequesting = false
+    @State private var healthHandled = false
+    @State private var startedAt = Date()
+    @State private var skippedSteps: Set<Int> = []
+    /// Display pieces keep their design sizes and scale with
+    /// Dynamic Type relative to a text style (A29): the step header
+    /// icons, the hero headline, and the permissions headline.
+    @ScaledMetric(relativeTo: .largeTitle) private var headerIconSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var heroTitleSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .title2) private var sectionTitleSize: CGFloat = 24
 
     private var profile: UserProfile? { profiles.first }
+
+    private static let stepCount = 3
 
     var body: some View {
         ZStack {
             Color.ffBackground.ignoresSafeArea()
             if let profile {
                 VStack(spacing: 0) {
-                    ProgressView(value: Double(step + 1), total: 5)
+                    ProgressView(value: Double(step + 1), total: Double(Self.stepCount))
                         .tint(Color.ffAccent)
                         .padding(.horizontal, 20)
                         .padding(.top, 12)
-                    TabView(selection: $step) {
-                        welcomeStep.tag(0)
-                        aboutStep(profile: profile).tag(1)
-                        activityStep(profile: profile).tag(2)
-                        goalStep(profile: profile).tag(3)
-                        targetsStep(profile: profile).tag(4)
+                    Group {
+                        switch step {
+                        case 0: goalStep(profile: profile)
+                        case 1: weightStep(profile: profile)
+                        default: permissionsStep
+                        }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    .animation(.easeInOut, value: step)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
                     bottomBar(profile: profile)
                         .padding(20)
                 }
+                .animation(.easeInOut(duration: 0.2), value: step)
             }
         }
         .foregroundStyle(Color.ffTextPrimary)
+        .onAppear {
+            Analytics.track(.onboardingStarted)
+            Analytics.track(.onboardingStepViewed(step: 0))
+        }
     }
 
-    private var welcomeStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Spacer()
-            Image(systemName: "flame.fill")
-                .font(.system(size: 54))
-                .foregroundStyle(Color.ffAccent)
-            Text("Know your deficit.")
-                .font(.system(size: 34, weight: .bold))
-            Text("FuelForm joins your workouts, your food, Apple Health, and WHOOP into one honest number: are you in a deficit today?")
-                .font(.system(size: 17))
-                .foregroundStyle(Color.ffTextSecondary)
-            Spacer()
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func aboutStep(profile: UserProfile) -> some View {
-        Form {
-            Section("Age") {
-                Stepper(value: Binding(get: { profile.age }, set: { profile.age = $0 }),
-                        in: 13...100) {
-                    Text("\(profile.age) years")
-                }
-            }
-            Section("Sex (for calorie math)") {
-                Picker("Sex", selection: Binding(get: { profile.sexRaw }, set: { profile.sexRaw = $0 })) {
-                    Text("Male").tag(SexType.male.rawValue)
-                    Text("Female").tag(SexType.female.rawValue)
-                }
-                .pickerStyle(.segmented)
-            }
-            Section("Height (cm)") {
-                TextField("178", text: $heightText)
-                    .keyboardType(.decimalPad)
-                    .accessibilityLabel("Height in centimeters")
-                    .onChange(of: heightText) { _, v in
-                        if let d = Double(v) { profile.heightCm = d }
-                    }
-            }
-            Section("Current weight (\(profile.unit == .lb ? "lb" : "kg"))") {
-                TextField("180", text: $weightText)
-                    .keyboardType(.decimalPad)
-                    .accessibilityLabel("Current weight")
-            }
-            Section("Units") {
-                Picker("Weight unit", selection: Binding(get: { profile.unitRaw }, set: { profile.unitRaw = $0 })) {
-                    Text("lb").tag(WeightUnit.lb.rawValue)
-                    Text("kg").tag(WeightUnit.kg.rawValue)
-                }
-                .pickerStyle(.segmented)
-            }
-            if !aboutError.isEmpty {
-                Section {
-                    Text(aboutError)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.ffWarning)
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-    }
-
-    private func activityStep(profile: UserProfile) -> some View {
-        List {
-            Section {
-                Text("How active are you, most weeks?")
-                    .font(.system(size: 22, weight: .bold))
-                    .listRowBackground(Color.clear)
-            }
-            ForEach(ActivityLevel.allCases, id: \.rawValue) { level in
-                Button {
-                    profile.activityRaw = level.rawValue
-                    Haptics.tap()
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(level.displayName)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(Color.ffTextPrimary)
-                            Text(level.detail)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Color.ffTextSecondary)
-                        }
-                        Spacer()
-                        if profile.activityRaw == level.rawValue {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(Color.ffAccent)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .scrollContentBackground(.hidden)
-    }
+    // MARK: - Step 1: goal
 
     private func goalStep(profile: UserProfile) -> some View {
         List {
             Section {
-                Text("What is the goal?")
-                    .font(.system(size: 22, weight: .bold))
-                    .listRowBackground(Color.clear)
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: headerIconSize))
+                        .foregroundStyle(Color.ffAccent)
+                        .accessibilityHidden(true)
+                    Text("Know your deficit.")
+                        .font(.system(size: heroTitleSize, weight: .bold))
+                    Text("What is your goal?")
+                        .font(.ff(.title2, weight: .semibold))
+                    Text("Your goal sets your daily calorie target.")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
             ForEach(GoalType.allCases, id: \.rawValue) { g in
                 Button {
@@ -155,7 +102,7 @@ struct OnboardingView: View {
                 } label: {
                     HStack {
                         Text(g.displayName)
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.ff(.headline))
                             .foregroundStyle(Color.ffTextPrimary)
                         Spacer()
                         if profile.goalRaw == g.rawValue {
@@ -166,6 +113,7 @@ struct OnboardingView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("onboarding.goal.\(g.rawValue)")
             }
             if profile.goal == .lose || profile.goal == .gain {
                 Section("How fast?") {
@@ -179,123 +127,327 @@ struct OnboardingView: View {
                         .labelsHidden()
                     }
                     Text("Half a kilo a week is a strong, sustainable pace for most people.")
-                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
         }
         .scrollContentBackground(.hidden)
     }
 
-    private func targetsStep(profile: UserProfile) -> some View {
-        let weightKg = WeightUnit.kg(from: Double(weightText) ?? 0, unit: profile.unit)
-        return VStack(alignment: .leading, spacing: 16) {
-            Spacer()
-            Text("Your starting targets")
-                .font(.system(size: 28, weight: .bold))
-            if weightKg > 0 {
-                let t = appState.targets(profile: profile, currentWeightKg: weightKg)
-                targetRow("Calories", "\(t.calories.ffRounded) kcal")
-                targetRow("Protein", "\(t.protein.ffRounded) g")
-                targetRow("Carbs", "\(t.carbs.ffRounded) g")
-                targetRow("Fat", "\(t.fat.ffRounded) g")
-                Text("Calculated from your size and activity (Mifflin-St Jeor). FuelForm adjusts these from your real weight trend as you log. You can override them any time in Profile.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color.ffTextSecondary)
-            } else {
-                Text("Go back and enter your height and weight, and FuelForm will calculate your targets from them. Your targets are never guessed from a default weight.")
-                    .font(.system(size: 14))
+    // MARK: - Step 2: weight
+
+    private func weightStep(profile: UserProfile) -> some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("What do you weigh?")
+                        .font(.ff(.title2, weight: .bold))
+                    Text("Your targets are calculated from your weight. It stays on your device.")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            }
+            Section("Current weight (\(profile.unit == .lb ? "lb" : "kg"))") {
+                TextField(profile.unit == .lb ? "180" : "82", text: $weightText)
+                    .keyboardType(.decimalPad)
+                    .font(.ff(.title3, weight: .semibold))
+                    .accessibilityLabel("Current weight")
+                    .accessibilityIdentifier("onboarding.weightField")
+                    .onChange(of: weightText) { _, _ in weightError = "" }
+            }
+            Section("Units") {
+                Picker("Weight unit", selection: Binding(get: { profile.unitRaw }, set: { profile.unitRaw = $0 })) {
+                    Text("lb").tag(WeightUnit.lb.rawValue)
+                    Text("kg").tag(WeightUnit.kg.rawValue)
+                }
+                .pickerStyle(.segmented)
+            }
+            if !weightError.isEmpty {
+                Section {
+                    Text(weightError)
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffWarning)
+                }
+            }
+            Section {
+                Text("Height, age, and activity can be fine-tuned later in Profile. They start from typical values so your targets work from day one.")
+                    .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
-            Spacer()
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .scrollContentBackground(.hidden)
     }
 
-    private func targetRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).font(.system(size: 17)).foregroundStyle(Color.ffTextSecondary)
-            Spacer()
-            Text(value).font(.system(size: 24, weight: .bold))
-        }
-        .padding(14)
-        .background(Color.ffSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+    /// The parsed weight in kg, or nil when the field is empty or
+    /// holds something implausible. Accepts a comma decimal
+    /// separator, as many locales type one.
+    private func parsedWeightKg(profile: UserProfile) -> Double? {
+        let cleaned = weightText
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(cleaned), value > 0 else { return nil }
+        let kg = WeightUnit.kg(from: value, unit: profile.unit)
+        guard kg >= 30, kg <= 400 else { return nil }
+        return kg
     }
 
-    /// Height and weight are required: every target FuelForm shows is
-    /// calculated from them, so onboarding must not complete on empty
-    /// or implausible values (and never on a silent default weight).
-    private func aboutIsValid(profile: UserProfile) -> Bool {
-        let height = Double(heightText) ?? 0
-        let weightKg = WeightUnit.kg(from: Double(weightText) ?? 0, unit: profile.unit)
-        guard height >= 100, height <= 250 else {
-            aboutError = "Enter your height in centimeters, between 100 and 250."
+    private func weightIsValid(profile: UserProfile) -> Bool {
+        if weightText.trimmingCharacters(in: .whitespaces).isEmpty {
+            // Empty is not an error: it means the user is skipping
+            // with Continue instead of the Skip button. Treat it as
+            // a skip so Continue never traps anyone on this screen.
+            return true
+        }
+        guard parsedWeightKg(profile: profile) != nil else {
+            weightError = profile.unit == .lb
+                ? "Enter a weight between 66 and 880 lb, or skip for now."
+                : "Enter a weight between 30 and 400 kg, or skip for now."
             return false
         }
-        guard weightKg >= 30, weightKg <= 400 else {
-            aboutError = "Enter your current weight so your targets can be calculated."
-            return false
-        }
-        aboutError = ""
-        profile.heightCm = height
         return true
     }
 
-    /// Every step after the first gets a visible Back button —
-    /// swiping between pages works, but a setup flow must never
-    /// rely on an invisible gesture to go back.
-    private func bottomBar(profile: UserProfile) -> some View {
-        HStack(spacing: 12) {
-            if step > 0 {
-                Button {
-                    aboutError = ""
-                    step -= 1
-                } label: {
-                    Text("Back")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color.ffTextPrimary)
-                        .frame(minWidth: 96, minHeight: 52)
-                        .background(Color.ffSurfaceRaised)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    // MARK: - Step 3: permissions
+
+    private var permissionsStep: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "heart.text.square.fill")
+                        .font(.system(size: headerIconSize))
+                        .foregroundStyle(Color.ffAccent)
+                        .accessibilityHidden(true)
+                    Text("Connect Apple Health")
+                        .font(.system(size: sectionTitleSize, weight: .bold))
+                    Text("Health fills in your burn automatically, so there is less to log by hand.")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
+                VStack(spacing: 0) {
+                    permissionRow(symbol: "flame.fill", label: "Calories burned, active and resting")
+                    permissionRow(symbol: "dumbbell.fill", label: "Workouts")
+                    permissionRow(symbol: "scalemass.fill", label: "Weight and body fat")
+                    permissionRow(symbol: "moon.fill", label: "Sleep from last night")
+                }
+                .background(Color.ffSurface)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lock.fill")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .accessibilityHidden(true)
+                    Text("Your health data stays in Apple Health and on your devices. FuelForm never sells data.")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !HKHealthStore.isHealthDataAvailable() {
+                    Text("Apple Health is not available on this device, so this step is skipped. FuelForm still works fully without it.")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.ffSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                } else if healthHandled {
+                    Label("You can connect or disconnect Apple Health any time in Profile.",
+                          systemImage: "checkmark.circle.fill")
+                        .font(.ff(.subheadline, weight: .medium))
+                        .foregroundStyle(Color.ffAccent)
+                } else {
+                    VStack(spacing: 12) {
+                        Button {
+                            connectHealth()
+                        } label: {
+                            Group {
+                                if healthRequesting {
+                                    ProgressView().tint(Color.black)
+                                } else {
+                                    Text("Connect Apple Health")
+                                        .font(.ff(.headline))
+                                }
+                            }
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Color.ffAccent)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(healthRequesting)
+                        Button {
+                            healthHandled = true
+                            Analytics.track(.onboardingStepSkipped(step: 2))
+                        } label: {
+                            Text("Not now")
+                                .font(.ff(.body, weight: .medium))
+                                .foregroundStyle(Color.ffTextSecondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(healthRequesting)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            nextButton(profile: profile)
+            .padding(20)
         }
     }
 
-    private func nextButton(profile: UserProfile) -> some View {
-        FFPrimaryButton(title: step == 4 ? "Start using FuelForm" : "Continue") {
-            if step == 1 {
-                guard aboutIsValid(profile: profile) else { return }
+    private func permissionRow(symbol: String, label: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.ff(.body))
+                .foregroundStyle(Color.ffAccent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            Text(label)
+                .font(.ff(.subheadline))
+                .foregroundStyle(Color.ffTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func connectHealth() {
+        guard !healthRequesting else { return }
+        healthRequesting = true
+        Task {
+            _ = await HealthKitManager.shared.requestAuthorization()
+            healthRequesting = false
+            healthHandled = true
+            Analytics.track(.onboardingStepCompleted(step: 2))
+            await appState.health.refreshToday()
+        }
+    }
+
+    // MARK: - Bottom bar
+
+    /// Every step: one primary action. Steps after the first get a
+    /// visible Back; every step before the last gets a visible Skip.
+    /// Back only moves the step index — all input state lives in
+    /// this view, so nothing typed is ever lost by going back.
+    private func bottomBar(profile: UserProfile) -> some View {
+        VStack(spacing: 8) {
+            FFPrimaryButton(title: step == Self.stepCount - 1 ? "Start using FuelForm" : "Continue") {
+                advance(profile: profile)
             }
-            if step < 4 {
-                step += 1
+            HStack {
+                if step > 0 {
+                    Button {
+                        weightError = ""
+                        step -= 1
+                        Analytics.track(.onboardingStepViewed(step: step))
+                    } label: {
+                        Text("Back")
+                            .font(.ff(.callout, weight: .medium))
+                            .foregroundStyle(Color.ffTextPrimary)
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back")
+                }
+                Spacer()
+                if step < Self.stepCount - 1 {
+                    Button {
+                        skip(profile: profile)
+                    } label: {
+                        Text("Skip")
+                            .font(.ff(.callout, weight: .medium))
+                            .foregroundStyle(Color.ffTextSecondary)
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Skip")
+                }
+            }
+        }
+    }
+
+    private func advance(profile: UserProfile) {
+        switch step {
+        case 0:
+            Analytics.track(.onboardingStepCompleted(step: 0))
+            step = 1
+            Analytics.track(.onboardingStepViewed(step: 1))
+        case 1:
+            guard weightIsValid(profile: profile) else { return }
+            if weightText.trimmingCharacters(in: .whitespaces).isEmpty {
+                skippedSteps.insert(1)
+                Analytics.track(.onboardingStepSkipped(step: 1))
             } else {
-                finish(profile: profile)
+                Analytics.track(.onboardingStepCompleted(step: 1))
             }
+            step = 2
+            Analytics.track(.onboardingStepViewed(step: 2))
+        default:
+            finish(profile: profile)
+        }
+    }
+
+    private func skip(profile: UserProfile) {
+        skippedSteps.insert(step)
+        Analytics.track(.onboardingStepSkipped(step: step))
+        if step == 0 {
+            step = 1
+            Analytics.track(.onboardingStepViewed(step: 1))
+        } else {
+            // Skipping the weight step goes straight to permissions;
+            // the weight can be logged later from the Log tab.
+            step = 2
+            Analytics.track(.onboardingStepViewed(step: 2))
         }
     }
 
     private func finish(profile: UserProfile) {
-        let weightKg = WeightUnit.kg(from: Double(weightText) ?? 0, unit: profile.unit)
-        guard weightKg > 0 else {
-            // Weight was cleared after the About step: send the user
-            // back rather than completing with no starting weight.
-            aboutError = "Enter your current weight so your targets can be calculated."
-            step = 1
-            return
-        }
-        if weightKg > 0 {
+        if let weightKg = parsedWeightKg(profile: profile) {
             let entry = WeightEntry()
             entry.date = Date()
             entry.weightKg = weightKg
             context.insert(entry)
         }
+        // Permissions were offered on step 3 of this flow, so the
+        // post-onboarding Health sheet in RootView must not ask a
+        // second time. Setting the flag before flipping
+        // onboardingComplete keeps RootView's onChange from firing it.
+        profile.healthPromptShown = true
         profile.onboardingComplete = true
         try? context.save()
         Haptics.success()
+        Analytics.track(.onboardingCompleted(
+            durationSeconds: Int(Date().timeIntervalSince(startedAt)),
+            skippedStepCount: skippedSteps.count))
+        offerPaywallOnceAfterOnboarding()
+    }
+
+    /// The one-time post-onboarding Pro offer used to hang off the
+    /// Health sheet's dismissal in RootView. The sheet no longer
+    /// appears (permissions live in this flow now), so the offer is
+    /// made here instead — same decision function, same one-time
+    /// UserDefaults key, so the behavior is unchanged: shown once,
+    /// only to free users, never again after that.
+    private func offerPaywallOnceAfterOnboarding() {
+        let key = "ff.paywall.postOnboardingShown"
+        let defaults = UserDefaults.standard
+        let alreadyShown = defaults.bool(forKey: key)
+        defaults.set(true, forKey: key)
+        guard ProGate.shouldShowPostOnboardingPaywall(
+            isPro: EntitlementManager.shared.isPro,
+            alreadyShown: alreadyShown) else { return }
+        Task { @MainActor in
+            // Let the tab interface settle first, as the old
+            // sheet-dismissal timing did.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            Analytics.track(.paywallViewed(source: "onboarding"))
+            EntitlementManager.shared.presentPaywall()
+        }
     }
 }

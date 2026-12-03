@@ -30,8 +30,10 @@ final class FuelFormUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
         screenshot(app, "Onboarding-Welcome")
         app.buttons["Continue"].tap()
-        XCTAssertTrue(app.staticTexts["Age"].waitForExistence(timeout: 5))
-        screenshot(app, "Onboarding-About")
+        // Step 2 of the 3-step flow is Weight (there is no Age
+        // step; age is fine-tuned later in Profile).
+        XCTAssertTrue(app.staticTexts["What do you weigh?"].waitForExistence(timeout: 5))
+        screenshot(app, "Onboarding-Weight")
     }
 
     func testHistoryUserLandsOnTodayWithDeficitHero() {

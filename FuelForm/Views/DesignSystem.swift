@@ -33,12 +33,43 @@ public extension Color {
     static let ffWarning = Color(red: 0.949, green: 0.435, blue: 0.302)
 }
 
+public extension Font {
+    /// FuelForm type tokens (A29). All app text goes through this
+    /// helper and lands on a Dynamic Type text style, so text scales
+    /// with the user's preferred content size instead of sitting at a
+    /// fixed point size. Mapping from the old fixed sizes:
+    /// 13 → footnote, 14/15 → subheadline, 16 → callout,
+    /// 17 → body (17 semibold → headline), 20 → title3,
+    /// 22 → title2, 28 → title. Large numeric readouts (the hero
+    /// deficit number, the rest timer, the water amount) keep their
+    /// display sizes through @ScaledMetric relative to a text style
+    /// at the call site, which scales the same way.
+    static func ff(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> Font {
+        let base = Font.system(style)
+        guard let weight else { return base }
+        return base.weight(weight)
+    }
+}
+
+/// Spacing tokens on the 8 pt grid (A29). Stack spacings and
+/// paddings use these values (with 2/4 as the sub-grid steps for
+/// tight text pairings) instead of ad-hoc numbers.
+public enum FFSpacing {
+    public static let xs: CGFloat = 4
+    public static let sm: CGFloat = 8
+    public static let md: CGFloat = 12
+    public static let lg: CGFloat = 16
+    public static let xl: CGFloat = 20
+    public static let xxl: CGFloat = 24
+    public static let xxxl: CGFloat = 32
+}
+
 public struct FFCard<Content: View>: View {
     @ViewBuilder public var content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
     public var body: some View {
         content
-            .padding(16)
+            .padding(FFSpacing.lg)
             .background(Color.ffSurface)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -56,7 +87,7 @@ public struct FFPrimaryButton: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.ff(.headline))
                 .foregroundStyle(Color.black)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .background(Color.ffAccent)

@@ -38,6 +38,57 @@ public struct ImportedWorkout: Equatable {
     }
 }
 
+/// Bookkeeping for the HealthKit samples this app writes (A35).
+///
+/// HealthKit only lets an app delete samples it created, and only
+/// by UUID. Workout UUIDs also live on the WorkoutSession, but food,
+/// water, and weight samples have no model object to hang an ID on,
+/// so every successful write registers its sample UUIDs here.
+/// Account deletion removes exactly these samples from Apple
+/// Health — nothing FuelForm did not write, and nothing written by
+/// the Watch app (a different HealthKit source). Entries are
+/// removed from the registry only after HealthKit confirms the
+/// deletion, so a failed attempt can be retried by deleting again.
+public enum HealthWriteRegistry {
+    /// UserDefaults key holding one "typeIdentifier|uuid" string
+    /// per written sample.
+    static let storageKey = "ff.health.writtenSamples"
+    /// Registry type identifier for workouts (not a quantity type).
+    public static let workoutIdentifier = "workout"
+
+    public static func register(typeIdentifier: String, uuid: UUID,
+                                defaults: UserDefaults = .standard) {
+        let value = "\(typeIdentifier)|\(uuid.uuidString)"
+        var values = defaults.stringArray(forKey: storageKey) ?? []
+        guard !values.contains(value) else { return }
+        values.append(value)
+        defaults.set(values, forKey: storageKey)
+    }
+
+    public static func entries(defaults: UserDefaults = .standard)
+        -> [(typeIdentifier: String, uuid: UUID)] {
+        let values = defaults.stringArray(forKey: storageKey) ?? []
+        return values.compactMap { value in
+            let parts = value.split(separator: "|", maxSplits: 1)
+            guard parts.count == 2,
+                  let uuid = UUID(uuidString: String(parts[1])) else { return nil }
+            return (typeIdentifier: String(parts[0]), uuid: uuid)
+        }
+    }
+
+    public static func remove(uuids: Set<UUID>,
+                              defaults: UserDefaults = .standard) {
+        guard !uuids.isEmpty else { return }
+        let values = defaults.stringArray(forKey: storageKey) ?? []
+        let kept = values.filter { value in
+            guard let uuidPart = value.split(separator: "|", maxSplits: 1).last,
+                  let uuid = UUID(uuidString: String(uuidPart)) else { return true }
+            return !uuids.contains(uuid)
+        }
+        defaults.set(kept, forKey: storageKey)
+    }
+}
+
 @MainActor
 public final class HealthKitManager: ObservableObject {
     public static let shared = HealthKitManager()
@@ -224,38 +275,116 @@ public final class HealthKitManager: ObservableObject {
                 continuation.resume(returning: success)
             }
         }
+        if saved {
+            HealthWriteRegistry.register(
+                typeIdentifier: HealthWriteRegistry.workoutIdentifier,
+                uuid: workout.uuid)
+        }
         return saved ? workout.uuid.uuidString : nil
     }
 
     public func saveFood(calories: Double, protein: Double, carbs: Double, fat: Double, date: Date) async {
         guard isAvailable else { return }
-        var samples: [HKQuantitySample] = []
+        var writes: [(identifier: HKQuantityTypeIdentifier, sample: HKQuantitySample)] = []
         if let sample = quantitySample(.dietaryEnergyConsumed, value: calories, unit: .kilocalorie(), date: date) {
-            samples.append(sample)
+            writes.append((.dietaryEnergyConsumed, sample))
         }
         if let sample = quantitySample(.dietaryProtein, value: protein, unit: .gram(), date: date) {
-            samples.append(sample)
+            writes.append((.dietaryProtein, sample))
         }
         if let sample = quantitySample(.dietaryCarbohydrates, value: carbs, unit: .gram(), date: date) {
-            samples.append(sample)
+            writes.append((.dietaryCarbohydrates, sample))
         }
         if let sample = quantitySample(.dietaryFatTotal, value: fat, unit: .gram(), date: date) {
-            samples.append(sample)
+            writes.append((.dietaryFatTotal, sample))
         }
-        guard !samples.isEmpty else { return }
-        await saveSamples(samples)
+        guard !writes.isEmpty else { return }
+        if await saveSamples(writes.map { $0.sample }) {
+            for write in writes {
+                HealthWriteRegistry.register(
+                    typeIdentifier: write.identifier.rawValue,
+                    uuid: write.sample.uuid)
+            }
+        }
     }
 
     public func saveWater(ml: Double, date: Date) async {
         guard isAvailable else { return }
         guard let sample = quantitySample(.dietaryWater, value: ml, unit: HKUnit.literUnit(with: .milli), date: date) else { return }
-        await saveSamples([sample])
+        if await saveSamples([sample]) {
+            HealthWriteRegistry.register(
+                typeIdentifier: HKQuantityTypeIdentifier.dietaryWater.rawValue,
+                uuid: sample.uuid)
+        }
     }
 
     public func saveWeight(kg: Double, date: Date) async {
         guard isAvailable else { return }
         guard let sample = quantitySample(.bodyMass, value: kg, unit: HKUnit.gramUnit(with: .kilo), date: date) else { return }
-        await saveSamples([sample])
+        if await saveSamples([sample]) {
+            HealthWriteRegistry.register(
+                typeIdentifier: HKQuantityTypeIdentifier.bodyMass.rawValue,
+                uuid: sample.uuid)
+        }
+    }
+
+    // MARK: - Deletion of own writes (A35)
+
+    /// Deletes the HealthKit workouts with the given UUID strings.
+    /// Used at account deletion for workouts logged on this phone:
+    /// their UUIDs live on the WorkoutSession (externalID), including
+    /// workouts written before the write registry existed. HealthKit
+    /// refuses to delete samples written by other apps, so passing
+    /// an imported workout's UUID is a no-op, never a data loss.
+    public func deleteWorkouts(uuidStrings: [String]) async {
+        guard isAvailable else { return }
+        let uuids = Set(uuidStrings.compactMap { UUID(uuidString: $0) })
+        guard !uuids.isEmpty else { return }
+        if await deleteObjects(of: HKObjectType.workoutType(), uuids: uuids) {
+            HealthWriteRegistry.remove(uuids: uuids)
+        }
+    }
+
+    /// Deletes every HealthKit sample in the write registry — the
+    /// food, water, weight, and workout samples this app wrote and
+    /// recorded. Registry entries are dropped only for types whose
+    /// deletion HealthKit confirmed.
+    public func deleteOwnHealthData() async {
+        guard isAvailable else { return }
+        let entries = HealthWriteRegistry.entries()
+        guard !entries.isEmpty else { return }
+        var uuidsByType: [String: Set<UUID>] = [:]
+        for entry in entries {
+            uuidsByType[entry.typeIdentifier, default: []].insert(entry.uuid)
+        }
+        var deleted = Set<UUID>()
+        for (identifier, uuids) in uuidsByType {
+            guard let type = Self.objectType(forRegistryIdentifier: identifier) else { continue }
+            if await deleteObjects(of: type, uuids: uuids) {
+                deleted.formUnion(uuids)
+            }
+        }
+        HealthWriteRegistry.remove(uuids: deleted)
+    }
+
+    private func deleteObjects(of type: HKObjectType, uuids: Set<UUID>) async -> Bool {
+        let predicate = HKQuery.predicateForObjects(with: uuids)
+        return await withCheckedContinuation { continuation in
+            store.deleteObjects(of: type, predicate: predicate) { success, _, error in
+                if let error {
+                    Self.debugLog("deleteObjects \(type.identifier) error: \(error.localizedDescription)")
+                }
+                continuation.resume(returning: success)
+            }
+        }
+    }
+
+    private static func objectType(forRegistryIdentifier identifier: String) -> HKObjectType? {
+        if identifier == HealthWriteRegistry.workoutIdentifier {
+            return HKObjectType.workoutType()
+        }
+        return HKQuantityType.quantityType(
+            forIdentifier: HKQuantityTypeIdentifier(rawValue: identifier))
     }
 
     // MARK: - Private query helpers
@@ -357,9 +486,10 @@ public final class HealthKitManager: ObservableObject {
         return HKQuantitySample(type: type, quantity: quantity, start: date, end: date)
     }
 
-    private func saveSamples(_ samples: [HKObject]) async {
-        guard !samples.isEmpty else { return }
-        let _: Bool = await withCheckedContinuation { continuation in
+    @discardableResult
+    private func saveSamples(_ samples: [HKObject]) async -> Bool {
+        guard !samples.isEmpty else { return false }
+        return await withCheckedContinuation { continuation in
             store.save(samples) { success, error in
                 if let error {
                     Self.debugLog("saveSamples error: \(error.localizedDescription)")
