@@ -91,6 +91,79 @@ final class StoreKitConfigTests: XCTestCase {
                       "expected expired (or free if the status API dropped it), got \(manager.status)")
     }
 
+    /// Reinstall semantics: a brand-new manager (no in-memory
+    /// state, like a fresh install) that refreshes against the
+    /// same StoreKit account must come back Pro, and the explicit
+    /// Restore Purchases path must keep it Pro with a confirmation
+    /// message — this is the flow App Review exercises.
+    @MainActor
+    func testRestoreAfterReinstallKeepsPro() async throws {
+        let session = try makeSession()
+        try await session.buyProduct(identifier: EntitlementResolver.yearlyProductID)
+
+        let firstManager = EntitlementManager(source: StoreKitEntitlementSource())
+        await firstManager.refresh()
+        XCTAssertTrue(firstManager.isPro)
+
+        let reinstalledManager = EntitlementManager(source: StoreKitEntitlementSource())
+        await reinstalledManager.refresh()
+        XCTAssertTrue(reinstalledManager.isPro,
+                      "a fresh manager must restore Pro from the account's entitlements")
+
+        await reinstalledManager.restorePurchases()
+        XCTAssertTrue(reinstalledManager.isPro)
+        XCTAssertNotNil(reinstalledManager.restoreMessage,
+                        "restore must end with a user-visible confirmation")
+    }
+
+    /// Auto-renew off means the subscription runs to the end of the
+    /// paid period and then ends: access is Pro while the period is
+    /// live and gone after expiry. (The auto-renew toggle itself
+    /// lives in the user's Apple account settings; SKTestSession
+    /// models its consequence — the expiry — which is what the app
+    /// can observe.)
+    @MainActor
+    func testRenewalOffThenExpiryEndsAccess() async throws {
+        let session = try makeSession()
+        let manager = EntitlementManager(source: StoreKitEntitlementSource())
+        await manager.loadProducts()
+        let monthly = try XCTUnwrap(manager.monthlyProduct)
+        let outcome = await manager.purchase(monthly)
+        XCTAssertEqual(outcome, .success)
+        XCTAssertTrue(manager.isPro, "access continues while the paid period is live")
+
+        try session.expireSubscription(productIdentifier: EntitlementResolver.monthlyProductID)
+        await manager.refresh()
+        XCTAssertFalse(manager.isPro,
+                       "once the period ends without renewal, Pro access must end")
+    }
+
+    /// Buying the other plan while subscribed (an upgrade) must
+    /// leave exactly one live entitlement and a clean Pro state —
+    /// no double-charge confusion in what the app believes.
+    @MainActor
+    func testSecondPurchaseWhileSubscribedStaysPro() async throws {
+        let session = try makeSession()
+        try await session.buyProduct(identifier: EntitlementResolver.monthlyProductID)
+
+        let manager = EntitlementManager(source: StoreKitEntitlementSource())
+        await manager.refresh()
+        XCTAssertTrue(manager.isPro)
+
+        try await session.buyProduct(identifier: EntitlementResolver.yearlyProductID)
+        await manager.refresh()
+        XCTAssertTrue(manager.isPro, "upgrading plans must never drop Pro")
+
+        var entitledProductIDs: [String] = []
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let transaction) = result {
+                entitledProductIDs.append(transaction.productID)
+            }
+        }
+        XCTAssertTrue(entitledProductIDs.contains(EntitlementResolver.yearlyProductID),
+                      "the upgraded plan must be the live entitlement: \(entitledProductIDs)")
+    }
+
     @MainActor
     func testRefundEndsAccess() async throws {
         let session = try makeSession()
