@@ -456,7 +456,7 @@ struct PhotoLogView: View {
             }
             .confirmationDialog("Discard this meal?", isPresented: $confirmDiscard) {
                 Button("Discard meal", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep editing") {}
             } message: {
                 Text("Your description and edits will be lost.")
             }
@@ -605,7 +605,7 @@ struct CustomFoodEditor: View {
             }
             .confirmationDialog("Discard these changes?", isPresented: $confirmDiscard) {
                 Button("Discard changes", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep editing") {}
             } message: {
                 Text("The food details you entered will be lost.")
             }
@@ -805,7 +805,7 @@ struct RecipeEditor: View {
             }
             .confirmationDialog("Discard this recipe?", isPresented: $confirmDiscard) {
                 Button("Discard recipe", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep editing") {}
             } message: {
                 Text("The recipe you entered will be lost.")
             }

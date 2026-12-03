@@ -200,7 +200,7 @@ struct LogWeightView: View {
             }
             .confirmationDialog("Discard this entry?", isPresented: $confirmDiscard) {
                 Button("Discard entry", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep editing") {}
             } message: {
                 Text("The weight you entered will be lost.")
             }
@@ -298,7 +298,7 @@ struct TypedWorkoutView: View {
             }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
                 Button("Discard workout", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep editing") {}
             } message: {
                 Text("The workout text you typed will be lost.")
             }
@@ -449,7 +449,7 @@ struct TypedFoodView: View {
             }
             .confirmationDialog("Discard this meal?", isPresented: $confirmDiscard) {
                 Button("Discard meal", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep editing") {}
             } message: {
                 Text("The meal text you typed will be lost.")
             }

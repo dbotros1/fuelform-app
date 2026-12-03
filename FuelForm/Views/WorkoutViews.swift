@@ -209,13 +209,13 @@ struct LiveWorkoutView: View {
             }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
                 Button("Discard workout", role: .destructive) { dismiss() }
-                Button("Keep logging", role: .cancel) {}
+                Button("Keep logging") {}
             } message: {
                 Text("The exercises and sets in this draft will be lost.")
             }
             .confirmationDialog("Save an empty workout?", isPresented: $confirmEmptyFinish) {
                 Button("Save anyway") { performFinish() }
-                Button("Keep logging", role: .cancel) {}
+                Button("Keep logging") {}
             } message: {
                 Text("No sets have reps or weight yet, so this workout will be saved with no sets in it.")
             }
