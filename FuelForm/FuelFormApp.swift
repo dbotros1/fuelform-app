@@ -5,6 +5,7 @@ import SwiftData
 struct FuelFormApp: App {
     let container: ModelContainer
     @StateObject private var appState = AppState.shared
+    @ObservedObject private var entitlements = EntitlementManager.shared
 
     init() {
         let schema = Schema([
@@ -83,6 +84,9 @@ struct FuelFormApp: App {
             RootView()
                 .environmentObject(appState)
                 .preferredColorScheme(nil)
+                .sheet(isPresented: $entitlements.paywallPresented) {
+                    PaywallView()
+                }
                 .task { await bootstrap() }
         }
         .modelContainer(container)
@@ -90,6 +94,10 @@ struct FuelFormApp: App {
 
     @MainActor
     private func bootstrap() async {
+        // Resolve FuelForm Pro status (and start the transaction
+        // listener) before the first refresh reads it. Under XCTest
+        // this resolves to the test persona instead of StoreKit.
+        EntitlementManager.shared.start()
         let context = container.mainContext
         appState.modelContext = context
         if (try? context.fetch(FetchDescriptor<UserProfile>()))?.first == nil {
@@ -143,7 +151,7 @@ struct RootView: View {
                 OnboardingView()
             }
         }
-        .sheet(isPresented: $showHealthPrompt) {
+        .sheet(isPresented: $showHealthPrompt, onDismiss: showPostOnboardingPaywallIfNeeded) {
             HealthPermissionView { }
         }
         .onChange(of: profile?.onboardingComplete) { _, done in
@@ -151,6 +159,23 @@ struct RootView: View {
                 p.healthPromptShown = true
                 showHealthPrompt = true
             }
+        }
+    }
+
+    /// The paywall is offered once, right after onboarding, when the
+    /// Health prompt closes — the first moment the user has targets
+    /// and can judge what Pro adds. It is never auto-shown again;
+    /// after this it appears only when the user taps a Pro feature
+    /// or the Pro row in Profile. The flag is set even for Pro users
+    /// so a later lapse does not resurrect the onboarding offer.
+    private func showPostOnboardingPaywallIfNeeded() {
+        let key = "ff.paywall.postOnboardingShown"
+        let defaults = UserDefaults.standard
+        let alreadyShown = defaults.bool(forKey: key)
+        defaults.set(true, forKey: key)
+        if ProGate.shouldShowPostOnboardingPaywall(
+            isPro: EntitlementManager.shared.isPro, alreadyShown: alreadyShown) {
+            EntitlementManager.shared.presentPaywall()
         }
     }
 

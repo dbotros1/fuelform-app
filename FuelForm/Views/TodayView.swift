@@ -18,6 +18,7 @@ struct TodayView: View {
     @State private var reality: RealityCheck? = nil
     @State private var insights: [AppState.Insight] = []
     @State private var showSources = false
+    @ObservedObject private var entitlements = EntitlementManager.shared
 
     private var profile: UserProfile? { profiles.first }
     private var currentWeightKg: Double {
@@ -34,7 +35,12 @@ struct TodayView: View {
         allWorkouts.filter { Calendar.current.isDate($0.startDate, inSameDayAs: todayStart) }
     }
     private var todayWhoop: WhoopDay? {
-        whoopDays.first { Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
+        // WHOOP recovery, strain, and sleep are Pro surfaces: for
+        // free users the morning card falls back to the Apple Health
+        // estimates, even if WHOOP rows from an earlier subscription
+        // are still stored.
+        guard entitlements.isUnlocked(.whoop) else { return nil }
+        return whoopDays.first { Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
     }
 
     var body: some View {
@@ -48,13 +54,18 @@ struct TodayView: View {
                         proteinCard(profile: profile)
                         periodCard(title: "This week", summary: weekSummary)
                         periodCard(title: "This month", summary: monthSummary)
-                        if let reality {
+                        if let reality, entitlements.isUnlocked(.realityCheck) {
                             realityCard(reality)
                         }
                         waterCard()
                         workoutsCard()
-                        ForEach(insights, id: \.title) { insight in
-                            insightCard(insight)
+                        if entitlements.isUnlocked(.insights) {
+                            ForEach(insights, id: \.title) { insight in
+                                insightCard(insight)
+                            }
+                        }
+                        if !entitlements.isPro {
+                            proUpsellCard()
                         }
                     }
                 }
@@ -64,8 +75,18 @@ struct TodayView: View {
             .navigationTitle("Today")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Sources") { showSources = true }
-                        .accessibilityLabel("Calorie sources")
+                    Button("Sources") {
+                        // The reconciliation breakdown is the True
+                        // Deficit feature: Pro sees it, free users get
+                        // the paywall. The button (and its accessibility
+                        // label) stays identical either way.
+                        if entitlements.isUnlocked(.trueDeficit) {
+                            showSources = true
+                        } else {
+                            entitlements.presentPaywall()
+                        }
+                    }
+                    .accessibilityLabel("Calorie sources")
                 }
             }
             .sheet(isPresented: $showSources) {
@@ -318,6 +339,36 @@ struct TodayView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// The one Pro mention on the free Today screen: what Pro adds,
+    /// one tap to the paywall. No nagging elsewhere.
+    private func proUpsellCard() -> some View {
+        Button {
+            entitlements.presentPaywall()
+        } label: {
+            FFCard {
+                HStack(spacing: 12) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(Color.ffAccent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("FuelForm Pro")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color.ffTextPrimary)
+                        Text("WHOOP, true deficit, adaptive targets, and insights. Starts with 7 days free.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("FuelForm Pro")
     }
 
     private func insightCard(_ insight: AppState.Insight) -> some View {

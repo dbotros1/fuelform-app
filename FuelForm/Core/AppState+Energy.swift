@@ -12,6 +12,14 @@ extension AppState {
     /// merging them into existing entries when they duplicate a Watch or
     /// manual log of the same workout.
     public func syncWhoop(days: Int = 30) async {
+        // WHOOP is a FuelForm Pro feature: for free users nothing is
+        // fetched, merged, or stored. If the entitlement has not
+        // resolved yet (cold launch), resolve it first so a Pro user
+        // is never skipped by a race.
+        if EntitlementManager.shared.status == .unknown {
+            await EntitlementManager.shared.refresh()
+        }
+        guard EntitlementManager.shared.isUnlocked(.whoop) else { return }
         guard let context = modelContext, WhoopConfig.isConfigured else { return }
         let api = WhoopAPI()
         guard await api.isConnected else { return }
@@ -91,8 +99,15 @@ extension AppState {
         let snap = health.snapshot
         let breakdown = await HealthSourceBreakdown.todayWhoopEnergy()
         let today = Calendar.current.startOfDay(for: Date())
-        let whoopDay = (try? context.fetch(FetchDescriptor<WhoopDay>()))?
-            .first { Calendar.current.isDate($0.dayStart, inSameDayAs: today) }
+        // Free users get the basic Today number: Apple Health and
+        // manual logs only. The WHOOP day total joins the math only
+        // for Pro, so a lapsed subscription visibly returns the app
+        // to the free burn (Health-side WHOOP sample handling inside
+        // the reconciliation engine is unchanged).
+        let whoopDay = EntitlementManager.shared.isUnlocked(.whoop)
+            ? (try? context.fetch(FetchDescriptor<WhoopDay>()))?
+                .first { Calendar.current.isDate($0.dayStart, inSameDayAs: today) }
+            : nil
 
         // Manual workouts today that match nothing else.
         let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []

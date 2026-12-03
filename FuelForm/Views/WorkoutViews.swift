@@ -6,6 +6,17 @@ struct WorkoutsView: View {
     @Query(sort: \WorkoutSession.startDate, order: .reverse) private var sessions: [WorkoutSession]
     @Query(sort: \WorkoutTemplate.createdAt) private var templates: [WorkoutTemplate]
     @State private var liveDraft: LiveDraft? = nil
+    @ObservedObject private var entitlements = EntitlementManager.shared
+
+    /// Free users browse the last 14 days of workouts; anything
+    /// older stays stored and comes back with Pro.
+    private var visibleSessions: [WorkoutSession] {
+        guard !entitlements.isUnlocked(.unlimitedHistory) else { return sessions }
+        let now = Date()
+        return sessions.filter { ProGate.isWithinFreeHistory($0.startDate, now: now) }
+    }
+
+    private var hasOlderSessions: Bool { visibleSessions.count < sessions.count }
 
     var body: some View {
         NavigationStack {
@@ -47,18 +58,16 @@ struct WorkoutsView: View {
                     }
                 }
                 Section("Insights") {
-                    NavigationLink {
-                        WorkoutInsightsView()
-                    } label: {
-                        Label("Volume, PRs and suggestions", systemImage: "chart.bar.fill")
-                    }
+                    ProNavRow(title: "Volume, PRs and suggestions",
+                              systemImage: "chart.bar.fill",
+                              feature: .insights) { WorkoutInsightsView() }
                 }
                 Section("History") {
                     if sessions.isEmpty {
                         Text("No workouts yet. Start one above.")
                             .foregroundStyle(Color.ffTextSecondary)
                     }
-                    ForEach(sessions, id: \.id) { s in
+                    ForEach(visibleSessions, id: \.id) { s in
                         NavigationLink {
                             SessionDetailView(session: s)
                         } label: {
@@ -69,6 +78,25 @@ struct WorkoutsView: View {
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                         }
+                    }
+                    if hasOlderSessions {
+                        Button {
+                            entitlements.presentPaywall()
+                        } label: {
+                            HStack {
+                                Label("Older workouts", systemImage: "lock.fill")
+                                    .foregroundStyle(Color.ffTextPrimary)
+                                Spacer()
+                                Text("Pro")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color.black)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.ffAccent)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }

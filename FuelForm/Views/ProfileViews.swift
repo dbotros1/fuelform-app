@@ -19,10 +19,50 @@ enum DeveloperGate {
     }
 }
 
+/// A Profile row for a Pro feature. Pro users get the normal
+/// navigation link; free users get the same row with a Pro badge,
+/// and tapping it presents the paywall instead of navigating. The
+/// destination screens also lock themselves (ProLockView), so the
+/// gate does not depend on this row alone.
+struct ProNavRow<Destination: View>: View {
+    let title: String
+    let systemImage: String
+    let feature: ProFeature
+    @ViewBuilder var destination: () -> Destination
+    @ObservedObject private var entitlements = EntitlementManager.shared
+
+    var body: some View {
+        if entitlements.isUnlocked(feature) {
+            NavigationLink { destination() } label: {
+                Label(title, systemImage: systemImage)
+            }
+        } else {
+            Button {
+                entitlements.presentPaywall()
+            } label: {
+                HStack {
+                    Label(title, systemImage: systemImage)
+                        .foregroundStyle(Color.ffTextPrimary)
+                    Spacer()
+                    Text("Pro")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.ffAccent)
+                        .clipShape(Capsule())
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
 struct ProfileView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @State private var versionTaps = 0
     @State private var showDeveloper = false
+    @ObservedObject private var entitlements = EntitlementManager.shared
 
     private var profile: UserProfile? { profiles.first }
 
@@ -33,21 +73,24 @@ struct ProfileView: View {
                     Section("Account") {
                         accountRows(profile: profile)
                     }
+                    Section("FuelForm Pro") {
+                        proRows()
+                    }
                     Section("Goals") {
                         NavigationLink { GoalsEditorView(profile: profile) } label: {
                             Label("Goal and targets", systemImage: "target")
                         }
-                        NavigationLink { WeeklyReportView() } label: {
-                            Label("Weekly report", systemImage: "chart.bar.doc.horizontal.fill")
-                        }
+                        ProNavRow(title: "Weekly report",
+                                  systemImage: "chart.bar.doc.horizontal.fill",
+                                  feature: .weeklyReport) { WeeklyReportView() }
                     }
                     Section("Calorie burn") {
-                        NavigationLink { BurnSettingsView(profile: profile) } label: {
-                            Label("Burn source and conservative mode", systemImage: "flame.fill")
-                        }
-                        NavigationLink { WhoopConnectView(profile: profile) } label: {
-                            Label("WHOOP", systemImage: "waveform.path.ecg")
-                        }
+                        ProNavRow(title: "Burn source and conservative mode",
+                                  systemImage: "flame.fill",
+                                  feature: .trueDeficit) { BurnSettingsView(profile: profile) }
+                        ProNavRow(title: "WHOOP",
+                                  systemImage: "waveform.path.ecg",
+                                  feature: .whoop) { WhoopConnectView(profile: profile) }
                     }
                     Section("Body") {
                         NavigationLink { TrendsView() } label: {
@@ -58,9 +101,9 @@ struct ProfileView: View {
                         }
                     }
                     Section("Data") {
-                        NavigationLink { ExportView() } label: {
-                            Label("Export CSV", systemImage: "square.and.arrow.up.fill")
-                        }
+                        ProNavRow(title: "Export CSV",
+                                  systemImage: "square.and.arrow.up.fill",
+                                  feature: .csvExport) { ExportView() }
                         NavigationLink { DeleteAccountView() } label: {
                             Label("Delete account and data", systemImage: "trash.fill")
                                 .foregroundStyle(Color.ffWarning)
@@ -93,6 +136,51 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
+        }
+    }
+
+    @ViewBuilder
+    private func proRows() -> some View {
+        if entitlements.isPro {
+            Label("FuelForm Pro is active", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(Color.ffAccent)
+            if case .trial(let expires) = entitlements.status {
+                Text("Free trial. Renews on \(expires.formatted(date: .abbreviated, time: .omitted)) unless cancelled.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            if case .gracePeriod = entitlements.status {
+                Text("There is a problem with your payment method. Update it in your Apple account settings to keep Pro.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffWarning)
+            }
+            Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
+                Label("Manage subscription", systemImage: "gearshape.fill")
+            }
+        } else {
+            Button {
+                entitlements.presentPaywall()
+            } label: {
+                HStack {
+                    Label("See FuelForm Pro plans", systemImage: "flame.fill")
+                        .foregroundStyle(Color.ffTextPrimary)
+                    Spacer()
+                    Text("7 days free")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            .buttonStyle(.plain)
+            if case .expired = entitlements.status {
+                Text("Your subscription has ended. Renew to turn Pro features back on.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            if case .revoked = entitlements.status {
+                Text("Your subscription was refunded, so Pro features are off.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
         }
     }
 
@@ -177,6 +265,7 @@ struct GoalsEditorView: View {
     @Bindable var profile: UserProfile
     @Environment(\.modelContext) private var context
     @EnvironmentObject private var appState: AppState
+    @ObservedObject private var entitlements = EntitlementManager.shared
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
     @State private var heightFeet = ""
     @State private var suggestion: (target: Double, explanation: String)? = nil
@@ -257,17 +346,24 @@ struct GoalsEditorView: View {
                 }
             }
             Section("Adaptive targets") {
-                Toggle("Adjust weekly from my real trend", isOn: $profile.adaptiveEnabled)
-                Text("FuelForm compares your actual weight trend with your intake and nudges the calorie target, like MacroFactor. It never changes anything without showing you.")
-                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
-                Button("Check this week's adjustment") { computeSuggestion() }
-                if let s = suggestion {
-                    Text(s.explanation).font(.system(size: 15))
-                    Button("Set my target to \(s.target.ffRounded) kcal") {
-                        profile.calorieTargetOverride = s.target
-                        suggestion = nil
+                if entitlements.isUnlocked(.adaptiveTargets) {
+                    Toggle("Adjust weekly from my real trend", isOn: $profile.adaptiveEnabled)
+                    Text("FuelForm compares your actual weight trend with your intake and nudges the calorie target, like MacroFactor. It never changes anything without showing you.")
+                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    Button("Check this week's adjustment") { computeSuggestion() }
+                    if let s = suggestion {
+                        Text(s.explanation).font(.system(size: 15))
+                        Button("Set my target to \(s.target.ffRounded) kcal") {
+                            profile.calorieTargetOverride = s.target
+                            suggestion = nil
+                        }
+                        .font(.system(size: 16, weight: .semibold))
                     }
-                    .font(.system(size: 16, weight: .semibold))
+                } else {
+                    Text("Adaptive targets compare your real weight trend with your intake and suggest a corrected target each week. Part of FuelForm Pro.")
+                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                    Button("See FuelForm Pro") { entitlements.presentPaywall() }
+                        .font(.system(size: 16, weight: .semibold))
                 }
             }
         }
@@ -303,8 +399,17 @@ struct GoalsEditorView: View {
 
 struct BurnSettingsView: View {
     @Bindable var profile: UserProfile
+    @ObservedObject private var entitlements = EntitlementManager.shared
 
     var body: some View {
+        if entitlements.isUnlocked(.trueDeficit) {
+            settingsBody
+        } else {
+            ProLockView(feature: .trueDeficit)
+        }
+    }
+
+    private var settingsBody: some View {
         Form {
             Section("Primary burn source") {
                 Picker("Source", selection: $profile.burnSourceModeRaw) {
@@ -337,9 +442,18 @@ struct WhoopConnectView: View {
     @State private var status: String = ""
     @State private var busy = false
     @State private var connected = false
+    @ObservedObject private var entitlements = EntitlementManager.shared
     private let api = WhoopAPI()
 
     var body: some View {
+        if entitlements.isUnlocked(.whoop) {
+            connectBody
+        } else {
+            ProLockView(feature: .whoop)
+        }
+    }
+
+    private var connectBody: some View {
         Form {
             Section {
                 if !WhoopConfig.isConfigured {
@@ -443,9 +557,16 @@ struct TrendsView: View {
     @State private var measureKind = "waist"
     @State private var measureValue = ""
     @State private var measureError = ""
+    @ObservedObject private var entitlements = EntitlementManager.shared
+
+    /// Free users see the last 14 days of trend, matching the free
+    /// history window; longer ranges are part of Pro.
+    private var effectiveRange: Int {
+        entitlements.isUnlocked(.unlimitedHistory) ? range : min(range, ProGate.freeHistoryDays)
+    }
 
     private var smoothed: [(date: Date, kg: Double)] {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -range, to: Date()) ?? Date()
+        let cutoff = Calendar.current.date(byAdding: .day, value: -effectiveRange, to: Date()) ?? Date()
         let slice = weights.filter { $0.date >= cutoff }
         return slice.map { entry in
             let window = weights.filter {
@@ -461,9 +582,33 @@ struct TrendsView: View {
         List {
             Section("Weight trend (7-day smoothed)") {
                 Picker("Range", selection: $range) {
-                    Text("7d").tag(7); Text("30d").tag(30); Text("90d").tag(90); Text("1y").tag(365)
+                    if entitlements.isUnlocked(.unlimitedHistory) {
+                        Text("7d").tag(7); Text("30d").tag(30); Text("90d").tag(90); Text("1y").tag(365)
+                    } else {
+                        Text("7d").tag(7); Text("14d").tag(14)
+                    }
                 }
                 .pickerStyle(.segmented)
+                if !entitlements.isUnlocked(.unlimitedHistory) {
+                    Button {
+                        entitlements.presentPaywall()
+                    } label: {
+                        HStack {
+                            Text("90-day and 1-year trends are part of FuelForm Pro")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color.ffTextPrimary)
+                            Spacer()
+                            Text("Pro")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color.black)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.ffAccent)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
                 if smoothed.count > 1 {
                     Chart(smoothed, id: \.date) { point in
                         LineMark(x: .value("Date", point.date), y: .value("Weight kg", point.kg))
@@ -578,8 +723,17 @@ struct WeeklyReportView: View {
     @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
     @EnvironmentObject private var appState: AppState
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @ObservedObject private var entitlements = EntitlementManager.shared
 
     var body: some View {
+        if entitlements.isUnlocked(.weeklyReport) {
+            reportBody
+        } else {
+            ProLockView(feature: .weeklyReport)
+        }
+    }
+
+    private var reportBody: some View {
         let cal = Calendar.current
         let weekAgo = cal.date(byAdding: .day, value: -7, to: Date()) ?? Date()
         let weekFood = allFood.filter { $0.date >= weekAgo }
@@ -621,8 +775,17 @@ struct ExportView: View {
     @Query(sort: \FoodEntry.date) private var food: [FoodEntry]
     @Query(sort: \WorkoutSession.startDate) private var workouts: [WorkoutSession]
     @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
+    @ObservedObject private var entitlements = EntitlementManager.shared
 
     var body: some View {
+        if entitlements.isUnlocked(.csvExport) {
+            exportBody
+        } else {
+            ProLockView(feature: .csvExport)
+        }
+    }
+
+    private var exportBody: some View {
         List {
             Section("Your data, as CSV files") {
                 shareRow("Food log CSV", CSVExport.foodCSV(entries: food), "fuelform-food.csv")

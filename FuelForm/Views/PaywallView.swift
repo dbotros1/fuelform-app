@@ -1,0 +1,333 @@
+import SwiftUI
+import StoreKit
+
+/// FuelForm Pro paywall. Shown after onboarding (once) and whenever
+/// a free user taps a Pro feature. Calm by design: both plans side by
+/// side, the trial terms in full under the button, restore one tap
+/// away, close always visible. No countdowns, no strikethrough
+/// pricing, no preselected upsells beyond the yearly plan being the
+/// default selection (it is the cheaper plan per month, and the
+/// monthly plan is one tap away).
+struct PaywallView: View {
+    @ObservedObject private var entitlements = EntitlementManager.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedProductID: String = EntitlementResolver.yearlyProductID
+    @State private var purchasing = false
+
+    private var selectedProduct: Product? {
+        entitlements.products.first { $0.id == selectedProductID }
+            ?? entitlements.yearlyProduct
+            ?? entitlements.products.first
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    if entitlements.isPro {
+                        activeState
+                    } else {
+                        featureList
+                        planPicker
+                        purchaseArea
+                        restoreRow
+                    }
+                }
+                .padding(20)
+            }
+            .ffScreen()
+            .navigationTitle("FuelForm Pro")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    .accessibilityLabel("Close")
+                }
+            }
+            .task {
+                if entitlements.products.isEmpty {
+                    await entitlements.loadProducts()
+                }
+            }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 34))
+                .foregroundStyle(Color.ffAccent)
+            Text("Know your true deficit.")
+                .font(.system(size: 28, weight: .bold))
+            Text("FuelForm Pro connects WHOOP, reconciles every calorie source, and adapts your targets from your real trend.")
+                .font(.system(size: 15))
+                .foregroundStyle(Color.ffTextSecondary)
+        }
+    }
+
+    private var activeState: some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("FuelForm Pro is active", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.ffAccent)
+                Text(statusLine)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var statusLine: String {
+        switch entitlements.status {
+        case .trial(let expires):
+            return "Free trial, renews on \(expires.formatted(date: .abbreviated, time: .omitted)). Manage or cancel in Settings."
+        case .subscribed(let expires):
+            if let expires {
+                return "Renews on \(expires.formatted(date: .abbreviated, time: .omitted)). Manage or cancel in Settings."
+            }
+            return "Manage or cancel in Settings."
+        case .gracePeriod:
+            return "There is a problem with your payment method. Update it in Settings to keep Pro."
+        default:
+            return "Manage or cancel in Settings."
+        }
+    }
+
+    private var featureList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(ProFeature.allCases, id: \.self) { feature in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.ffAccent)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(feature.title)
+                            .font(.system(size: 16, weight: .semibold))
+                        Text(feature.detail)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private var planPicker: some View {
+        VStack(spacing: 12) {
+            if entitlements.products.isEmpty {
+                if entitlements.productsLoadFailed {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Plans are unavailable right now.")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("Check your connection and try again.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.ffTextSecondary)
+                        Button("Try again") {
+                            Task { await entitlements.loadProducts() }
+                        }
+                        .font(.system(size: 16, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(Color.ffSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                } else {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Loading plans")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                }
+            } else {
+                ForEach(entitlements.products, id: \.id) { product in
+                    planRow(product)
+                }
+            }
+        }
+    }
+
+    private func planRow(_ product: Product) -> some View {
+        let selected = selectedProduct?.id == product.id
+        let isYearly = product.id == EntitlementResolver.yearlyProductID
+        return Button {
+            selectedProductID = product.id
+            Haptics.tap()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(selected ? Color.ffAccent : Color.ffTextSecondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isYearly ? "Yearly" : "Monthly")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.ffTextPrimary)
+                    Text(planSubtitle(product))
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+                Spacer()
+                Text(product.displayPrice)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Color.ffTextPrimary)
+            }
+            .padding(16)
+            .frame(minHeight: 64)
+            .background(Color.ffSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(selected ? Color.ffAccent : Color.clear, lineWidth: 2)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isYearly ? "Yearly plan" : "Monthly plan")
+    }
+
+    private func planSubtitle(_ product: Product) -> String {
+        if product.id == EntitlementResolver.yearlyProductID {
+            return "7 days free, then \(product.displayPrice) per year"
+        }
+        return "7 days free, then \(product.displayPrice) per month"
+    }
+
+    private var purchaseArea: some View {
+        VStack(spacing: 10) {
+            FFPrimaryButton(title: purchasing ? "Working" : primaryButtonTitle) {
+                guard let product = selectedProduct, !purchasing else { return }
+                purchasing = true
+                Task {
+                    let outcome = await entitlements.purchase(product)
+                    purchasing = false
+                    if outcome == .success { dismiss() }
+                }
+            }
+            .disabled(selectedProduct == nil || purchasing)
+            .opacity(selectedProduct == nil ? 0.5 : 1)
+
+            if case .pending = entitlements.purchasePhase {
+                Text("Your purchase is waiting for approval. Pro turns on as soon as it is approved.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            if case .failed(let message) = entitlements.purchasePhase {
+                Text(message)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffWarning)
+                    .multilineTextAlignment(.center)
+            }
+
+            if let product = selectedProduct {
+                Text(termsText(for: product))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+
+            Text("Payment is charged to your Apple account. Subscriptions are governed by Apple's standard terms (apple.com/legal/internet-services/itunes/dev/stdeula).")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ffTextSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var primaryButtonTitle: String {
+        guard let product = selectedProduct else { return "Subscribe" }
+        return hasFreeTrial(product) ? "Start free trial" : "Subscribe"
+    }
+
+    private func hasFreeTrial(_ product: Product) -> Bool {
+        product.subscription?.introductoryOffer?.paymentMode == .freeTrial
+    }
+
+    private func termsText(for product: Product) -> String {
+        guard let subscription = product.subscription else { return "" }
+        let period = subscription.subscriptionPeriod
+        let periodLabel = ProTerms.periodLabel(
+            unit: Self.unitName(period.unit), value: period.value)
+        var trialDays: Int? = nil
+        if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial {
+            trialDays = intro.subscriptionPeriod.value
+                * (intro.subscriptionPeriod.unit == .day ? 1 : 7)
+        }
+        return ProTerms.renewalText(price: product.displayPrice,
+                                    periodLabel: periodLabel,
+                                    trialDays: trialDays)
+    }
+
+    private static func unitName(_ unit: Product.SubscriptionPeriod.Unit) -> String {
+        switch unit {
+        case .day: return "day"
+        case .week: return "week"
+        case .month: return "month"
+        case .year: return "year"
+        @unknown default: return "month"
+        }
+    }
+
+    private var restoreRow: some View {
+        VStack(spacing: 8) {
+            Button("Restore purchases") {
+                Task { await entitlements.restorePurchases() }
+            }
+            .font(.system(size: 16, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 48)
+
+            if let message = entitlements.restoreMessage {
+                Text(message)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+}
+
+/// Shown in place of a Pro screen's content when a free user reaches
+/// it anyway (deep navigation, a lapsed subscription). The feature is
+/// not rendered at all behind this — the lock is the content.
+struct ProLockView: View {
+    let feature: ProFeature
+    @ObservedObject private var entitlements = EntitlementManager.shared
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "lock.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(Color.ffAccent)
+            Text(feature.title)
+                .font(.system(size: 22, weight: .bold))
+                .multilineTextAlignment(.center)
+            Text(feature.detail)
+                .font(.system(size: 15))
+                .foregroundStyle(Color.ffTextSecondary)
+                .multilineTextAlignment(.center)
+            Text("This is part of FuelForm Pro. The free plan keeps food and workout logging, Apple Health sync, and the basic Today screen.")
+                .font(.system(size: 14))
+                .foregroundStyle(Color.ffTextSecondary)
+                .multilineTextAlignment(.center)
+            FFPrimaryButton(title: "See FuelForm Pro") {
+                entitlements.presentPaywall()
+            }
+            Spacer()
+        }
+        .padding(24)
+        .ffScreen()
+    }
+}
