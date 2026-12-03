@@ -14,8 +14,11 @@
 //   - Authorization: Bearer <mock access token> required, else
 //     401 {error: "invalid_token"}.
 //   - start / end (ISO8601) filtering on each record's start instant.
-//   - limit (default 25, max 25) + next_token pagination; next_token is
-//     base64 of the next offset, null when the page is exhausted.
+//   - limit (default 25, max 25) + pagination: the request takes a
+//     "nextToken" query parameter ("next_token" also accepted) and the
+//     response carries it as "next_token" — base64 of the next offset,
+//     null when the page is exhausted. This mirrors the real API, whose
+//     request parameter and response field spellings differ.
 //   - Rate limit: 50 requests/minute per token → 429, Retry-After: 2,
 //     {error: "rate_limit_exceeded"}.
 //   - Collection responses are {"records": [...], "next_token": ...};
@@ -135,7 +138,13 @@ function parsePageParams(url: URL): PageParams | Response {
   }
 
   let offset = 0;
-  const nextToken = url.searchParams.get("next_token");
+  // The WHOOP v2 collection responses carry the continuation value in
+  // the "next_token" field, but the request query parameter that
+  // consumes it is "nextToken" (the iOS client sends exactly that).
+  // Accept the legacy "next_token" spelling too so older clients and
+  // hand-written test calls keep working.
+  const nextToken =
+    url.searchParams.get("nextToken") ?? url.searchParams.get("next_token");
   if (nextToken) {
     try {
       const decoded = parseInt(atob(nextToken), 10);
