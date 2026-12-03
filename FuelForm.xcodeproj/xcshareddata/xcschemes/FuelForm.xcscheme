@@ -54,7 +54,7 @@
          </TestableReference>
       </Testables>
       <StoreKitConfigurationFileReference
-         identifier = "../../FuelForm/FuelForm.storekit">
+         identifier = "FuelForm/FuelForm.storekit">
       </StoreKitConfigurationFileReference>
    </TestAction>
    <LaunchAction
@@ -78,7 +78,7 @@
          </BuildableReference>
       </BuildableProductRunnable>
       <StoreKitConfigurationFileReference
-         identifier = "../../FuelForm/FuelForm.storekit">
+         identifier = "FuelForm/FuelForm.storekit">
       </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction

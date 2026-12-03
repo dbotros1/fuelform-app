@@ -10,6 +10,7 @@
 		FF0000000000000000000061 /* FuelFormWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000022 /* FuelFormWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FF0000000000000000000062 /* FuelFormWatchWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000023 /* FuelFormWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FF0000000000000000000063 /* FuelFormPhoneWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000029 /* FuelFormPhoneWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FF0000000000000000000064 /* FuelForm.storekit in Resources */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000030 /* FuelForm.storekit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -96,6 +97,7 @@
 		FF0000000000000000000027 /* FuelFormWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuelFormWatch.entitlements; sourceTree = "<group>"; };
 		FF0000000000000000000028 /* FuelFormWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuelFormWidgets.entitlements; sourceTree = "<group>"; };
 		FF0000000000000000000029 /* FuelFormPhoneWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FuelFormPhoneWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF0000000000000000000030 /* FuelForm.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FuelForm/FuelForm.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -219,6 +221,7 @@
 				FF0000000000000000000014 /* FuelFormTests */,
 				FF0000000000000000000015 /* FuelFormUITests */,
 				FF0000000000000000000016 /* FuelFormPhoneWidgets */,
+				FF0000000000000000000030 /* FuelForm.storekit */,
 				FF0000000000000000000004 /* Config */,
 				FF0000000000000000000003 /* Products */,
 			);
@@ -458,6 +461,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FF0000000000000000000064 /* FuelForm.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
