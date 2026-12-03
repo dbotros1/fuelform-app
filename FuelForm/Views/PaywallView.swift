@@ -262,7 +262,7 @@ struct PaywallView: View {
             unit: Self.unitName(period.unit), value: period.value)
         var trialDays: Int? = nil
         if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial {
-            let period = intro.subscriptionPeriod
+            let period = intro.period
             switch period.unit {
             case .day: trialDays = period.value
             case .week: trialDays = period.value * 7
