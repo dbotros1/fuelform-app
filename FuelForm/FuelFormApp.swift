@@ -24,7 +24,7 @@ struct FuelFormApp: App {
     /// unit-test host (XCTest is linked into the process) or as the
     /// app under a UI test (XCTestConfigurationFilePath is present in
     /// the launched app's environment).
-    static var isRunningTests: Bool {
+    nonisolated static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
             || ProcessInfo.processInfo.environment["__XCTestConfigurationFilePath"] != nil
             || NSClassFromString("XCTestCase") != nil

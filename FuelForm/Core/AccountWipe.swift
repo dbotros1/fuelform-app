@@ -36,7 +36,7 @@ enum AccountWipe {
         EntryDraftStore.clearAll()
         // Scheduled reminders and the widget snapshot are user data
         // too: both go with the account.
-        ReminderManager.removeAll()
+        await MainActor.run { ReminderManager.removeAll() }
         TodaySnapshot.clear()
         // Shared caches and exported files hold health data too.
         URLCache.shared.removeAllCachedResponses()
