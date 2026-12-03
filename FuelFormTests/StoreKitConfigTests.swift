@@ -51,7 +51,7 @@ final class StoreKitConfigTests: XCTestCase {
             XCTAssertEqual(intro.paymentMode, .freeTrial, product.id)
             XCTAssertEqual(intro.subscriptionPeriod.unit, .day, product.id)
             XCTAssertEqual(intro.subscriptionPeriod.value, 7, product.id)
-            XCTAssertEqual(intro.price, 0, product.id)
+            XCTAssertEqual(intro.price, Decimal(0), product.id)
         }
     }
 

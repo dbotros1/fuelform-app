@@ -262,8 +262,14 @@ struct PaywallView: View {
             unit: Self.unitName(period.unit), value: period.value)
         var trialDays: Int? = nil
         if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial {
-            trialDays = intro.subscriptionPeriod.value
-                * (intro.subscriptionPeriod.unit == .day ? 1 : 7)
+            let period = intro.subscriptionPeriod
+            switch period.unit {
+            case .day: trialDays = period.value
+            case .week: trialDays = period.value * 7
+            case .month: trialDays = period.value * 30
+            case .year: trialDays = period.value * 365
+            @unknown default: trialDays = nil
+            }
         }
         return ProTerms.renewalText(price: product.displayPrice,
                                     periodLabel: periodLabel,
