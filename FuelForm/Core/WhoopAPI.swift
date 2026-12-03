@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 // MARK: - Errors
 
@@ -165,9 +166,13 @@ public final class WhoopAPI: @unchecked Sendable {
 
     /// Serializes token refreshes: WHOOP invalidates the previous
     /// access/refresh pair on every refresh, so two concurrent
-    /// refreshes would break the second one.
-    private let refreshLock = NSLock()
-    private var refreshTask: Task<Void, Error>?
+    /// refreshes would break the second one. The in-flight task is
+    /// held in an OSAllocatedUnfairLock because NSLock's lock/unlock
+    /// are unavailable from async contexts (a warning now, an error
+    /// in the Swift 6 language mode); the unfair lock is only ever
+    /// held inside the synchronous withLock closure, never across an
+    /// await, so the coalescing behavior is identical.
+    private let refreshState = OSAllocatedUnfairLock<Task<Void, Error>?>(initialState: nil)
 
     public init(session: URLSession = .shared,
                 tokenStore: WhoopTokenStore = WhoopTokenStore(),
@@ -221,24 +226,18 @@ public final class WhoopAPI: @unchecked Sendable {
 
     private func performRefresh() async throws {
         // Coalesce concurrent refreshes into one in-flight task.
-        let task: Task<Void, Error> = {
-            refreshLock.lock()
-            defer { refreshLock.unlock() }
-            if let existing = refreshTask { return existing }
+        let task: Task<Void, Error> = refreshState.withLock { state in
+            if let existing = state { return existing }
             let created = Task<Void, Error> { [self] in
                 // Clear the in-flight slot on success AND failure —
                 // otherwise a failed refresh would be replayed
                 // forever instead of retried.
-                defer {
-                    self.refreshLock.lock()
-                    self.refreshTask = nil
-                    self.refreshLock.unlock()
-                }
+                defer { self.refreshState.withLock { $0 = nil } }
                 try await self.doRefresh()
             }
-            refreshTask = created
+            state = created
             return created
-        }()
+        }
         try await task.value
     }
 
@@ -494,7 +493,7 @@ public final class WhoopAPI: @unchecked Sendable {
                     .flatMap { UInt64($0.trimmingCharacters(in: .whitespaces)) }
                 let delay = min(headerSeconds ?? ladder, 30)
                 rateLimitRetries += 1
-                try await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                try await Task.sleep(for: .seconds(Int64(delay)))
                 continue
             case 429:
                 throw WhoopError.rateLimited
