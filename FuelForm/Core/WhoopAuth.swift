@@ -1,4 +1,5 @@
 import AuthenticationServices
+import CryptoKit
 import Foundation
 import SwiftUI
 import UIKit
@@ -35,11 +36,31 @@ public final class WhoopAuthCoordinator: NSObject,
         super.init()
     }
 
-    /// Presents WHOOP sign-in and returns the authorization code.
-    /// Throws WhoopError.notConfigured when the active data source
-    /// has no credentials (live mode without WhoopSecrets.plist).
+    /// The outcome of a completed authorization: the authorization
+    /// code plus the PKCE code verifier that must accompany it to
+    /// the token exchange (WhoopAPI.exchangeCode(_:codeVerifier:)).
+    public struct AuthorizationResult {
+        public let code: String
+        public let codeVerifier: String
+    }
+
+    /// Presents WHOOP sign-in and returns just the authorization
+    /// code. Prefer connectWithPKCE() — the token exchange needs
+    /// the verifier too. Kept for callers that only need the code.
     @MainActor
     public func connect() async throws -> String {
+        try await connectWithPKCE().code
+    }
+
+    /// Presents WHOOP sign-in and returns the authorization code
+    /// together with the PKCE code verifier generated for this
+    /// flow. The authorize request carries the S256 challenge of
+    /// that verifier (RFC 7636), so the code can only be redeemed
+    /// by the party holding the verifier — this app.
+    /// Throws WhoopError.notConfigured when the active data source
+    /// has no credentials.
+    @MainActor
+    public func connectWithPKCE() async throws -> AuthorizationResult {
         guard WhoopConfig.isConfigured,
               let clientID = WhoopConfig.activeClientID else {
             throw WhoopError.notConfigured
@@ -49,6 +70,9 @@ public final class WhoopAuthCoordinator: NSObject,
         // least eight characters; we send 32 URL-safe characters.
         let state = Self.randomState(length: 32)
 
+        let codeVerifier = Self.makeCodeVerifier()
+        let codeChallenge = Self.codeChallenge(for: codeVerifier)
+
         var components = URLComponents(
             url: WhoopConfig.authorizeEndpoint, resolvingAgainstBaseURL: false)
         components?.queryItems = [
@@ -57,6 +81,8 @@ public final class WhoopAuthCoordinator: NSObject,
             URLQueryItem(name: "redirect_uri", value: WhoopConfig.redirectURI),
             URLQueryItem(name: "scope", value: WhoopConfig.scopes),
             URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
         guard let authorizeURL = components?.url else {
             throw WhoopError.network
@@ -107,7 +133,7 @@ public final class WhoopAuthCoordinator: NSObject,
         guard let code = value("code"), !code.isEmpty else {
             throw AuthError.missingCode
         }
-        return code
+        return AuthorizationResult(code: code, codeVerifier: codeVerifier)
     }
 
     // MARK: ASWebAuthenticationPresentationContextProviding
@@ -126,6 +152,27 @@ public final class WhoopAuthCoordinator: NSObject,
             return anyWindow
         }
         return ASPresentationAnchor()
+    }
+
+    // MARK: PKCE (RFC 7636)
+
+    /// A fresh code verifier: 64 characters from the RFC 7636
+    /// unreserved set, drawn from the system RNG.
+    private static func makeCodeVerifier() -> String {
+        let alphabet = Array(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        var rng = SystemRandomNumberGenerator()
+        return String((0..<64).map { _ in alphabet.randomElement(using: &rng)! })
+    }
+
+    /// The S256 code challenge for a verifier:
+    /// base64url(SHA-256(verifier)) with padding stripped.
+    private static func codeChallenge(for verifier: String) -> String {
+        let digest = SHA256.hash(data: Data(verifier.utf8))
+        return Data(digest).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 
     // MARK: State generation

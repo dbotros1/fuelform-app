@@ -7,10 +7,13 @@ import XCTest
 // real request-building, decoding, retry and pagination code against
 // canned responses. Handlers are installed per test.
 //
-// All stubbed traffic targets the MOCK data source endpoints
+// Most stubbed traffic targets the MOCK data source endpoints
 // (https://fuelform-app.netlify.app/api/whoop/...) — the tests set
 // WhoopConfig.dataSource = .mock — which proves the mock server only
 // needs to mirror the live path shapes under its /api/whoop prefix.
+// The live-mode tests instead stub the Cloudflare relay endpoints
+// (WhoopConfig.relayBaseURL) and assert the relay request shape:
+// JSON, no client secret anywhere.
 
 final class MockURLProtocol: URLProtocol {
 
@@ -88,6 +91,16 @@ private func bodyString(_ request: URLRequest) -> String {
         data.append(buffer, count: read)
     }
     return String(decoding: data, as: UTF8.self)
+}
+
+/// Parses a request body as a JSON string dictionary (the relay
+/// request shape). Returns [:] when the body is not a JSON object.
+private func jsonBody(_ request: URLRequest) -> [String: String] {
+    let raw = bodyString(request)
+    guard let data = raw.data(using: .utf8),
+          let object = try? JSONSerialization.jsonObject(with: data),
+          let dict = object as? [String: String] else { return [:] }
+    return dict
 }
 
 // MARK: - Fixtures
@@ -360,12 +373,25 @@ final class WhoopAPITests: XCTestCase {
         XCTAssertEqual(WhoopConfig.activeClientID, "fuelform-mock-client")
         XCTAssertEqual(WhoopConfig.activeClientSecret, "fuelform-mock-secret")
         XCTAssertTrue(WhoopConfig.isConfigured)
+        // Mock refresh uses the same mock token URL as exchange.
+        XCTAssertEqual(WhoopConfig.refreshEndpoint, WhoopConfig.tokenEndpoint)
 
         WhoopConfig.dataSource = .live
         XCTAssertEqual(WhoopConfig.apiBaseEndpoint.host, "api.prod.whoop.com")
         XCTAssertEqual(WhoopConfig.apiBaseEndpoint.path, "/developer/v2")
         XCTAssertEqual(WhoopConfig.authorizeEndpoint.host, "api.prod.whoop.com")
-        XCTAssertEqual(WhoopConfig.tokenEndpoint.host, "api.prod.whoop.com")
+        // Live token calls go to the Cloudflare relay, never to
+        // WHOOP directly, and live mode holds no secret.
+        XCTAssertEqual(WhoopConfig.tokenEndpoint.host,
+                       WhoopConfig.relayBaseURL.host)
+        XCTAssertEqual(WhoopConfig.tokenEndpoint.path, "/oauth/token")
+        XCTAssertEqual(WhoopConfig.refreshEndpoint.host,
+                       WhoopConfig.relayBaseURL.host)
+        XCTAssertEqual(WhoopConfig.refreshEndpoint.path, "/oauth/refresh")
+        XCTAssertEqual(WhoopConfig.activeClientID,
+                       "f8068800-e617-41f5-af3c-24d8a7e813dc")
+        XCTAssertNil(WhoopConfig.activeClientSecret)
+        XCTAssertTrue(WhoopConfig.isConfigured)
 
         // Clean up: removing the stored value restores the default.
         testDefaults.removeObject(forKey: "ff.whoop.dataSource")
@@ -542,17 +568,113 @@ final class WhoopAPITests: XCTestCase {
         await tokenStore.clear()
     }
 
-    func testExchangeCodeThrowsNotConfiguredInLiveModeWithoutSecrets() async throws {
-        try XCTSkipIf(WhoopConfig.clientID != nil,
-                      "WhoopSecrets.plist present; skipping unconfigured check")
+    // MARK: Live relay exchange / refresh
+    //
+    // Live mode no longer reads any in-app secret: token calls go to
+    // the Cloudflare relay as JSON with no client_id / client_secret
+    // fields at all — the relay adds both server-side. These tests
+    // pin that request shape and the error mapping.
+
+    func testLiveExchangeGoesToRelayWithoutSecret() async throws {
         WhoopConfig.dataSource = .live
+        MockURLProtocol.handler = { request in
+            MockURLProtocol.response(request, json: Fixtures.token)
+        }
+        let api = makeAPI()
+        try await api.exchangeCode("live-auth-code", codeVerifier: "test-verifier")
+
+        let relayRequests = MockURLProtocol.requests.filter {
+            $0.url?.path == "/oauth/token"
+        }
+        XCTAssertEqual(relayRequests.count, 1)
+        let request = relayRequests[0]
+        XCTAssertEqual(request.url?.host, WhoopConfig.relayBaseURL.host)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"),
+                       "application/json")
+
+        let json = jsonBody(request)
+        XCTAssertEqual(json["grant_type"], "authorization_code")
+        XCTAssertEqual(json["code"], "live-auth-code")
+        XCTAssertEqual(json["redirect_uri"], "fuelform://whoop-callback")
+        XCTAssertEqual(json["code_verifier"], "test-verifier")
+        // The whole point of the relay: no secret (and no client_id)
+        // ever leaves the app in live mode.
+        let rawBody = bodyString(request)
+        XCTAssertFalse(rawBody.contains("client_secret"), rawBody)
+        XCTAssertFalse(rawBody.contains("client_id"), rawBody)
+        XCTAssertFalse(rawBody.contains("fuelform-mock-secret"), rawBody)
+
+        // Tokens from the relay response are stored as usual.
+        let stored = await tokenStore.loadAccessToken()
+        XCTAssertEqual(stored, "mock-access-token")
+        await tokenStore.clear()
+    }
+
+    func testLiveRefreshGoesToRelayWithoutSecret() async throws {
+        WhoopConfig.dataSource = .live
+        await seedTokens(expiry: Date().addingTimeInterval(-60))
+        MockURLProtocol.handler = { request in
+            MockURLProtocol.response(request, json: Fixtures.token)
+        }
+        let api = makeAPI()
+        try await api.refreshIfNeeded()
+
+        let relayRequests = MockURLProtocol.requests.filter {
+            $0.url?.path == "/oauth/refresh"
+        }
+        XCTAssertEqual(relayRequests.count, 1)
+        let request = relayRequests[0]
+        XCTAssertEqual(request.url?.host, WhoopConfig.relayBaseURL.host)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"),
+                       "application/json")
+
+        let json = jsonBody(request)
+        XCTAssertEqual(json["grant_type"], "refresh_token")
+        XCTAssertEqual(json["refresh_token"], "seed-refresh")
+        let rawBody = bodyString(request)
+        XCTAssertFalse(rawBody.contains("client_secret"), rawBody)
+        XCTAssertFalse(rawBody.contains("client_id"), rawBody)
+
+        // The rotated pair replaced the seeded one.
+        let stored = await tokenStore.loadAccessToken()
+        XCTAssertEqual(stored, "mock-access-token")
+        await tokenStore.clear()
+    }
+
+    func testLiveRefreshRelay400ClearsTokensForReconnect() async throws {
+        WhoopConfig.dataSource = .live
+        await seedTokens(expiry: Date().addingTimeInterval(-60))
+        MockURLProtocol.handler = { request in
+            MockURLProtocol.response(request, status: 400, json: "{}")
+        }
         let api = makeAPI()
         do {
-            try await api.exchangeCode("any-code")
-            XCTFail("Expected WhoopError.notConfigured")
+            try await api.refreshToken()
+            XCTFail("Expected WhoopError.http(400)")
         } catch let error as WhoopError {
-            XCTAssertEqual(error, .notConfigured)
+            XCTAssertEqual(error, .http(400))
         }
+        // Dead refresh token → stored pair cleared, which is what
+        // surfaces the not-connected / "Reconnect WHOOP" state.
+        let stored = await tokenStore.loadAccessToken()
+        XCTAssertNil(stored)
+        await tokenStore.clear()
+    }
+
+    func testLiveExchangeRelay429MapsToRateLimited() async throws {
+        WhoopConfig.dataSource = .live
+        MockURLProtocol.handler = { request in
+            MockURLProtocol.response(request, status: 429, json: "{}")
+        }
+        let api = makeAPI()
+        do {
+            try await api.exchangeCode("any-code", codeVerifier: "v")
+            XCTFail("Expected WhoopError.rateLimited")
+        } catch let error as WhoopError {
+            XCTAssertEqual(error, .rateLimited)
+        }
+        await tokenStore.clear()
     }
 
     // MARK: 401 refresh + retry

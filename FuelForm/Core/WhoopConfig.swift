@@ -8,14 +8,16 @@ import Foundation
 // the live WHOOP API and the FuelForm mock server based on
 // `WhoopConfig.dataSource`.
 //
-// LIVE CREDENTIALS: Danny has NOT registered a WHOOP developer app yet,
-// so there is no client ID / secret. After registering at
-// https://developer.whoop.com and creating an app (with redirect URI
-// "fuelform://whoop-callback"), create a file named
-// "WhoopSecrets.plist" in the app bundle with string keys
-// "WhoopClientID" and "WhoopClientSecret". That plist is git-ignored
-// and must NEVER be committed; this file only reads it if present.
-// Absent plist → live credentials are nil and live mode is unconfigured.
+// LIVE CREDENTIALS: Danny registered the FuelForm app in the WHOOP
+// Developer Dashboard (redirect URI "fuelform://whoop-callback").
+// The live client ID is a public identifier — it appears in every
+// authorize URL — so it is compiled in below. The live client SECRET
+// is never in the app, in any form: it exists only as an encrypted
+// secret in the Cloudflare Worker relay (see `relayBaseURL`), which
+// performs live token exchange and refresh on the app's behalf,
+// adding the secret server-side. Live token calls therefore go to
+// the relay, not to WHOOP; the authorize step and all data calls
+// still go to WHOOP directly.
 //
 // MOCK CREDENTIALS: the demo client ID / secret below are FAKE values
 // for the FuelForm mock server only. The mock accepts only these, they
@@ -35,22 +37,30 @@ public enum WhoopConfig {
     /// because Swift extensions cannot hold stored properties.)
     public static var defaults: UserDefaults = .standard
 
-    // MARK: Secrets (live only, from the git-ignored plist)
+    // MARK: Live identity + relay
 
-    /// Client ID from the bundled WhoopSecrets.plist, nil when absent.
-    public static var clientID: String? { secrets?["WhoopClientID"] }
+    /// Live WHOOP OAuth client ID for the FuelForm developer app.
+    /// A client ID is a public identifier (it appears in every
+    /// authorize URL), so it is safe to ship in the app. The matching
+    /// client SECRET is never in the app: it lives only as an
+    /// encrypted secret in the Cloudflare Worker relay below.
+    public static let liveClientID = "f8068800-e617-41f5-af3c-24d8a7e813dc"
 
-    /// Client secret from the bundled WhoopSecrets.plist, nil when absent.
-    public static var clientSecret: String? { secrets?["WhoopClientSecret"] }
+    /// Base URL of the FuelForm WHOOP token relay (a Cloudflare
+    /// Worker; source in the fuelform-whoop-relay project). Live
+    /// token exchange and refresh go through the relay so the client
+    /// secret stays server-side.
+    ///
+    /// The deployed Worker lives on Danny's Cloudflare account
+    /// subdomain (daniel-samir1.workers.dev). This is the ONLY
+    /// place the relay address lives in the app.
+    public static let relayBaseURL = URL(string: "https://fuelform-whoop-relay.daniel-samir1.workers.dev")!
 
-    private static let secrets: [String: String]? = {
-        guard let url = Bundle.main.url(forResource: "WhoopSecrets", withExtension: "plist"),
-              let data = try? Data(contentsOf: url),
-              let dict = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: String]
-        else { return nil }
-        return dict
-    }()
+    /// Relay endpoint for live authorization-code exchange.
+    public static let relayTokenURL = relayBaseURL.appendingPathComponent("oauth/token")
+
+    /// Relay endpoint for live refresh-token exchange.
+    public static let relayRefreshURL = relayBaseURL.appendingPathComponent("oauth/refresh")
 
     // MARK: Fixed values
 
@@ -60,8 +70,9 @@ public enum WhoopConfig {
 
     /// Live WHOOP production endpoints. Kept as constants so the live
     /// case of the computed *Endpoint properties has a single source.
+    /// Note there is deliberately NO live token URL here: token calls
+    /// go to the relay (above), never to WHOOP directly.
     public static let authorizeURL = URL(string: "https://api.prod.whoop.com/oauth/oauth2/auth")!
-    public static let tokenURL = URL(string: "https://api.prod.whoop.com/oauth/oauth2/token")!
     public static let apiBase = URL(string: "https://api.prod.whoop.com/developer/v2")!
 
     /// FuelForm mock server endpoints (same path shapes as production,
@@ -135,9 +146,18 @@ public extension WhoopConfig {
         dataSource == .mock ? mockAuthorizeURL : authorizeURL
     }
 
-    /// OAuth token endpoint for the active data source.
+    /// OAuth token endpoint for the active data source: the mock
+    /// server's token URL in mock mode, the relay's exchange
+    /// endpoint in live mode.
     static var tokenEndpoint: URL {
-        dataSource == .mock ? mockTokenURL : tokenURL
+        dataSource == .mock ? mockTokenURL : relayTokenURL
+    }
+
+    /// OAuth refresh endpoint for the active data source. Mock mode
+    /// refreshes at the same mock token URL; live mode uses the
+    /// relay's dedicated refresh endpoint.
+    static var refreshEndpoint: URL {
+        dataSource == .mock ? mockTokenURL : relayRefreshURL
     }
 
     /// API base URL for the active data source. All resource paths
@@ -147,27 +167,28 @@ public extension WhoopConfig {
         dataSource == .mock ? mockAPIBase : apiBase
     }
 
-    /// Client ID for the active data source: the demo ID in mock mode,
-    /// the WhoopSecrets.plist value (possibly nil) in live mode.
+    /// Client ID for the active data source: the demo ID in mock
+    /// mode, the registered FuelForm app's public ID in live mode.
+    /// Always non-nil now; the Optional stays so call sites that
+    /// guard on it keep their shape.
     static var activeClientID: String? {
-        dataSource == .mock ? mockClientID : clientID
+        dataSource == .mock ? mockClientID : liveClientID
     }
 
-    /// Client secret for the active data source: the demo secret in
-    /// mock mode, the WhoopSecrets.plist value (possibly nil) live.
+    /// Client secret for the active data source. Mock mode uses the
+    /// fake demo secret (the mock server requires it). Live mode
+    /// returns nil BY DESIGN: the app never holds the live secret —
+    /// the relay adds it server-side during token exchange and
+    /// refresh.
     static var activeClientSecret: String? {
-        dataSource == .mock ? mockClientSecret : clientSecret
+        dataSource == .mock ? mockClientSecret : nil
     }
 
-    /// Whether OAuth can run against the active data source.
-    /// Mock mode is always configured (demo credentials); live mode
-    /// requires the secrets plist.
+    /// Whether OAuth can run against the active data source. Both
+    /// modes are always configured: mock uses the demo credentials,
+    /// and live needs nothing beyond the compiled-in public client
+    /// ID because the relay holds the secret.
     static var isConfigured: Bool {
-        switch dataSource {
-        case .mock:
-            return true
-        case .live:
-            return clientID != nil && clientSecret != nil
-        }
+        true
     }
 }

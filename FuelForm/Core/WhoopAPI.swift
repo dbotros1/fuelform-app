@@ -5,8 +5,9 @@ import os
 // MARK: - Errors
 
 public enum WhoopError: Error, Equatable {
-    /// No credentials for the active data source (live mode without
-    /// WhoopSecrets.plist).
+    /// The active data source has no usable credentials. Live mode
+    /// is always configured (public client ID compiled in, secret in
+    /// the relay), so in practice this guards the mock path.
     case notConfigured
     /// No token in the Keychain — the user has not connected WHOOP.
     case notConnected
@@ -192,19 +193,43 @@ public final class WhoopAPI: @unchecked Sendable {
 
     /// Exchanges an authorization code (from WhoopAuthCoordinator)
     /// for access + refresh tokens and stores them in the Keychain.
-    public func exchangeCode(_ code: String) async throws {
-        guard let clientID = WhoopConfig.activeClientID,
-              let clientSecret = WhoopConfig.activeClientSecret else {
-            throw WhoopError.notConfigured
+    ///
+    /// Mock mode posts the form (with the fake demo credentials)
+    /// straight to the mock server, exactly as before. Live mode
+    /// posts JSON to the Cloudflare relay instead: grant_type, code,
+    /// redirect_uri, and the PKCE code_verifier — and NO client
+    /// secret, which the relay adds server-side.
+    public func exchangeCode(_ code: String, codeVerifier: String? = nil) async throws {
+        let response: WhoopTokenResponse
+        switch WhoopConfig.dataSource {
+        case .mock:
+            guard let clientID = WhoopConfig.activeClientID,
+                  let clientSecret = WhoopConfig.activeClientSecret else {
+                throw WhoopError.notConfigured
+            }
+            var fields: [(String, String)] = [
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("redirect_uri", WhoopConfig.redirectURI),
+                ("client_id", clientID),
+                ("client_secret", clientSecret),
+            ]
+            if let codeVerifier {
+                fields.append(("code_verifier", codeVerifier))
+            }
+            response = try await postTokenForm(fields: fields)
+        case .live:
+            var payload: [String: String] = [
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": WhoopConfig.redirectURI,
+            ]
+            if let codeVerifier {
+                payload["code_verifier"] = codeVerifier
+            }
+            response = try await postTokenRelay(
+                endpoint: WhoopConfig.tokenEndpoint, payload: payload)
         }
-        let fields: [(String, String)] = [
-            ("grant_type", "authorization_code"),
-            ("code", code),
-            ("redirect_uri", WhoopConfig.redirectURI),
-            ("client_id", clientID),
-            ("client_secret", clientSecret),
-        ]
-        let response = try await postToken(fields: fields)
         await store(response)
     }
 
@@ -242,24 +267,38 @@ public final class WhoopAPI: @unchecked Sendable {
     }
 
     private func doRefresh() async throws {
-        guard let clientID = WhoopConfig.activeClientID,
-              let clientSecret = WhoopConfig.activeClientSecret else {
-            throw WhoopError.notConfigured
-        }
         guard let refreshToken = await tokenStore.loadRefreshToken() else {
             throw WhoopError.notConnected
         }
-        // WHOOP's documented refresh payload also carries scope=offline.
-        let fields: [(String, String)] = [
-            ("grant_type", "refresh_token"),
-            ("refresh_token", refreshToken),
-            ("client_id", clientID),
-            ("client_secret", clientSecret),
-            ("scope", "offline"),
-        ]
         let response: WhoopTokenResponse
         do {
-            response = try await postToken(fields: fields)
+            switch WhoopConfig.dataSource {
+            case .mock:
+                guard let clientID = WhoopConfig.activeClientID,
+                      let clientSecret = WhoopConfig.activeClientSecret else {
+                    throw WhoopError.notConfigured
+                }
+                // WHOOP's documented refresh payload also carries
+                // scope=offline; the mock mirrors that shape.
+                let fields: [(String, String)] = [
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", refreshToken),
+                    ("client_id", clientID),
+                    ("client_secret", clientSecret),
+                    ("scope", "offline"),
+                ]
+                response = try await postTokenForm(fields: fields)
+            case .live:
+                // Relay refresh: just the grant and the refresh
+                // token. The relay adds client_id + client_secret
+                // server-side; the app never sends a secret.
+                response = try await postTokenRelay(
+                    endpoint: WhoopConfig.refreshEndpoint,
+                    payload: [
+                        "grant_type": "refresh_token",
+                        "refresh_token": refreshToken,
+                    ])
+            }
         } catch let error as WhoopError {
             // A 400/401 from the token endpoint means the refresh
             // token itself is dead (revoked or lapsed for good).
@@ -281,7 +320,10 @@ public final class WhoopAPI: @unchecked Sendable {
                               expiry: expiry)
     }
 
-    private func postToken(fields: [(String, String)]) async throws -> WhoopTokenResponse {
+    /// Form-encoded token POST to the mock server's token endpoint
+    /// (mock mode only — the mock requires the fake demo
+    /// credentials in the form, as before).
+    private func postTokenForm(fields: [(String, String)]) async throws -> WhoopTokenResponse {
         var request = URLRequest(url: WhoopConfig.tokenEndpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 20
@@ -291,6 +333,38 @@ public final class WhoopAPI: @unchecked Sendable {
         request.httpBody = Data(Self.formEncode(fields).utf8)
 
         let (data, response) = try await send(request)
+        return try decodeTokenResponse(data: data, response: response)
+    }
+
+    /// JSON token POST to the Cloudflare relay (live mode). The
+    /// payload carries only what the app legitimately knows —
+    /// grant_type, code or refresh_token, redirect_uri, and the
+    /// PKCE code_verifier. There is deliberately no client_secret
+    /// (and no client_id; the relay owns the app's identity): the
+    /// relay adds both server-side before calling WHOOP.
+    private func postTokenRelay(endpoint: URL,
+                                payload: [String: String]) async throws -> WhoopTokenResponse {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("FuelForm/1.0", forHTTPHeaderField: "User-Agent")
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            throw WhoopError.network
+        }
+        request.httpBody = body
+
+        let (data, response) = try await send(request)
+        return try decodeTokenResponse(data: data, response: response)
+    }
+
+    /// Shared token-response handling for both transports, so mock
+    /// and relay errors map identically (429 → rateLimited, other
+    /// non-200 → http(status), bad body → decoding). A relay 400/401
+    /// on refresh therefore clears the stored pair in doRefresh
+    /// exactly like a direct WHOOP 400/401 did, which is what
+    /// surfaces the "Reconnect WHOOP" state upstream.
+    private func decodeTokenResponse(data: Data, response: URLResponse) throws -> WhoopTokenResponse {
         guard let http = response as? HTTPURLResponse else { throw WhoopError.network }
         if http.statusCode == 429 { throw WhoopError.rateLimited }
         guard http.statusCode == 200 else { throw WhoopError.http(http.statusCode) }

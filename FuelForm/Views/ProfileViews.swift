@@ -579,8 +579,9 @@ struct WhoopConnectView: View {
         Task {
             do {
                 let coordinator = WhoopAuthCoordinator()
-                let code = try await coordinator.connect()
-                try await api.exchangeCode(code)
+                let authorization = try await coordinator.connectWithPKCE()
+                try await api.exchangeCode(authorization.code,
+                                           codeVerifier: authorization.codeVerifier)
                 await appState.syncWhoop()
                 connected = true
                 status = "Connected. Your WHOOP data is syncing."
