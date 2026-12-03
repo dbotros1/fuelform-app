@@ -21,6 +21,11 @@ public final class UserProfile {
     public var onboardingComplete: Bool = false
     public var healthPromptShown: Bool = false
     public var adaptiveEnabled: Bool = true
+    /// Reminders are off unless the user turns them on in Profile.
+    public var dailyReminderEnabled: Bool = false
+    public var dailyReminderHour: Int = 8
+    public var dailyReminderMinute: Int = 0
+    public var weeklyReportReminderEnabled: Bool = false
     /// Primary burn source: whoop | watch | smartBlend (BurnSourceMode raw).
     public var burnSourceModeRaw: String = "smartBlend"
     /// Conservative mode: count only conservativePercent of exercise calories.

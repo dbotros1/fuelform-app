@@ -7,7 +7,7 @@ import XCTest
 /// paywall renewal copy. All pure — no StoreKit, no sandbox.
 final class PremiumGateTests: XCTestCase {
 
-    private let now = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15T12:00Z
+    private let now = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15T08:00Z
     private var day: TimeInterval { 86_400 }
 
     private func snapshot(product: String = EntitlementResolver.monthlyProductID,

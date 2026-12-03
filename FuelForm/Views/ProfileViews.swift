@@ -84,6 +84,11 @@ struct ProfileView: View {
                                   systemImage: "chart.bar.doc.horizontal.fill",
                                   feature: .weeklyReport) { WeeklyReportView() }
                     }
+                    Section("Reminders") {
+                        NavigationLink { RemindersView(profile: profile) } label: {
+                            Label("Reminders", systemImage: "bell.fill")
+                        }
+                    }
                     Section("Calorie burn") {
                         ProNavRow(title: "Burn source and conservative mode",
                                   systemImage: "flame.fill",
@@ -771,6 +776,101 @@ struct WeeklyReportView: View {
     }
 }
 
+/// Reminder settings. Both reminders are off by default, the times
+/// are the user's, and notification permission is requested only
+/// when a toggle is turned on — never at first launch.
+struct RemindersView: View {
+    @Bindable var profile: UserProfile
+    @ObservedObject private var reminders = ReminderManager.shared
+
+    private var dailyToggle: Binding<Bool> {
+        Binding(
+            get: { profile.dailyReminderEnabled },
+            set: { newValue in
+                if newValue {
+                    Task {
+                        if await reminders.requestAuthorization() {
+                            profile.dailyReminderEnabled = true
+                            reminders.applyDailyReminder(
+                                enabled: true,
+                                hour: profile.dailyReminderHour,
+                                minute: profile.dailyReminderMinute)
+                        }
+                    }
+                } else {
+                    profile.dailyReminderEnabled = false
+                    reminders.applyDailyReminder(
+                        enabled: false,
+                        hour: profile.dailyReminderHour,
+                        minute: profile.dailyReminderMinute)
+                }
+            })
+    }
+
+    private var dailyTime: Binding<Date> {
+        Binding(
+            get: {
+                var components = DateComponents()
+                components.hour = profile.dailyReminderHour
+                components.minute = profile.dailyReminderMinute
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { newValue in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                profile.dailyReminderHour = components.hour ?? 8
+                profile.dailyReminderMinute = components.minute ?? 0
+                reminders.applyDailyReminder(
+                    enabled: profile.dailyReminderEnabled,
+                    hour: profile.dailyReminderHour,
+                    minute: profile.dailyReminderMinute)
+            })
+    }
+
+    private var weeklyToggle: Binding<Bool> {
+        Binding(
+            get: { profile.weeklyReportReminderEnabled },
+            set: { newValue in
+                if newValue {
+                    Task {
+                        if await reminders.requestAuthorization() {
+                            profile.weeklyReportReminderEnabled = true
+                            reminders.applyWeeklyReportReminder(enabled: true)
+                        }
+                    }
+                } else {
+                    profile.weeklyReportReminderEnabled = false
+                    reminders.applyWeeklyReportReminder(enabled: false)
+                }
+            })
+    }
+
+    var body: some View {
+        Form {
+            Section("Daily logging reminder") {
+                Toggle("Remind me to log", isOn: dailyToggle)
+                if profile.dailyReminderEnabled {
+                    DatePicker("Time", selection: dailyTime, displayedComponents: .hourAndMinute)
+                }
+                Text("One short reminder at the time you pick. Off unless you turn it on.")
+                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            }
+            Section("Weekly report") {
+                Toggle("Weekly report reminder", isOn: weeklyToggle)
+                Text("Sundays at 6 PM, when your weekly report is ready.")
+                    .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+            }
+            if reminders.authorization == .denied {
+                Section {
+                    Text("Notifications are turned off for FuelForm. To allow them, open the Settings app, choose FuelForm, then Notifications.")
+                        .font(.system(size: 13)).foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+        }
+        .navigationTitle("Reminders")
+        .task { await reminders.refreshAuthorization() }
+    }
+}
+
 struct ExportView: View {
     @Query(sort: \FoodEntry.date) private var food: [FoodEntry]
     @Query(sort: \WorkoutSession.startDate) private var workouts: [WorkoutSession]
@@ -867,6 +967,11 @@ struct DeleteAccountView: View {
         let standard = UserDefaults.standard
         standard.removeObject(forKey: "ff.health.requested")
         standard.removeObject(forKey: "ff.whoop.dataSource")
+        standard.removeObject(forKey: "ff.paywall.postOnboardingShown")
+        // Scheduled reminders and the widget snapshot are user data
+        // too: both go with the account.
+        await ReminderManager.removeAll()
+        TodaySnapshot.clear()
         // Shared caches and exported files hold health data too.
         URLCache.shared.removeAllCachedResponses()
         let temp = FileManager.default.temporaryDirectory

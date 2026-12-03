@@ -34,6 +34,10 @@ struct TodayView: View {
     private var todayWorkouts: [WorkoutSession] {
         allWorkouts.filter { Calendar.current.isDate($0.startDate, inSameDayAs: todayStart) }
     }
+    private var currentStreak: Int {
+        Streaks.currentStreak(dayStarts: allFood.map(\.dayStart), now: Date())
+    }
+
     private var todayWhoop: WhoopDay? {
         // WHOOP recovery, strain, and sleep are Pro surfaces: for
         // free users the morning card falls back to the Apple Health
@@ -133,6 +137,11 @@ struct TodayView: View {
                 }
                 if let label = burn?.sourceLabel {
                     Text("Burn source: \(label)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+                if currentStreak >= 2 {
+                    Label("\(currentStreak)-day logging streak", systemImage: "flame.fill")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
@@ -438,6 +447,15 @@ struct TodayView: View {
                 proteinLeft: max(0, appState.targets(profile: profile, currentWeightKg: currentWeightKg).protein - eaten.protein),
                 caloriesGoal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).calories,
                 proteinGoal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).protein)
+            // The iPhone widgets read this snapshot (app group). It
+            // is the day-1 value moment on the Home Screen: today's
+            // deficit, one glance, no app open required.
+            TodaySnapshot.write(
+                deficitKcal: b.totalKcal - eaten.calories,
+                eatenKcal: eaten.calories,
+                burnedKcal: b.totalKcal,
+                targetKcal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).calories,
+                dayStart: todayStart)
         }
         insights = appState.computeInsights(profile: profile, currentWeightKg: currentWeightKg)
     }
