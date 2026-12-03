@@ -204,6 +204,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
             xcodebuild test \
@@ -211,6 +212,7 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
       - name: Test standard iPhone, latest iOS (full suite)
@@ -231,6 +233,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
             xcodebuild test \
@@ -238,6 +241,7 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
       - name: Test largest iPhone, latest iOS (full suite)
@@ -258,6 +262,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
             xcodebuild test \
@@ -265,6 +270,7 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
       - name: Test smallest iPhone, one iOS back (unit tests)
@@ -285,6 +291,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
             xcodebuild test \
@@ -292,6 +299,7 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
       - name: Test standard iPhone, one iOS back (unit tests)
@@ -312,6 +320,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
             xcodebuild test \
@@ -319,6 +328,7 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
       - name: Test largest iPhone, one iOS back (unit tests)
@@ -339,6 +349,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -only-testing:FuelFormTests \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           else
             xcodebuild test \
@@ -346,6 +357,7 @@ workflows:
               -scheme "$XCODE_SCHEME" \
               -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
               -resultBundlePath "$RESULT_BUNDLE" \
+              -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
           fi
     artifacts:
