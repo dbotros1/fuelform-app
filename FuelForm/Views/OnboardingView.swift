@@ -75,6 +75,7 @@ struct OnboardingView: View {
             Section("Height (cm)") {
                 TextField("178", text: $heightText)
                     .keyboardType(.decimalPad)
+                    .accessibilityLabel("Height in centimeters")
                     .onChange(of: heightText) { _, v in
                         if let d = Double(v) { profile.heightCm = d }
                     }
@@ -82,6 +83,7 @@ struct OnboardingView: View {
             Section("Current weight (\(profile.unit == .lb ? "lb" : "kg"))") {
                 TextField("180", text: $weightText)
                     .keyboardType(.decimalPad)
+                    .accessibilityLabel("Current weight")
             }
             Section("Units") {
                 Picker("Weight unit", selection: Binding(get: { profile.unitRaw }, set: { profile.unitRaw = $0 })) {
@@ -126,6 +128,7 @@ struct OnboardingView: View {
                         if profile.activityRaw == level.rawValue {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(Color.ffAccent)
+                                .accessibilityHidden(true)
                         }
                     }
                 }
@@ -158,6 +161,7 @@ struct OnboardingView: View {
                         if profile.goalRaw == g.rawValue {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(Color.ffAccent)
+                                .accessibilityHidden(true)
                         }
                     }
                 }

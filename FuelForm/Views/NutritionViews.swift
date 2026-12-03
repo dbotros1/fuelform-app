@@ -406,6 +406,7 @@ struct PhotoLogView: View {
                 Section("Describe the meal") {
                     TextField("grilled chicken sandwich and fries", text: $description, axis: .vertical)
                         .lineLimit(2...4)
+                        .accessibilityLabel("Meal description")
                     Picker("Meal", selection: $meal) {
                         ForEach(MealType.allCases, id: \.self) { m in Text(m.displayName).tag(m) }
                     }

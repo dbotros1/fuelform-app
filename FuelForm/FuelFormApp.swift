@@ -8,6 +8,9 @@ struct FuelFormApp: App {
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     init() {
+        // MetricKit crash/hang payloads are persisted locally for
+        // the Profile Diagnostics row (see CrashDiagnostics.swift).
+        CrashDiagnosticsSubscriber.register()
         let schema = Schema([
             UserProfile.self, FoodEntry.self, WorkoutSession.self,
             ExerciseSetEntry.self, WeightEntry.self, MeasurementEntry.self,

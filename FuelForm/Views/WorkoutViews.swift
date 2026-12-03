@@ -52,6 +52,7 @@ struct WorkoutsView: View {
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .foregroundStyle(Color.ffTextSecondary)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .buttonStyle(.plain)

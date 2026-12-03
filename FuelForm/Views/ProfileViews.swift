@@ -62,6 +62,7 @@ struct ProfileView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @State private var versionTaps = 0
     @State private var showDeveloper = false
+    @State private var showingHealthPermission = false
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     private var profile: UserProfile? { profiles.first }
@@ -96,6 +97,35 @@ struct ProfileView: View {
                         ProNavRow(title: "WHOOP",
                                   systemImage: "waveform.path.ecg",
                                   feature: .whoop) { WhoopConnectView(profile: profile) }
+                        // The HealthKit re-request path: the
+                        // onboarding permission screen promises
+                        // "connect later in Settings", and this row
+                        // is that path inside the app — it presents
+                        // the same permission view (plain explanation
+                        // plus the request), never an error code.
+                        Button {
+                            showingHealthPermission = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color.ffAccent)
+                                    .frame(width: 24)
+                                    .accessibilityHidden(true)
+                                Text("Apple Health")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(Color.ffTextPrimary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color.ffTextSecondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("profile.appleHealthRow")
                     }
                     Section("Body") {
                         NavigationLink { TrendsView() } label: {
@@ -121,6 +151,20 @@ struct ProfileView: View {
                             }
                         }
                     }
+                    Section("About") {
+                        NavigationLink { LegalDocumentView(document: .privacyPolicy) } label: {
+                            Label("Privacy Policy", systemImage: "hand.raised.fill")
+                        }
+                        .accessibilityIdentifier("profile.privacyRow")
+                        NavigationLink { LegalDocumentView(document: .termsOfUse) } label: {
+                            Label("Terms of Use", systemImage: "doc.text.fill")
+                        }
+                        .accessibilityIdentifier("profile.termsRow")
+                        NavigationLink { DiagnosticsView() } label: {
+                            Label("Diagnostics", systemImage: "waveform.path.ecg.rectangle.fill")
+                        }
+                        .accessibilityIdentifier("profile.diagnosticsRow")
+                    }
                     Section {
                         Button {
                             versionTaps += 1
@@ -141,6 +185,9 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
+            .sheet(isPresented: $showingHealthPermission) {
+                HealthPermissionView()
+            }
         }
     }
 
@@ -235,6 +282,7 @@ struct EmailSignInView: View {
         Form {
             Section("Email") {
                 TextField("you@example.com", text: $email)
+                    .accessibilityLabel("Email address")
                     .keyboardType(.emailAddress)
                     .textContentType(.emailAddress)
                     .autocorrectionDisabled()
@@ -337,6 +385,7 @@ struct GoalsEditorView: View {
                     Text("Override calories")
                     Spacer()
                     TextField("Auto", value: $profile.calorieTargetOverride, format: .number)
+                        .accessibilityLabel("Override calories")
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 90)
@@ -345,6 +394,7 @@ struct GoalsEditorView: View {
                     Text("Override protein (g)")
                     Spacer()
                     TextField("Auto", value: $profile.proteinTargetOverride, format: .number)
+                        .accessibilityLabel("Override protein in grams")
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 90)
@@ -986,5 +1036,43 @@ struct DeleteAccountView: View {
         try? context.save()
         deleting = false
         deleted = true
+    }
+}
+
+
+/// Crash and hang reports MetricKit delivered to the app, kept on
+/// the device (see CrashDiagnostics.swift). The count and a share
+/// option live here; nothing is sent anywhere automatically.
+struct DiagnosticsView: View {
+    @State private var payloadURLs: [URL] = CrashLogStore.savedPayloadURLs()
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Recorded reports", value: "\(payloadURLs.count)")
+                    .accessibilityIdentifier("diagnostics.count")
+            } footer: {
+                Text("When iOS detects a crash or hang, it hands FuelForm a report on a later launch. Reports stay on this device unless you share one.")
+            }
+            if !payloadURLs.isEmpty {
+                Section("Reports") {
+                    ForEach(payloadURLs, id: \.self) { url in
+                        ShareLink(item: url) {
+                            Label("Share report", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share crash report")
+                    }
+                }
+                Section {
+                    Button("Delete all reports", role: .destructive) {
+                        CrashLogStore.removeAll()
+                        payloadURLs = []
+                    }
+                }
+            }
+        }
+        .navigationTitle("Diagnostics")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { payloadURLs = CrashLogStore.savedPayloadURLs() }
     }
 }
