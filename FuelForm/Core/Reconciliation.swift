@@ -179,11 +179,15 @@ public enum Reconciliation {
             useWatchMath("Apple Watch")
 
         case .whoop:
-            if let total = whoopTotal {
+            if let total = whoopTotal, coverage > 0 {
                 useWhoopTotal(total, label: "WHOOP")
             } else {
-                // No WHOOP data at all: fall back to the Watch rather
-                // than reporting a zero-burn day.
+                // No WHOOP data at all — or a total reported with
+                // zero coverage, which is a stale cycle (D4, Dec 3,
+                // 2026; audit A32): treat it as missing, exactly as
+                // Smart Blend does, and fall back to the Watch rather
+                // than trusting it over a full Watch day or reporting
+                // a zero-burn day.
                 useWatchMath("Apple Watch (WHOOP unavailable)")
             }
 

@@ -296,6 +296,32 @@ final class ReconciliationTests: XCTestCase {
         XCTAssertEqual(result.sourceLabel, "Smart Blend · Apple Watch")
     }
 
+    func testWhoopModeZeroCoverageTotalIsStaleAndFallsBackToWatch() {
+        // D4 (Dec 3, 2026): the stale-cycle case in WHOOP-primary
+        // mode. The same zero-coverage total Smart Blend disregards
+        // was previously trusted here (audit A32); it is now treated
+        // as missing data and the Watch fills the whole day.
+        // total = 500 + 1500 = 2000, NOT the stale 2400.
+        let inputs = BurnInputs(whoopTotalKcal: 2400, whoopCoverageFraction: 0,
+                                watchActiveKcal: 500, watchRestingKcal: 1500)
+        let result = Reconciliation.dailyBurn(inputs, mode: .whoop, conservativeFraction: 1)
+        XCTAssertEqual(result.totalKcal, 2000, accuracy: 0.001)
+        XCTAssertEqual(result.activeKcal, 500, accuracy: 0.001)
+        XCTAssertEqual(result.restingKcal, 1500, accuracy: 0.001)
+        XCTAssertEqual(result.sourceLabel, "Apple Watch (WHOOP unavailable)")
+    }
+
+    func testWhoopModePositiveCoverageStillUsesWhoopTotal() {
+        // The D4 stale rule must not swallow real data: any positive
+        // coverage keeps the WHOOP total in WHOOP-primary mode.
+        let inputs = BurnInputs(whoopTotalKcal: 2400, whoopCoverageFraction: 0.25,
+                                watchActiveKcal: 500, watchRestingKcal: 1500,
+                                estimatedRestingKcal: 1500)
+        let result = Reconciliation.dailyBurn(inputs, mode: .whoop, conservativeFraction: 1)
+        XCTAssertEqual(result.totalKcal, 2400, accuracy: 0.001)
+        XCTAssertEqual(result.sourceLabel, "WHOOP")
+    }
+
     // MARK: - Conservative adjustment
 
     func testConservativeAdjustmentHitsActiveOnlyAndAppearsInBreakdown() {

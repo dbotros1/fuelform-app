@@ -169,6 +169,27 @@ public struct WhoopCycle: Decodable, Equatable {
                 : nil
         }
     }
+
+    /// Fraction of the day (0...1) covered by hours WHOOP actually
+    /// scored — the scored span ÷ 24 (D4, Dec 3, 2026; audit A32).
+    ///
+    /// This replaces the old "cycle span ÷ 24" coverage, which counted
+    /// time WHOOP had not scored yet and so almost never let Smart
+    /// Blend's Watch gap-fill engage. The rules:
+    ///  - An unscored cycle (no score, or score_state other than
+    ///    "SCORED") covers nothing: 0.
+    ///  - A closed cycle is scored over its span, start to end.
+    ///  - A still-open cycle is scored only up to its last update
+    ///    (`updatedAt`): hours since then are unscored, so a stale
+    ///    in-progress total cannot inflate coverage as the day goes
+    ///    on — its coverage freezes at the last score.
+    ///  - The scored span never extends past `now`.
+    public func scoredCoverageFraction(now: Date) -> Double {
+        guard scoreState == "SCORED", score != nil else { return 0 }
+        let scoredEnd = min(end ?? updatedAt, now)
+        let scoredHours = scoredEnd.timeIntervalSince(start) / 3600
+        return min(1, max(0, scoredHours / 24))
+    }
 }
 
 public struct CycleScore: Decodable, Equatable {

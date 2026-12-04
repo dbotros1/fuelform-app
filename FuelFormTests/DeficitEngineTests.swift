@@ -85,39 +85,71 @@ final class DeficitEngineTests: XCTestCase {
 
     func testProjectionBasic() {
         // 1200 kcal so far at 60% of the typical day elapsed → 1200 / 0.6 = 2000.
+        // Typical burn 2600 caps at 3900, so the raw value stands.
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
-                                                           typicalFractionElapsedByNow: 0.6),
+                                                           typicalFractionElapsedByNow: 0.6,
+                                                           typicalDailyBurn: 2600),
                        2000, accuracy: 0.001)
     }
 
-    func testProjectionClampsTinyFraction() {
-        // Fraction 0.02 clamps to the 0.05 floor → 1200 / 0.05 = 24000.
-        // Absurd as a prediction, but it is the defined clamp behavior
-        // and prevents divide-by-near-zero explosions.
+    func testProjectionCappedAtOneAndAHalfTimesTypicalBurn() {
+        // D5 (Dec 3, 2026): the A34 case. Fraction 0.02 clamps to the
+        // 0.05 floor, so the raw extrapolation is 1200 / 0.05 = 24000 —
+        // the absurd figure this test used to enshrine. The sanity cap
+        // now holds it to 1.5 × the typical daily burn: 1.5 × 2600 = 3900.
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
-                                                           typicalFractionElapsedByNow: 0.02),
-                       24000, accuracy: 0.001)
+                                                           typicalFractionElapsedByNow: 0.02,
+                                                           typicalDailyBurn: 2600),
+                       3900, accuracy: 0.001)
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
-                                                           typicalFractionElapsedByNow: 0),
+                                                           typicalFractionElapsedByNow: 0,
+                                                           typicalDailyBurn: 2600),
+                       3900, accuracy: 0.001)
+    }
+
+    func testProjectionCapNeverDropsBelowBurnSoFar() {
+        // A genuinely huge day in progress: 5000 kcal already burned
+        // against a 2500 kcal typical day. The raw extrapolation is
+        // 5000 / 0.5 = 10000 and the plain cap would be 3750 — below
+        // what is already recorded. The projection floors at the burn
+        // so far: 5000.
+        XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 5000,
+                                                           typicalFractionElapsedByNow: 0.5,
+                                                           typicalDailyBurn: 2500),
+                       5000, accuracy: 0.001)
+    }
+
+    func testProjectionWithoutTypicalBurnAnchorIsUncapped() {
+        // No history to anchor to (typicalDailyBurn <= 0): the raw
+        // extrapolation stands. The app never relies on this — it
+        // always passes an anchor — but the parameter contract is
+        // pinned here.
+        XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
+                                                           typicalFractionElapsedByNow: 0.02,
+                                                           typicalDailyBurn: 0),
                        24000, accuracy: 0.001)
     }
 
     func testProjectionClampsFractionAboveOne() {
         // Fraction 1.5 clamps to 1 → projection is just the burn so far.
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
-                                                           typicalFractionElapsedByNow: 1.5),
+                                                           typicalFractionElapsedByNow: 1.5,
+                                                           typicalDailyBurn: 2600),
                        1200, accuracy: 0.001)
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
-                                                           typicalFractionElapsedByNow: 1),
+                                                           typicalFractionElapsedByNow: 1,
+                                                           typicalDailyBurn: 2600),
                        1200, accuracy: 0.001)
     }
 
     func testProjectionZeroBurnIsZero() {
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 0,
-                                                           typicalFractionElapsedByNow: 0.6),
+                                                           typicalFractionElapsedByNow: 0.6,
+                                                           typicalDailyBurn: 2600),
                        0, accuracy: 0.001)
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 0,
-                                                           typicalFractionElapsedByNow: 0.05),
+                                                           typicalFractionElapsedByNow: 0.05,
+                                                           typicalDailyBurn: 2600),
                        0, accuracy: 0.001)
     }
 

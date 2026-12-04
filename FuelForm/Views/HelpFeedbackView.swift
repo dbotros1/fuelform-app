@@ -4,13 +4,12 @@ import UIKit
 
 /// Where support mail goes.
 ///
-/// NEEDS-FROM-DANNY: set this to the real FuelForm support inbox
-/// before launch. Until it is set, "Contact support" in Help uses
-/// the share sheet (the user sends the message through any app they
-/// like) and no address is shown anywhere — the app must never
-/// display an address that does not reach a real inbox.
+/// Set Dec 3, 2026 (Danny's explicit choice): his own inbox,
+/// daniel.samir1@gmail.com. Muse monitors that inbox for FuelForm
+/// support mail. "Contact support" in Help opens a mail draft to
+/// this address.
 public enum SupportContact {
-    public static let email: String? = nil
+    public static let email: String? = "daniel.samir1@gmail.com"
 }
 
 /// Help and Feedback: answers first, then one-tap ways to reach a

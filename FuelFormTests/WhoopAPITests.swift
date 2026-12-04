@@ -460,6 +460,69 @@ final class WhoopAPITests: XCTestCase {
         XCTAssertNil(cycle.end)
     }
 
+    // MARK: Scored coverage (D4, Dec 3, 2026)
+
+    private func makeCycle(start: Date, end: Date?, updatedAt: Date,
+                           scoreState: String = "SCORED",
+                           scored: Bool = true) -> WhoopCycle {
+        WhoopCycle(id: 42, userId: 12345, createdAt: start, updatedAt: updatedAt,
+                   start: start, end: end, timezoneOffset: "-04:00",
+                   scoreState: scoreState,
+                   score: scored ? CycleScore(strain: 12, kilojoules: 10460,
+                                              averageHeartRate: 110, maxHeartRate: 170)
+                                 : nil)
+    }
+
+    func testScoredCoverageClosedCycleUsesScoredSpan() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = start.addingTimeInterval(48 * 3600)
+        // A full closed cycle: 24 scored hours → coverage 1.
+        let full = makeCycle(start: start, end: start.addingTimeInterval(24 * 3600),
+                             updatedAt: start.addingTimeInterval(24 * 3600))
+        XCTAssertEqual(full.scoredCoverageFraction(now: now), 1, accuracy: 0.001)
+        // A 12-hour scored span → coverage 0.5.
+        let half = makeCycle(start: start, end: start.addingTimeInterval(12 * 3600),
+                             updatedAt: start.addingTimeInterval(12 * 3600))
+        XCTAssertEqual(half.scoredCoverageFraction(now: now), 0.5, accuracy: 0.001)
+    }
+
+    func testScoredCoverageUnscoredCycleIsZero() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = start.addingTimeInterval(48 * 3600)
+        // PENDING_SCORE with a score object still counts as unscored.
+        let pending = makeCycle(start: start, end: start.addingTimeInterval(24 * 3600),
+                                updatedAt: start.addingTimeInterval(24 * 3600),
+                                scoreState: "PENDING_SCORE")
+        XCTAssertEqual(pending.scoredCoverageFraction(now: now), 0, accuracy: 0.001)
+        // SCORED state but no score object: nothing was scored.
+        let missing = makeCycle(start: start, end: start.addingTimeInterval(24 * 3600),
+                                updatedAt: start.addingTimeInterval(24 * 3600),
+                                scored: false)
+        XCTAssertEqual(missing.scoredCoverageFraction(now: now), 0, accuracy: 0.001)
+    }
+
+    func testScoredCoverageOpenCycleFreezesAtLastUpdate() {
+        // The stale-cycle case: the cycle is still open and WHOOP
+        // last scored it 6 hours in. Twenty hours after the start,
+        // coverage reflects the 6 scored hours (0.25), not the 20
+        // hours of wall clock the old span-to-now formula reported.
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let cycle = makeCycle(start: start, end: nil,
+                              updatedAt: start.addingTimeInterval(6 * 3600))
+        let now = start.addingTimeInterval(20 * 3600)
+        XCTAssertEqual(cycle.scoredCoverageFraction(now: now), 0.25, accuracy: 0.001)
+    }
+
+    func testScoredCoverageNeverExtendsPastNow() {
+        // A scored span ending in the future (clock skew) is capped
+        // at now: 10 hours in, coverage is 10/24, not 30/24.
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let cycle = makeCycle(start: start, end: start.addingTimeInterval(30 * 3600),
+                              updatedAt: start.addingTimeInterval(30 * 3600))
+        let now = start.addingTimeInterval(10 * 3600)
+        XCTAssertEqual(cycle.scoredCoverageFraction(now: now), 10.0 / 24.0, accuracy: 0.001)
+    }
+
     func testLossyPageDecodeSkipsMalformedRecord() throws {
         let page = try WhoopJSON.makeDecoder().decode(
             WhoopPage<WhoopCycle>.self,

@@ -83,14 +83,29 @@ public enum DeficitEngine {
     /// Projects the full-day burn from the burn so far, given the
     /// fraction of the day's typical burn that has usually elapsed by
     /// now (from the user's history). The fraction is clamped to
-    /// 0.05...1 so an early-morning check cannot project an absurd
-    /// total; a zero burn so far projects zero.
+    /// 0.05...1 to prevent divide-by-near-zero explosions; a zero
+    /// burn so far projects zero.
+    ///
+    /// The raw extrapolation is then sanity-capped (D5, Dec 3, 2026;
+    /// audit A34): at most 1.5× the user's typical daily burn, so an
+    /// early-morning check can never project an absurd total (the
+    /// fraction floor alone allowed 24,000 kcal from 1,200 kcal by
+    /// 5 AM). The cap never drops the projection below the burn
+    /// already recorded — a genuinely huge day in progress projects
+    /// at least itself. A non-positive or non-finite
+    /// `typicalDailyBurn` means "no history to anchor to" and leaves
+    /// the projection uncapped; the app always passes an anchor
+    /// (trailing WHOOP average, TDEE estimate before any history).
     public static func projectedEndOfDayBurn(burnSoFar: Double,
-                                             typicalFractionElapsedByNow: Double) -> Double {
+                                             typicalFractionElapsedByNow: Double,
+                                             typicalDailyBurn: Double) -> Double {
         guard burnSoFar > 0 else { return 0 }
         let fraction = typicalFractionElapsedByNow.isFinite
             ? min(1, max(0.05, typicalFractionElapsedByNow)) : 1
-        return burnSoFar / fraction
+        let raw = burnSoFar / fraction
+        guard typicalDailyBurn.isFinite, typicalDailyBurn > 0 else { return raw }
+        let cap = max(1.5 * typicalDailyBurn, burnSoFar)
+        return min(raw, cap)
     }
 
     /// Compares the tracked deficit with the deficit implied by the

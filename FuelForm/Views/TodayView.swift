@@ -126,7 +126,8 @@ struct TodayView: View {
         let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
         let projected = DeficitEngine.projectedEndOfDayBurn(
             burnSoFar: burned,
-            typicalFractionElapsedByNow: fractionOfDayElapsed())
+            typicalFractionElapsedByNow: fractionOfDayElapsed(),
+            typicalDailyBurn: typicalDailyBurn(profile: profile))
         return FFCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text(zone == .deficit ? "Deficit" : (zone == .surplus ? "Surplus" : "Maintenance"))
@@ -425,6 +426,23 @@ struct TodayView: View {
         // Typical burn curve: about 45% of daily burn happens by midday.
         let linear = seconds / 86400
         return min(0.98, max(0.05, linear * 0.92 + 0.04))
+    }
+
+    /// The anchor for the projection's sanity cap (D5): the average
+    /// total burn of the most recent 14 past WHOOP days. Before any
+    /// WHOOP history exists, the profile's TDEE estimate stands in —
+    /// the same estimate the day series uses for unmeasured days.
+    private func typicalDailyBurn(profile: UserProfile) -> Double {
+        let pastKcal = whoopDays
+            .filter { !Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
+            .compactMap(\.kcal)
+        if !pastKcal.isEmpty {
+            let recent = pastKcal.prefix(14)
+            return recent.reduce(0, +) / Double(recent.count)
+        }
+        let bmr = NutritionMath.bmr(sex: profile.sex, weightKg: currentWeightKg,
+                                    heightCm: profile.heightCm, age: profile.age)
+        return NutritionMath.tdee(bmr: bmr, level: profile.activity)
     }
 
     private func addWater(_ ml: Double) {

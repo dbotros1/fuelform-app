@@ -25,9 +25,17 @@ public struct WorkoutFingerprint: Equatable {
 public enum WorkoutDedupe {
 
     /// Two workouts are duplicates when they have the same kind, started
-    /// within 180 seconds of each other, and their durations agree within
+    /// within 60 seconds of each other, and their durations agree within
     /// 25% — or both durations are under 60 seconds, where clock rounding
     /// makes a percentage comparison meaningless.
+    ///
+    /// The window is deliberately tight (D3, Dec 3, 2026): the same
+    /// workout delivered by WHOOP, Watch, and Health arrives with
+    /// near-identical start times (the observed Health re-measurement
+    /// drift is ~45 s), so 60 s still catches true duplicates — while
+    /// two genuinely distinct back-to-back interval workouts, which a
+    /// user logged on purpose minutes apart, are no longer merged away
+    /// (the old 180 s window could eat them; audit A31).
     public static func isDuplicate(_ a: WorkoutFingerprint, _ b: WorkoutFingerprint) -> Bool {
         // A negative duration means corrupt data (end before start);
         // such records are never duplicates of anything.
@@ -35,7 +43,7 @@ public enum WorkoutDedupe {
         guard a.kind.lowercased() == b.kind.lowercased() else { return false }
 
         let startGap = abs(a.start.timeIntervalSince(b.start))
-        guard startGap <= 180 else { return false }
+        guard startGap <= 60 else { return false }
 
         if a.durationSec < 60 && b.durationSec < 60 {
             return true

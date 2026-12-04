@@ -45,9 +45,12 @@ extension AppState {
             row.strain = bundle.cycle.score?.strain
             row.kilojoules = bundle.cycle.score?.kilojoules
             let c = bundle.cycle
-            let span = (c.end ?? Date()).timeIntervalSince(c.start) / 3600.0
-            row.coverageFraction = min(1, max(0, span / 24.0))
-            if c.score == nil { row.coverageFraction = 0 }
+            // D4 (Dec 3, 2026): coverage is derived from the hours
+            // WHOOP actually scored, not the raw cycle span — see
+            // WhoopCycle.scoredCoverageFraction. An unscored cycle
+            // stores 0, and a stale open cycle's coverage freezes at
+            // its last score instead of growing to "now".
+            row.coverageFraction = c.scoredCoverageFraction(now: Date())
             row.recoveryScore = bundle.recovery?.score?.recoveryScore
             // An HRV of exactly 0 is corrupt data, not physiology.
             let hrvRmssdMilli: Double? = bundle.recovery?.score?.hrvRmssdMilli
