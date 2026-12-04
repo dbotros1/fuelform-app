@@ -95,7 +95,7 @@ struct TodayView: View {
             // card rendered clipped underneath the "Today / Sources"
             // header on device.
             .toolbarBackground(Color.ffBackground, for: .navigationBar)
-            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Sources") {
