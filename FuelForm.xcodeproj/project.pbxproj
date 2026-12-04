@@ -612,7 +612,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/FuelForm.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -621,10 +621,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "FuelForm uses the camera to scan food barcodes so you can log packaged foods fast.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm reads your activity, heart, sleep, workouts, and weight from Apple Health to calculate your true calorie burn and deficit. Your health data never leaves your devices and iCloud.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm saves the workouts, food, water, and weight you log into Apple Health so everything stays in one place.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "FuelForm saves progress photos you choose into your FuelForm library.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "FuelForm lets you attach photos to meals and save private progress photos. Photos stay on your device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIBackgroundModes = fetch;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -648,7 +645,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/FuelForm.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -657,10 +654,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "FuelForm uses the camera to scan food barcodes so you can log packaged foods fast.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm reads your activity, heart, sleep, workouts, and weight from Apple Health to calculate your true calorie burn and deficit. Your health data never leaves your devices and iCloud.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm saves the workouts, food, water, and weight you log into Apple Health so everything stays in one place.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "FuelForm saves progress photos you choose into your FuelForm library.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "FuelForm lets you attach photos to meals and save private progress photos. Photos stay on your device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIBackgroundModes = fetch;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -683,11 +677,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWatch.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = FuelForm;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm on Apple Watch reads your heart rate and activity during workouts.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm on Apple Watch saves the workouts you record into Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -717,11 +712,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWatch.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = FuelForm;
 				INFOPLIST_KEY_CFBundleIconName = AppIcon;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FuelForm on Apple Watch reads your heart rate and activity during workouts.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FuelForm on Apple Watch saves the workouts you record into Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -750,7 +746,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWidgets.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FuelFormWatchWidgets/Info.plist;
@@ -776,7 +772,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWidgets.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FuelFormWatchWidgets/Info.plist;
@@ -802,7 +798,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -827,7 +823,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -851,7 +847,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -875,7 +871,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -900,7 +896,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWidgets.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FuelFormPhoneWidgets/Info.plist;
@@ -926,7 +922,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Config/FuelFormWidgets.entitlements;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = AJ2R8YM85J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FuelFormPhoneWidgets/Info.plist;

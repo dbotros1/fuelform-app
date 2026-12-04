@@ -7,7 +7,15 @@
 	     INFOPLIST_KEY_* build settings cannot express: the fuelform://
 	     URL scheme the WHOOP OAuth redirect (fuelform://whoop-callback)
 	     returns to, and the UILaunchScreen dictionary (background color
-	     matching the app theme, DesignSystem #0B0B0C). -->
+	     matching the app theme, DesignSystem #0B0B0C).
+	     ITSAppUsesNonExemptEncryption lives here too (a plain boolean
+	     could go through INFOPLIST_KEY_*, but keeping every hand-owned
+	     key in this one file makes the App Store readiness check
+	     simpler): the app uses only standard HTTPS/TLS, which is
+	     exempt, so the answer is false and App Store Connect stops
+	     asking on every upload. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

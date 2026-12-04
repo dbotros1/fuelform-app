@@ -31,12 +31,16 @@ public struct DeficitSummary: Equatable {
     /// Cumulative deficit (+) or surplus (−), in kcal.
     public var netKcal: Double
     public var averageDailyNet: Double
-    /// −netKcal / 7700, so a deficit yields a NEGATIVE change (a loss).
-    /// 7700 kcal ≈ 1 kg of body mass — an approximation, used for
-    /// direction and rough magnitude only.
+    /// −(capped net) / 7700, so a deficit yields a NEGATIVE change (a
+    /// loss). 7700 kcal ≈ 1 kg of body mass — an approximation, used
+    /// for direction and rough magnitude only. The net feeding this
+    /// estimate is sanity-capped per day (see
+    /// DeficitEngine.maxPlausibleDailyNetKcal).
     public var estimatedWeightChangeKg: Double
-    /// netKcal / 3500 (positive when in deficit). 3500 kcal ≈ 1 lb of
-    /// fat is the classic rule of thumb; the UI labels this an estimate.
+    /// (capped net) / 3500 (positive when in deficit). 3500 kcal ≈
+    /// 1 lb of fat is the classic rule of thumb; the UI labels this
+    /// an estimate. Same per-day sanity cap as
+    /// estimatedWeightChangeKg.
     public var estimatedFatLossLb: Double
 }
 
@@ -63,21 +67,36 @@ public enum DeficitZone: String, Equatable { case deficit, maintenance, surplus 
 
 public enum DeficitEngine {
 
+    /// Per-day sanity cap for the derived body-mass estimates: one
+    /// day can contribute at most this much net (in either direction)
+    /// to a fat/weight-change estimate. 2,000 kcal of net in a day is
+    /// already an extreme outlier; anything beyond it is a data
+    /// problem, not physiology.
+    public static let maxPlausibleDailyNetKcal: Double = 2000
+
     /// Straightforward sums over the given days. Empty input yields an
     /// all-zero summary (no division by zero, no NaN).
+    ///
+    /// netKcal and averageDailyNet always report the true sums. The
+    /// derived estimates (estimatedFatLossLb, estimatedWeightChangeKg)
+    /// are computed from the net clamped to ±days ×
+    /// maxPlausibleDailyNetKcal, so a short or partial period can
+    /// never extrapolate to a physiologically impossible fat change.
     public static func summarize(days: [DayEnergy]) -> DeficitSummary {
         let totalBurned = days.reduce(0) { $0 + $1.burned }
         let totalEaten = days.reduce(0) { $0 + $1.eaten }
         let net = totalBurned - totalEaten
         let count = days.count
+        let estimateCap = Double(count) * maxPlausibleDailyNetKcal
+        let estimateNet = min(estimateCap, max(-estimateCap, net))
         return DeficitSummary(
             days: count,
             totalBurned: totalBurned,
             totalEaten: totalEaten,
             netKcal: net,
             averageDailyNet: count > 0 ? net / Double(count) : 0,
-            estimatedWeightChangeKg: -net / 7700,
-            estimatedFatLossLb: net / 3500)
+            estimatedWeightChangeKg: -estimateNet / 7700,
+            estimatedFatLossLb: estimateNet / 3500)
     }
 
     /// Projects the full-day burn from the burn so far, given the

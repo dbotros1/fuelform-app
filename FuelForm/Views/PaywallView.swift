@@ -199,11 +199,30 @@ struct PaywallView: View {
         .accessibilityLabel(isYearly ? "Yearly plan" : "Monthly plan")
     }
 
-    private func planSubtitle(_ product: Product) -> String {
-        if product.id == EntitlementResolver.yearlyProductID {
-            return "7 days free, then \(product.displayPrice) per year"
+    /// Trial length comes from the product's own introductory
+    /// offer (StoreKit / App Store Connect), never a hardcoded
+    /// number: the plans carry a 14-day free trial, and if that
+    /// ever changes in App Store Connect the paywall follows
+    /// automatically.
+    private func trialDays(for product: Product) -> Int? {
+        guard let intro = product.subscription?.introductoryOffer,
+              intro.paymentMode == .freeTrial else { return nil }
+        let period = intro.period
+        switch period.unit {
+        case .day: return period.value
+        case .week: return period.value * 7
+        case .month: return period.value * 30
+        case .year: return period.value * 365
+        @unknown default: return nil
         }
-        return "7 days free, then \(product.displayPrice) per month"
+    }
+
+    private func planSubtitle(_ product: Product) -> String {
+        let periodWord = product.id == EntitlementResolver.yearlyProductID ? "year" : "month"
+        if let days = trialDays(for: product) {
+            return "\(days) days free, then \(product.displayPrice) per \(periodWord)"
+        }
+        return "\(product.displayPrice) per \(periodWord)"
     }
 
     private var purchaseArea: some View {
@@ -263,20 +282,9 @@ struct PaywallView: View {
         let period = subscription.subscriptionPeriod
         let periodLabel = ProTerms.periodLabel(
             unit: Self.unitName(period.unit), value: period.value)
-        var trialDays: Int? = nil
-        if let intro = subscription.introductoryOffer, intro.paymentMode == .freeTrial {
-            let period = intro.period
-            switch period.unit {
-            case .day: trialDays = period.value
-            case .week: trialDays = period.value * 7
-            case .month: trialDays = period.value * 30
-            case .year: trialDays = period.value * 365
-            @unknown default: trialDays = nil
-            }
-        }
         return ProTerms.renewalText(price: product.displayPrice,
                                     periodLabel: periodLabel,
-                                    trialDays: trialDays)
+                                    trialDays: trialDays(for: product))
     }
 
     private static func unitName(_ unit: Product.SubscriptionPeriod.Unit) -> String {

@@ -608,7 +608,7 @@ final class LegalDocumentTests: XCTestCase {
         let text = LegalDocument.termsOfUse.text
         XCTAssertNotNil(text, "TermsOfUse.md must be a bundled app resource")
         XCTAssertTrue(text?.contains("$9.99 per month") == true)
-        XCTAssertTrue(text?.contains("7-day free trial") == true)
+        XCTAssertTrue(text?.contains("14-day free trial") == true)
     }
 
     /// The in-app copies must never carry draft markers or

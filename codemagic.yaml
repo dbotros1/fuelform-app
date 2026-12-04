@@ -421,8 +421,7 @@ workflows:
         # apps' Codemagic variable group).
         - app_store_credentials
       vars:
-        # Numeric App Store Connect app ID for FuelForm.
-        # REPLACE after the ASC app record exists (see BUILD.md step 2).
+        # Numeric App Store Connect app ID for FuelForm Tracker.
         APP_STORE_APP_ID: "6841997938"
         XCODE_PROJECT: "FuelForm.xcodeproj"
         XCODE_SCHEME: "FuelForm"
@@ -432,6 +431,9 @@ workflows:
         bundle_identifier: com.fuelformapp.app
       xcode: latest
     scripts:
+      - name: App Store readiness check (blocks upload on failure)
+        script: |
+          python3 Scripts/appstore-readiness.py
       - name: Set up a temporary keychain
         script: |
           keychain initialize

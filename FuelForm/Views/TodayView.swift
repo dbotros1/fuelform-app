@@ -57,6 +57,9 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     if let profile {
+                        if WhoopConfig.dataSource == .mock {
+                            SampleDataBanner()
+                        }
                         deficitHero(profile: profile)
                         morningCard(profile: profile)
                         eatenBurnedRow(profile: profile)
@@ -78,10 +81,21 @@ struct TodayView: View {
                         }
                     }
                 }
-                .padding(20)
+                // Extra bottom room so the last card can always scroll
+                // clear of the floating quick-log (+) button, which
+                // overlays the lower-right of the tab and used to cover
+                // the "This month" card's estimate text.
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 100)
             }
             .ffScreen()
             .navigationTitle("Today")
+            // Solid bar background: with a translucent bar the top
+            // card rendered clipped underneath the "Today / Sources"
+            // header on device.
+            .toolbarBackground(Color.ffBackground, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Sources") {
@@ -383,7 +397,7 @@ struct TodayView: View {
                         Text("FuelForm Pro")
                             .font(.ff(.headline))
                             .foregroundStyle(Color.ffTextPrimary)
-                        Text("WHOOP, true deficit, adaptive targets, and insights. Starts with 7 days free.")
+                        Text("WHOOP, true deficit, adaptive targets, and insights. Starts with 14 days free.")
                             .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
@@ -431,7 +445,8 @@ struct TodayView: View {
     /// The anchor for the projection's sanity cap (D5): the average
     /// total burn of the most recent 14 past WHOOP days. Before any
     /// WHOOP history exists, the profile's TDEE estimate stands in —
-    /// the same estimate the day series uses for unmeasured days.
+    /// the same estimate the day series uses for logged days that
+    /// have no measured burn.
     private func typicalDailyBurn(profile: UserProfile) -> Double {
         let pastKcal = whoopDays
             .filter { !Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
@@ -470,11 +485,24 @@ struct TodayView: View {
         let month = appState.dayEnergySeries(days: 30, profile: profile, currentWeightKg: currentWeightKg)
         if let b = burn {
             let todayEnergy = DayEnergy(date: todayStart, burned: b.totalKcal, eaten: eaten.calories)
-            weekSummary = DeficitEngine.summarize(days: week.map(\.day) + [todayEnergy])
-            monthSummary = DeficitEngine.summarize(days: month.map(\.day) + [todayEnergy])
+            // Today joins the period totals only when something real
+            // was recorded today: food or a workout logged, a
+            // measured WHOOP burn, or real Apple Health energy. An
+            // estimate-only today (fresh install, nothing connected,
+            // nothing logged) must not mint week/month "history" out
+            // of one projection — with no real days at all, the
+            // summaries stay at zero days and the cards show their
+            // "Not enough data yet" state.
+            let snap = appState.health.snapshot
+            let todayHasRealData = !todayFood.isEmpty || !todayWorkouts.isEmpty
+                || (todayWhoop?.kcal != nil)
+                || snap.activeCalories > 0 || snap.restingCalories > 0
+            let todayPart = todayHasRealData ? [todayEnergy] : []
+            weekSummary = DeficitEngine.summarize(days: week.map(\.day) + todayPart)
+            monthSummary = DeficitEngine.summarize(days: month.map(\.day) + todayPart)
             if let change = appState.smoothedWeightChange(days: 28) {
                 let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
-                reality = DeficitEngine.realityCheck(days: month.map(\.day) + [todayEnergy],
+                reality = DeficitEngine.realityCheck(days: month.map(\.day) + todayPart,
                                                      smoothedWeightChangeKg: change,
                                                      currentCalorieTarget: targets.calories)
             }
@@ -491,7 +519,8 @@ struct TodayView: View {
                 eatenKcal: eaten.calories,
                 burnedKcal: b.totalKcal,
                 targetKcal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).calories,
-                dayStart: todayStart)
+                dayStart: todayStart,
+                whoopSampleData: WhoopConfig.dataSource == .mock)
         }
         insights = appState.computeInsights(profile: profile, currentWeightKg: currentWeightKg)
     }
@@ -509,6 +538,13 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             List {
+                if WhoopConfig.dataSource == .mock {
+                    Section {
+                        SampleDataBanner()
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
                 Section("Today's burn") {
                     if let burn {
                         ForEach(burn.breakdown, id: \.label) { line in

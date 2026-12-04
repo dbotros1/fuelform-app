@@ -98,16 +98,19 @@ public extension WhoopConfig {
 
     /// Which backend the WHOOP integration talks to.
     ///
-    /// Stored in UserDefaults key "ff.whoop.dataSource". When unset,
-    /// the default is .mock in DEBUG builds and in TestFlight builds
-    /// (app-store receipt named "sandboxReceipt"), and .live in App
-    /// Store builds.
-    /// True in DEBUG and TestFlight (sandbox receipt) builds — the
-    /// only builds where the developer data-source toggle exists.
-    /// An App Store build must never honor a stored toggle value:
-    /// UserDefaults survive an upgrade from TestFlight, so a stored
-    /// .mock would otherwise strand a release user on the mock
-    /// backend with no visible way to switch back.
+    /// Stored in UserDefaults key "ff.whoop.dataSource". Defaults:
+    /// DEBUG builds default to .mock (developer convenience); every
+    /// Release build — TestFlight AND App Store — defaults to .live,
+    /// so a real user testing through TestFlight sees their own real
+    /// WHOOP data, never demo data, unless they deliberately switch.
+    ///
+    /// The stored value is honored only in test builds (DEBUG, or a
+    /// sandbox/TestFlight receipt), where the gated Developer screen
+    /// in Profile (five taps on the version row) exposes the explicit,
+    /// clearly labeled Mock/Live switch. An App Store build never
+    /// honors a stored toggle value: UserDefaults survive an upgrade
+    /// from TestFlight, so a stored .mock would otherwise strand a
+    /// release user on the mock backend with no visible way back.
     private static var isTestBuild: Bool {
         #if DEBUG
         return true
@@ -134,9 +137,9 @@ public extension WhoopConfig {
         #if DEBUG
         return .mock
         #else
-        if Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" {
-            return .mock
-        }
+        // Release means TestFlight and App Store alike: Live. The
+        // mock is reachable in TestFlight only through the gated,
+        // labeled Developer switch, never by default.
         return .live
         #endif
     }

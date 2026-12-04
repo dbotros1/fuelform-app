@@ -75,6 +75,31 @@ public struct FFCard<Content: View>: View {
     }
 }
 
+/// The visible label every screen carrying WHOOP-derived numbers
+/// must show while the WHOOP source is the mock server: demo data
+/// must never pass as the user's own numbers. Shown only when
+/// WhoopConfig.dataSource == .mock; in App Store builds the source
+/// is always Live, so the banner never appears there.
+public struct SampleDataBanner: View {
+    public init() {}
+    public var body: some View {
+        FFCard {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "testtube.2")
+                    .foregroundStyle(Color.ffWarning)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Sample WHOOP data").font(.ff(.headline))
+                    Text("WHOOP is set to the demo source, so the recovery, sleep, strain, and burn figures on this screen can be a fictional user's demo data, not yours. Switch to Live WHOOP in Profile (Developer) to use your real account.")
+                        .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sample WHOOP data. Figures on this screen may be demo data, not yours.")
+    }
+}
+
 public struct FFPrimaryButton: View {
     public let title: String
     public let action: () -> Void

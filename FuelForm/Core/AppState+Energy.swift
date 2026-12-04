@@ -163,8 +163,20 @@ extension AppState {
 
     // MARK: - Day energy series (week / month / reality check)
 
-    /// Burn for past days: WHOOP total when present, else the reconciled
-    /// live value for today, else a TDEE estimate (labeled in Sources).
+    /// Burn for past days, REAL-DATA RULE: a past day enters the
+    /// series only when something real was recorded for it — a WHOOP
+    /// day with a valid measured burn, or food the user actually
+    /// logged that day. Days with neither are omitted entirely.
+    /// Filling them with a TDEE estimate and zero eaten (the old
+    /// behavior) fabricated history out of thin air: a fresh install
+    /// showed "This month +84,471 kcal, est. fat change −24.1 lb"
+    /// before the user had recorded a single thing. A logged day
+    /// with no measured burn still uses the TDEE estimate as its
+    /// burn (labeled "Estimate" in Sources) — the eaten side is
+    /// real, and the estimate is the same one the rest of the app
+    /// uses for unmeasured days. Today is never emitted here:
+    /// callers add the live reconciled today themselves, so it can
+    /// never be double-counted.
     public func dayEnergySeries(days: Int, profile: UserProfile,
                                 currentWeightKg: Double) -> [(day: DayEnergy, source: String)] {
         guard let context = modelContext else { return [] }
@@ -176,14 +188,14 @@ extension AppState {
                                     heightCm: profile.heightCm, age: profile.age)
         let tdee = NutritionMath.tdee(bmr: bmr, level: profile.activity)
         var out: [(DayEnergy, String)] = []
-        for offset in stride(from: days - 1, through: 0, by: -1) {
+        for offset in stride(from: days - 1, through: 1, by: -1) {
             guard let day = cal.date(byAdding: .day, value: -offset, to: today) else { continue }
             let eaten = foods.filter { cal.isDate($0.dayStart, inSameDayAs: day) }
                 .reduce(0) { $0 + $1.calories }
             if let wd = whoopDays.first(where: { cal.isDate($0.dayStart, inSameDayAs: day) }),
                let kcal = wd.kcal {
                 out.append((DayEnergy(date: day, burned: kcal, eaten: eaten), "WHOOP"))
-            } else if offset > 0 {
+            } else if eaten > 0 {
                 out.append((DayEnergy(date: day, burned: tdee, eaten: eaten), "Estimate"))
             }
         }

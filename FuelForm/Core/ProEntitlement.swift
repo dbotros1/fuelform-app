@@ -94,7 +94,7 @@ public struct TransactionSnapshot: Equatable, Sendable {
     public var expirationDate: Date?
     public var revocationDate: Date?
     /// True when the transaction came from an introductory offer.
-    /// This app's only introductory offer is the 7-day free trial,
+    /// This app's only introductory offer is the 14-day free trial,
     /// so introductory here means in-trial.
     public var isTrial: Bool
     public var isInGracePeriod: Bool

@@ -15,7 +15,7 @@ Talk to a qualified professional about health decisions.
 - Plans: monthly at $9.99 per month, yearly at $59.99 per year.
   Prices are in US dollars for the US storefront and may vary by
   region; the price shown in the app at purchase is the price charged.
-- Free trial: both plans include a 7-day free trial for new
+- Free trial: both plans include a 14-day free trial for new
   subscribers. If you do not cancel before the trial ends, the plan
   renews at the plan price.
 - Payment is charged to your Apple account at confirmation of purchase

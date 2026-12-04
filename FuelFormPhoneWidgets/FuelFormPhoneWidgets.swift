@@ -34,11 +34,16 @@ struct DeficitEntry: TimelineEntry {
     let targetKcal: Double
     /// False until the app has written a snapshot dated today.
     let hasData: Bool
+    /// True while the app's WHOOP source is the mock server: the
+    /// burned/deficit numbers can be demo data and every layout
+    /// labels them "Sample data" in plain sight.
+    let isSampleData: Bool
 
     /// Gallery/preview only — never shown on a real Home Screen.
     static var placeholder: DeficitEntry {
         DeficitEntry(date: Date(), deficitKcal: 620, eatenKcal: 1580,
-                     burnedKcal: 2200, targetKcal: 2100, hasData: true)
+                     burnedKcal: 2200, targetKcal: 2100, hasData: true,
+                     isSampleData: false)
     }
 
     static func current() -> DeficitEntry {
@@ -49,7 +54,8 @@ struct DeficitEntry: TimelineEntry {
         } ?? false
         guard isToday, let defaults else {
             return DeficitEntry(date: Date(), deficitKcal: 0, eatenKcal: 0,
-                                burnedKcal: 0, targetKcal: 0, hasData: false)
+                                burnedKcal: 0, targetKcal: 0, hasData: false,
+                                isSampleData: false)
         }
         return DeficitEntry(
             date: Date(),
@@ -57,7 +63,8 @@ struct DeficitEntry: TimelineEntry {
             eatenKcal: defaults.double(forKey: "ff.eatenKcal"),
             burnedKcal: defaults.double(forKey: "ff.burnedKcal"),
             targetKcal: defaults.double(forKey: "ff.targetKcal"),
-            hasData: true)
+            hasData: true,
+            isSampleData: defaults.bool(forKey: "ff.whoopSampleData"))
     }
 }
 
@@ -130,6 +137,11 @@ struct DeficitWidgetView: View {
                 Text("kcal \(zoneWord) so far")
                     .font(.system(.footnote))
                     .foregroundStyle(secondaryText)
+                if entry.isSampleData {
+                    Text("Sample data")
+                        .font(.system(.caption2, weight: .semibold))
+                        .foregroundStyle(.orange)
+                }
             } else {
                 Text("No data yet")
                     .font(.system(.headline))
@@ -158,6 +170,11 @@ struct DeficitWidgetView: View {
                     Text("kcal \(zoneWord) so far")
                         .font(.system(.footnote))
                         .foregroundStyle(secondaryText)
+                    if entry.isSampleData {
+                        Text("Sample data")
+                            .font(.system(.caption2, weight: .semibold))
+                            .foregroundStyle(.orange)
+                    }
                 } else {
                     Text("No data yet")
                         .font(.system(.headline))
@@ -201,7 +218,7 @@ struct DeficitWidgetView: View {
                     .foregroundStyle(lime)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text(entry.hasData ? zoneWord : "no data")
+                Text(entry.hasData ? (entry.isSampleData ? "sample" : zoneWord) : "no data")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -218,7 +235,7 @@ struct DeficitWidgetView: View {
                     .fontWeight(.bold)
                     .foregroundStyle(lime)
                     .lineLimit(1)
-                Text("\(roundedText(entry.eatenKcal)) eaten · \(roundedText(entry.burnedKcal)) burned")
+                Text("\(roundedText(entry.eatenKcal)) eaten · \(roundedText(entry.burnedKcal)) burned\(entry.isSampleData ? " · Sample data" : "")")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -239,7 +256,7 @@ struct DeficitWidgetView: View {
 
     private var inlineView: some View {
         Text(entry.hasData
-             ? "\(roundedText(entry.deficitKcal)) kcal \(zoneWord) today"
+             ? "\(roundedText(entry.deficitKcal)) kcal \(zoneWord) today\(entry.isSampleData ? " (sample data)" : "")"
              : "FuelForm: no data yet")
     }
 }
