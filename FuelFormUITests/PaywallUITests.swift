@@ -98,7 +98,9 @@ final class PaywallUITests: XCTestCase {
     }
 
     /// The free tier end to end: Today renders its basic deficit,
-    /// every tab exists, and food logging (a free feature) works.
+    /// every tab exists, and food logging (a free feature) works —
+    /// proven through the photo log's estimate flow, which runs
+    /// entirely on the built-in food list.
     func testFreeUserCoreFlowsStillWork() {
         let app = launchFree()
         XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 15))
@@ -110,14 +112,22 @@ final class PaywallUITests: XCTestCase {
         for tab in ["Today", "Log", "Workouts", "Nutrition", "Profile"] {
             XCTAssertTrue(app.tabBars.buttons[tab].exists, "Missing tab \(tab)")
         }
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a meal"].tap()
+        app.tabBars.buttons["Nutrition"].tap()
+        let photoRow = row(app, containing: "Log by photo")
+        var attempts = 0
+        while !photoRow.exists && attempts < 8 {
+            app.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(photoRow.waitForExistence(timeout: 5),
+                      "Nutrition must offer the photo log")
+        photoRow.tap()
         let field = app.textFields["Meal description"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("2 eggs, toast with butter, black coffee")
-        app.buttons["Parse"].tap()
-        XCTAssertTrue(app.buttons["Save meal"].waitForExistence(timeout: 5),
+        app.buttons["Estimate"].tap()
+        XCTAssertTrue(app.buttons["Save estimate"].waitForExistence(timeout: 5),
                       "Food logging is free and must work end to end")
     }
 

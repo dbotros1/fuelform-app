@@ -365,20 +365,6 @@ final class InputAbuseTests: XCTestCase {
         XCTAssertEqual(items.first?.nutrients.calories, 0)
     }
 
-    /// The comma-decimal rule for workouts: "100,5" can never fuse
-    /// into 100.5 kg — the comma splits pieces, and the "5x8" piece
-    /// lands as a 5 kg set on the same exercise.
-    func testWorkoutCommaNeverFusesIntoADecimal() {
-        let parsed = WorkoutParser.parse("bench 100,5x8", inputUnit: .kg)
-        XCTAssertEqual(parsed.exercises.count, 1)
-        let weights = parsed.exercises[0].sets.compactMap { $0.weightKg }
-        XCTAssertFalse(weights.contains(100.5), "comma decimals must never fuse: \(weights)")
-        XCTAssertTrue(weights.contains(5), "the 5x8 piece must survive as a 5 kg set: \(weights)")
-        for weight in weights {
-            XCTAssertTrue(weight.isFinite)
-        }
-    }
-
     /// Nutrient scaling abuse: negative or NaN gram amounts clamp
     /// to zero; a billion grams stays finite arithmetic.
     func testNutrientScalingClampsNegativeAndNaN() {
@@ -388,41 +374,6 @@ final class InputAbuseTests: XCTestCase {
         let huge = FoodAPI.nutrients(per100g: per100, grams: 1e9)
         XCTAssertTrue(huge.calories.isFinite)
         XCTAssertEqual(huge.calories, 200 * 1e7, accuracy: 1)
-    }
-}
-
-// MARK: - Draft store
-
-final class EntryDraftStoreTests: XCTestCase {
-
-    private var suiteName: String!
-    private var testDefaults: UserDefaults!
-
-    override func setUp() {
-        super.setUp()
-        suiteName = "EntryDraftStore-\(UUID().uuidString)"
-        testDefaults = UserDefaults(suiteName: suiteName)!
-        EntryDraftStore.defaults = testDefaults
-    }
-
-    override func tearDown() {
-        EntryDraftStore.defaults = .standard
-        testDefaults.removePersistentDomain(forName: suiteName)
-        super.tearDown()
-    }
-
-    func testDraftRoundTripsAndClears() {
-        XCTAssertEqual(EntryDraftStore.mealText(), "")
-        EntryDraftStore.saveMealText("2 eggs and toast")
-        XCTAssertEqual(EntryDraftStore.mealText(), "2 eggs and toast")
-        EntryDraftStore.saveWorkoutText("bench 185x8")
-        XCTAssertEqual(EntryDraftStore.workoutText(), "bench 185x8")
-
-        EntryDraftStore.saveMealText("")
-        XCTAssertEqual(EntryDraftStore.mealText(), "",
-                       "saving empty text removes the draft")
-        EntryDraftStore.clearAll()
-        XCTAssertEqual(EntryDraftStore.workoutText(), "")
     }
 }
 
@@ -487,14 +438,12 @@ final class AccountWipeTests: XCTestCase {
         testDefaults = UserDefaults(suiteName: suiteName)!
         WhoopConfig.defaults = testDefaults
         WhoopConfig.dataSource = .mock
-        EntryDraftStore.defaults = testDefaults
         tokenStore = WhoopTokenStore()
         MockURLProtocol.reset()
     }
 
     override func tearDown() {
         MockURLProtocol.reset()
-        EntryDraftStore.defaults = .standard
         WhoopConfig.defaults = .standard
         testDefaults.removePersistentDomain(forName: suiteName)
         super.tearDown()
@@ -527,7 +476,7 @@ final class AccountWipeTests: XCTestCase {
         context.insert(WhoopDay())
         try context.save()
 
-        // WHOOP tokens, preference flags, drafts, widget snapshot.
+        // WHOOP tokens, preference flags, widget snapshot.
         await tokenStore.save(accessToken: "wipe-access",
                               refreshToken: "wipe-refresh",
                               expiry: Date().addingTimeInterval(3600))
@@ -535,7 +484,6 @@ final class AccountWipeTests: XCTestCase {
         standard.set(true, forKey: "ff.health.requested")
         standard.set("mock", forKey: "ff.whoop.dataSource")
         standard.set(true, forKey: "ff.paywall.postOnboardingShown")
-        EntryDraftStore.saveMealText("draft that must die with the account")
         TodaySnapshot.write(deficitKcal: 100, eatenKcal: 500,
                             burnedKcal: 2000, targetKcal: 2100, dayStart: Date())
 
@@ -570,7 +518,6 @@ final class AccountWipeTests: XCTestCase {
         XCTAssertNil(standard.object(forKey: "ff.health.requested"))
         XCTAssertNil(standard.object(forKey: "ff.whoop.dataSource"))
         XCTAssertNil(standard.object(forKey: "ff.paywall.postOnboardingShown"))
-        XCTAssertEqual(EntryDraftStore.mealText(), "", "drafts are user data too")
         if let suite = UserDefaults(suiteName: TodaySnapshot.suiteName) {
             XCTAssertNil(suite.object(forKey: TodaySnapshot.deficitKey),
                          "the widget snapshot must be removed")

@@ -71,18 +71,26 @@ final class ScreenshotTests: XCTestCase {
         capture(app, "AppStore-03-Sources")
     }
 
-    /// Listing shot 2: a typed meal parsed into nutrients.
+    /// Listing shot 2: a described meal estimated into nutrients,
+    /// on the photo log's estimate screen.
     func testCaptureFoodParsing() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a meal"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Nutrition"].tap()
+        let photoRow = row(app, containing: "Log by photo")
+        var attempts = 0
+        while !photoRow.exists && attempts < 8 {
+            app.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(photoRow.waitForExistence(timeout: 5))
+        photoRow.tap()
         let field = app.textFields["Meal description"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("2 eggs, toast with butter, black coffee")
-        app.buttons["Parse"].tap()
-        XCTAssertTrue(app.buttons["Save meal"].waitForExistence(timeout: 5))
+        app.buttons["Estimate"].tap()
+        XCTAssertTrue(app.staticTexts["Estimate — check and edit"].waitForExistence(timeout: 5))
         capture(app, "AppStore-02-FoodParse")
     }
 
@@ -124,7 +132,7 @@ final class ScreenshotTests: XCTestCase {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Log"].tap()
-        XCTAssertTrue(app.buttons["Type a meal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5))
         capture(app, "AppStore-Extra-Log")
         app.tabBars.buttons["Nutrition"].tap()
         XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))

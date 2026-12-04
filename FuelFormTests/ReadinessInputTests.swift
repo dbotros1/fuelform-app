@@ -52,35 +52,4 @@ final class ReadinessInputTests: XCTestCase {
         XCTAssertEqual(items.count, 500)
     }
 
-    /// Negative weights in workout text: the strength parser
-    /// explicitly rejects a match that is the tail of a negative
-    /// number ("-50x8"), and every stored set weight must be
-    /// positive and finite. If this ever goes red, the parser has
-    /// started accepting negative loads — a real bug, not a test
-    /// problem (see BRANCH-NOTES.md, item R-1).
-    func testNegativeWorkoutWeightNeverProducesANonPositiveSet() {
-        let parsed = WorkoutParser.parse("bench -50x8", inputUnit: .kg)
-        for exercise in parsed.exercises {
-            for set in exercise.sets {
-                if let weight = set.weightKg {
-                    XCTAssertTrue(weight > 0 && weight.isFinite,
-                                  "stored set weights must be positive, got \(weight)")
-                }
-            }
-        }
-    }
-
-    /// Pure garbage workout text: no exercises may be invented and
-    /// nothing may be non-finite.
-    func testGarbageWorkoutTextInventsNoExercises() {
-        let parsed = WorkoutParser.parse("asdf qwer zxcv", inputUnit: .kg)
-        XCTAssertEqual(parsed.exercises.count, 0)
-    }
-
-    /// Empty workout text parses to an empty workout (the sheet's
-    /// save path guards on this, so it must stay true).
-    func testEmptyWorkoutTextParsesToNoExercises() {
-        let parsed = WorkoutParser.parse("", inputUnit: .kg)
-        XCTAssertEqual(parsed.exercises.count, 0)
-    }
 }

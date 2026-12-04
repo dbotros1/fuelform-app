@@ -3,15 +3,13 @@ import SwiftData
 @testable import FuelForm
 
 /// Readiness gauntlet, data safety and calendar edges (unit
-/// level): drafts that survive a relaunch, a deletion wipe that is
-/// safe to run twice, the widget snapshot round trip, and the
-/// calendar boundaries the salvaged DayOneReadinessTests do not
-/// cover (leap day, year boundary). The on-disk store reopen test
-/// and the full wipe verification live in the salvaged suite; this
-/// file fills the gaps around them.
+/// level): a deletion wipe that is safe to run twice, the widget
+/// snapshot round trip, and the calendar boundaries the salvaged
+/// DayOneReadinessTests do not cover (leap day, year boundary).
+/// The on-disk store reopen test and the full wipe verification
+/// live in the salvaged suite; this file fills the gaps around
+/// them.
 final class ReadinessDataTests: XCTestCase {
-
-    // MARK: - Drafts across a relaunch
 
     private var suiteName: String!
 
@@ -21,26 +19,8 @@ final class ReadinessDataTests: XCTestCase {
     }
 
     override func tearDown() {
-        EntryDraftStore.defaults = .standard
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         super.tearDown()
-    }
-
-    /// A relaunch means a brand-new UserDefaults instance over the
-    /// same suite. A draft written before the "kill" must read back
-    /// identically from the fresh instance — the store-level half
-    /// of the killed-mid-log scenario (the UI half is in
-    /// FirstRunUITests).
-    func testDraftSurvivesAcrossDefaultsInstances() {
-        let first = UserDefaults(suiteName: suiteName)!
-        EntryDraftStore.defaults = first
-        EntryDraftStore.saveMealText("3 eggs and black coffee")
-        EntryDraftStore.saveWorkoutText("squat 225x5")
-
-        let second = UserDefaults(suiteName: suiteName)!
-        EntryDraftStore.defaults = second
-        XCTAssertEqual(EntryDraftStore.mealText(), "3 eggs and black coffee")
-        XCTAssertEqual(EntryDraftStore.workoutText(), "squat 225x5")
     }
 
     // MARK: - Wipe idempotency
@@ -78,10 +58,8 @@ final class ReadinessDataTests: XCTestCase {
         let suite = UserDefaults(suiteName: suiteName)!
         WhoopConfig.defaults = suite
         WhoopConfig.dataSource = .mock
-        EntryDraftStore.defaults = suite
         defer {
             WhoopConfig.defaults = .standard
-            EntryDraftStore.defaults = .standard
         }
 
         let container = try makeContainer()

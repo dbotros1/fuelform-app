@@ -30,9 +30,9 @@ final class AccessibilityUITests: XCTestCase {
 
         // Log
         app.tabBars.buttons["Log"].tap()
-        let typeMeal = app.buttons["Type a meal"]
-        XCTAssertTrue(typeMeal.waitForExistence(timeout: 5))
-        XCTAssertTrue(typeMeal.isHittable)
+        let searchFoods = app.buttons["Search foods"]
+        XCTAssertTrue(searchFoods.waitForExistence(timeout: 5))
+        XCTAssertTrue(searchFoods.isHittable)
 
         // Workouts
         app.tabBars.buttons["Workouts"].tap()

@@ -3,9 +3,8 @@ import XCTest
 /// Navigation audit tests (Dec 2, 2026): every presented view must
 /// have a visible back/dismiss control, and leaving an entry sheet
 /// with typed input must ask before discarding. Covers the screens
-/// that failed the audit: the water log sheet (no control at all),
-/// onboarding (no Back on later steps), and the typed-food discard
-/// confirmation. The Watch workout Close control has no UI test
+/// that failed the audit: the water log sheet (no control at all)
+/// and onboarding (no Back on later steps). The Watch workout Close control has no UI test
 /// target here (watch UI tests are not in this scheme).
 final class NavigationUITests: XCTestCase {
 
@@ -72,32 +71,6 @@ final class NavigationUITests: XCTestCase {
                        "Water sheet should be dismissed")
     }
 
-    /// Typed food with text entered: Cancel must ask before
-    /// discarding. Keep editing returns to the sheet; a second
-    /// Cancel followed by Discard leaves the sheet.
-    func testTypedFoodCancelWithTextAsksBeforeDiscarding() {
-        let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a meal"].tap()
-        let field = app.textFields["Meal description"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("2 eggs and toast")
-        app.buttons["Cancel"].tap()
-        let discard = app.buttons["Discard meal"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 5),
-                      "Cancel with typed text must ask before discarding")
-        app.buttons["Keep editing"].tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5),
-                      "Keep editing must return to the meal sheet")
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(discard.waitForExistence(timeout: 5))
-        discard.tap()
-        XCTAssertTrue(app.buttons["Type a meal"].waitForExistence(timeout: 5),
-                      "Discard should return to the Log tab")
-    }
-
     /// Log weight with no input: Cancel dismisses immediately, with
     /// no confirmation dialog in the way.
     func testLogWeightCancelDismissesCleanSheetWithoutDialog() {
@@ -108,7 +81,7 @@ final class NavigationUITests: XCTestCase {
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         cancel.tap()
-        XCTAssertTrue(app.buttons["Type a workout"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
                       "Clean Cancel should return straight to the Log tab")
         XCTAssertFalse(app.buttons["Discard entry"].exists,
                        "No discard dialog should appear for an empty sheet")

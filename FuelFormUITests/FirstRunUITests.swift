@@ -70,8 +70,8 @@ final class FirstRunUITests: XCTestCase {
 
         // Log: the logging actions are all present.
         app.tabBars.buttons["Log"].tap()
-        XCTAssertTrue(app.buttons["Type a meal"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Type a workout"].exists)
+        XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Scan barcode"].exists)
 
         // Workouts: seeded templates plus the designed empty state.
         app.tabBars.buttons["Workouts"].tap()
@@ -138,73 +138,4 @@ final class FirstRunUITests: XCTestCase {
         screenshot(app, "Today-LightMode")
     }
 
-    /// A typed meal survives the app being killed mid-entry: the
-    /// draft store restores it on the next launch.
-    func testTypedMealDraftSurvivesRelaunch() {
-        let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a meal"].tap()
-        let field = app.textFields["Meal description"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("2 eggs and toast")
-
-        app.terminate()
-        app.launch()
-
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a meal"].tap()
-        let restored = app.textFields["Meal description"]
-        XCTAssertTrue(restored.waitForExistence(timeout: 5))
-        let value = restored.value as? String ?? ""
-        XCTAssertTrue(value.contains("eggs"),
-                      "the draft must survive a relaunch, got '\(value)'")
-
-        // Clean up so the shared install keeps no draft behind:
-        // discarding through the dialog clears the stored draft.
-        app.buttons["Cancel"].tap()
-        let discard = app.buttons["Discard meal"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 5))
-        discard.tap()
-    }
-
-    /// A rapid double-tap on Save meal must create exactly one
-    /// entry: the save path is guarded against re-entry.
-    func testDoubleTapSaveCreatesExactlyOneEntry() {
-        let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a meal"].tap()
-        let field = app.textFields["Meal description"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("2 eggs")
-        app.buttons["Parse"].tap()
-        let save = app.buttons["Save meal"]
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
-        save.doubleTap()
-
-        // Back on the Log tab; if the second tap landed on another
-        // row and opened a sheet, back out of it first.
-        if !app.staticTexts["Log"].waitForExistence(timeout: 3) {
-            for label in ["Cancel", "Close", "Done"] {
-                if app.buttons[label].exists {
-                    app.buttons[label].tap()
-                    break
-                }
-            }
-            let discard = app.buttons.matching(
-                NSPredicate(format: "label BEGINSWITH %@", "Discard")).firstMatch
-            if discard.exists { discard.tap() }
-        }
-        XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Nutrition"].tap()
-        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
-        let eggRows = app.staticTexts.matching(
-            NSPredicate(format: "label == %@", "Egg")).count
-        XCTAssertEqual(eggRows, 1,
-                       "a double-tapped save must log exactly one Egg entry, found \(eggRows)")
-    }
 }

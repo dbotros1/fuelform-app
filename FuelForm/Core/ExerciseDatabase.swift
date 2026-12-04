@@ -25,9 +25,18 @@ public final class ExerciseDatabase {
         if let g = muscleGroup {
             results = results.filter { $0.muscleGroup == g }
         }
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return results }
-        return results.filter { $0.name.lowercased().contains(q) }
+        // Word-by-word matching: every word the user typed must
+        // appear somewhere in the exercise name, in any order.
+        // A single substring match missed obvious hits — "incline
+        // bench" found only the Smith Machine entry, never
+        // "Incline Barbell Bench Press", because the words are
+        // not consecutive in that name.
+        let tokens = query.lowercased().split(whereSeparator: { $0.isWhitespace })
+        guard !tokens.isEmpty else { return results }
+        return results.filter { info in
+            let name = info.name.lowercased()
+            return tokens.allSatisfy { name.contains($0) }
+        }
     }
 
     public func muscleGroup(forExercise name: String) -> String {

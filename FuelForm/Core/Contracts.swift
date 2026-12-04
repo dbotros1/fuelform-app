@@ -113,45 +113,6 @@ public struct NutrientSet: Equatable, Codable {
     }
 }
 
-public struct ParsedSet: Equatable {
-    public var reps: Int? = nil
-    public var weightKg: Double? = nil
-    public var durationSec: Double? = nil
-    public var distanceKm: Double? = nil
-    public var rpe: Double? = nil
-    public init(reps: Int? = nil, weightKg: Double? = nil, durationSec: Double? = nil,
-                distanceKm: Double? = nil, rpe: Double? = nil) {
-        self.reps = reps
-        self.weightKg = weightKg
-        self.durationSec = durationSec
-        self.distanceKm = distanceKm
-        self.rpe = rpe
-    }
-}
-
-public struct ParsedExercise: Equatable {
-    public var name: String
-    public var sets: [ParsedSet]
-    public var isCardio: Bool
-    public init(name: String, sets: [ParsedSet], isCardio: Bool) {
-        self.name = name
-        self.sets = sets
-        self.isCardio = isCardio
-    }
-}
-
-public struct ParsedWorkout: Equatable {
-    public var exercises: [ParsedExercise]
-    public var totalDurationSec: Double? = nil
-    public var unparsedRemainder: String = ""
-    public init(exercises: [ParsedExercise], totalDurationSec: Double? = nil,
-                unparsedRemainder: String = "") {
-        self.exercises = exercises
-        self.totalDurationSec = totalDurationSec
-        self.unparsedRemainder = unparsedRemainder
-    }
-}
-
 public struct ParsedFoodItem: Equatable {
     public var name: String
     public var quantity: Double

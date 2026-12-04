@@ -4,7 +4,7 @@ import SwiftData
 /// The account-deletion wipe, extracted from DeleteAccountView so
 /// the full sequence is unit-testable: every SwiftData entity,
 /// the WHOOP connection (tokens plus server-side revoke), the
-/// preference keys, in-progress entry drafts, scheduled reminders,
+/// preference keys, scheduled reminders,
 /// the widget snapshot, and shared caches/exports. The view keeps
 /// only its own concerns (confirmation gating, notifying the
 /// Watch, inserting the fresh profile) and calls this.
@@ -27,13 +27,11 @@ enum AccountWipe {
         // actually be gone (and access revoked server-side) before
         // the account is reported as deleted.
         await whoopAPI.disconnect()
-        // Preference keys the app wrote outside SwiftData, plus any
-        // in-progress typed-entry drafts.
+        // Preference keys the app wrote outside SwiftData.
         let standard = UserDefaults.standard
         standard.removeObject(forKey: "ff.health.requested")
         standard.removeObject(forKey: "ff.whoop.dataSource")
         standard.removeObject(forKey: "ff.paywall.postOnboardingShown")
-        EntryDraftStore.clearAll()
         // Scheduled reminders and the widget snapshot are user data
         // too: both go with the account.
         await MainActor.run { ReminderManager.removeAll() }

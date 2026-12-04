@@ -845,35 +845,8 @@ final class AdversarialAuditTests: XCTestCase {
 
     // MARK: - Parser absurd inputs
     //
-    // WorkoutParserTests covers 99999 lb, negative weight, emoji.
-    // Missing: negative reps, zero reps/weight, 10,000-char input,
-    // and every FoodParser absurdity (no clamp exists there at all).
-
-    func testWorkoutParserRejectsNegativeReps() {
-        let result = WorkoutParser.parse("bench 185x-8")
-        XCTAssertTrue(result.exercises.isEmpty)
-    }
-
-    func testWorkoutParserRejectsZeroRepsAndZeroWeight() {
-        XCTAssertTrue(WorkoutParser.parse("bench 185x0").exercises.isEmpty)
-        XCTAssertTrue(WorkoutParser.parse("squat 0x5").exercises.isEmpty)
-    }
-
-    func testWorkoutParserSurvivesTenThousandCharacters() {
-        let long = String(String(repeating: "bench 185x8, ", count: 800).prefix(10000))
-        XCTAssertEqual(long.count, 10000)
-        let result = WorkoutParser.parse(long)
-        XCTAssertFalse(result.exercises.isEmpty)
-        XCTAssertEqual(result.exercises[0].name, "Bench Press")
-        for exercise in result.exercises {
-            for set in exercise.sets {
-                XCTAssertLessThanOrEqual(set.weightKg ?? 0, 2000)
-                XCTAssertLessThanOrEqual(set.reps ?? 0, 1000)
-            }
-        }
-        let garbage = WorkoutParser.parse(String(repeating: "a", count: 10000))
-        XCTAssertTrue(garbage.exercises.isEmpty)
-    }
+    // FoodParser absurdity: a 10,000-char input must survive with
+    // finite numbers throughout (no clamp exists there at all).
 
     func testFoodParserSurvivesTenThousandCharacters() {
         let long = String(String(repeating: "rice, ", count: 1700).prefix(10000))

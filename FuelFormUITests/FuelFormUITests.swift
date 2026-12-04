@@ -61,36 +61,6 @@ final class FuelFormUITests: XCTestCase {
         screenshot(app, "QuickLog")
     }
 
-    func testTypedWorkoutFlowParsesAndSaves() {
-        let app = launch(["-seedHistory"])
-        app.tabBars.buttons["Log"].tap()
-        app.buttons["Type a workout"].tap()
-        let field = app.textFields["Workout description"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("bench 185x8, 185x8, 205x5")
-        app.buttons["Parse"].tap()
-        XCTAssertTrue(app.staticTexts["Check it, then save"].waitForExistence(timeout: 5))
-        screenshot(app, "TypedWorkout-Parsed")
-        app.buttons["Save workout"].tap()
-        // Back on Log tab after save.
-        XCTAssertTrue(app.staticTexts["Log"].waitForExistence(timeout: 5))
-    }
-
-    func testTypedFoodFlow() {
-        let app = launch(["-seedHistory"])
-        app.tabBars.buttons["Log"].tap()
-        screenshot(app, "Log-Tab")
-        app.buttons["Type a meal"].tap()
-        let field = app.textFields["Meal description"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("2 eggs, toast with butter, black coffee")
-        app.buttons["Parse"].tap()
-        XCTAssertTrue(app.buttons["Save meal"].waitForExistence(timeout: 5))
-        screenshot(app, "TypedFood-Parsed")
-    }
-
     func testWorkoutsTabShowsTemplatesAndHistory() {
         let app = launch(["-seedHistory"])
         app.tabBars.buttons["Workouts"].tap()

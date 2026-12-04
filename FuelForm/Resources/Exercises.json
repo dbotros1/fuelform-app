@@ -48,6 +48,12 @@
     "kind": "strength"
   },
   {
+    "name": "Smith Machine Decline Bench Press",
+    "muscleGroup": "Chest",
+    "equipment": "Smith Machine",
+    "kind": "strength"
+  },
+  {
     "name": "Machine Chest Press",
     "muscleGroup": "Chest",
     "equipment": "Machine",
