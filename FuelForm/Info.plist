@@ -6,7 +6,13 @@
 	     ones (GENERATE_INFOPLIST_FILE = YES). It carries only what the
 	     INFOPLIST_KEY_* build settings cannot express: the fuelform://
 	     URL scheme the WHOOP OAuth redirect (fuelform://whoop-callback)
-	     returns to. -->
+	     returns to, and the UILaunchScreen dictionary (background color
+	     matching the app theme, DesignSystem #0B0B0C). -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
