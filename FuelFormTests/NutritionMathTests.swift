@@ -91,6 +91,7 @@ final class NutritionMathTests: XCTestCase {
     /// AppState.targets — the function Today and Profile actually
     /// use. Gain must land above the Maintain target, Lose below
     /// it, and Recomp on it with higher protein.
+    @MainActor
     func testTargetsFollowTheStoredGoalForEveryOption() {
         let profile = UserProfile()   // male, 30, 178 cm, moderate
         let weightKg = 80.0
