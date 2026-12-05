@@ -139,6 +139,8 @@ struct FuelFormApp: App {
 
 struct RootView: View {
     @Query private var profiles: [UserProfile]
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appState: AppState
     @State private var selectedTab = 0
     @State private var showQuickLog = false
@@ -161,7 +163,18 @@ struct RootView: View {
         .onChange(of: profile?.onboardingComplete) { _, done in
             if done == true, let p = profile, !p.healthPromptShown {
                 p.healthPromptShown = true
+                try? context.save()
                 showHealthPrompt = true
+            }
+        }
+        // Safety net behind every screen's write-through save:
+        // when the app leaves the foreground, persist whatever the
+        // main context is still holding, so no edit made anywhere
+        // can be lost to a termination — or reconciled away by a
+        // store sync — while it sits unsaved.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                try? context.save()
             }
         }
     }

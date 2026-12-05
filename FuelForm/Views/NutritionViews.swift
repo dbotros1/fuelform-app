@@ -970,6 +970,7 @@ struct SavedMealsView: View {
         // Entry nutrients are already totals, so store servings = 1 to
         // keep SavedMeal.totalNutrients and re-logging math exact.
         m.items = entries.map { SavedMealItem(name: $0.name, servings: 1, nutrients: $0.nutrients) }
+        m.mealRaw = meal.rawValue
         context.insert(m)
         try? context.save()
         newName = ""
@@ -982,7 +983,7 @@ struct SavedMealsView: View {
             let e = FoodEntry()
             e.date = now
             e.dayStart = Calendar.current.startOfDay(for: now)
-            e.mealRaw = MealType.lunch.rawValue
+            e.mealRaw = m.mealRaw
             e.name = item.name
             e.servings = item.servings
             e.setNutrients(item.nutrients * item.servings)

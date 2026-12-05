@@ -422,6 +422,97 @@ final class PersistenceTests: XCTestCase {
             .map { $0.name }.sorted(),
                        ["Persisted 0", "Persisted 1", "Persisted 2"])
     }
+
+    /// The editor screens (Goals, Burn settings, Reminders) write
+    /// straight into the profile and now save on every change; this
+    /// is the unit-level stand-in for "my edit survived": write the
+    /// fields those screens own exactly the way they write them —
+    /// mutate, then save — reopen the store under a new container,
+    /// and read the values back.
+    @MainActor
+    func testEditorProfileWritesPersistAcrossReopen() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ff-editor-persist-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storeURL = dir.appendingPathComponent("store.sqlite")
+        let schema = fullSchema()
+        let config = ModelConfiguration(schema: schema, url: storeURL)
+
+        let first = try ModelContainer(for: schema, configurations: [config])
+        let writeContext = first.mainContext
+        let profile = UserProfile(); writeContext.insert(profile)
+        // GoalsEditorView's fields.
+        profile.age = 41
+        profile.sexRaw = SexType.female.rawValue
+        profile.heightCm = 165
+        profile.activityRaw = ActivityLevel.active.rawValue
+        profile.goalRaw = GoalType.gain.rawValue
+        profile.rateKgPerWeek = 0.25
+        profile.unitRaw = WeightUnit.kg.rawValue
+        profile.calorieTargetOverride = 2800
+        profile.proteinTargetOverride = 150
+        profile.adaptiveEnabled = false
+        // BurnSettingsView's fields.
+        profile.burnSourceModeRaw = BurnSourceMode.whoop.rawValue
+        profile.conservativeEnabled = true
+        profile.conservativePercent = 80
+        // RemindersView's fields.
+        profile.dailyReminderEnabled = true
+        profile.dailyReminderHour = 7
+        profile.dailyReminderMinute = 30
+        profile.weeklyReportReminderEnabled = true
+        try writeContext.save()
+
+        let second = try ModelContainer(for: schema, configurations: [config])
+        let read = try XCTUnwrap(try second.mainContext
+            .fetch(FetchDescriptor<UserProfile>()).first)
+        XCTAssertEqual(read.age, 41)
+        XCTAssertEqual(read.sex, .female)
+        XCTAssertEqual(read.heightCm, 165, accuracy: 0.0001)
+        XCTAssertEqual(read.activity, .active)
+        XCTAssertEqual(read.goal, .gain)
+        XCTAssertEqual(read.rateKgPerWeek, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(read.unit, .kg)
+        XCTAssertEqual(read.calorieTargetOverride, 2800)
+        XCTAssertEqual(read.proteinTargetOverride, 150)
+        XCTAssertFalse(read.adaptiveEnabled)
+        XCTAssertEqual(read.burnSourceModeRaw, BurnSourceMode.whoop.rawValue)
+        XCTAssertTrue(read.conservativeEnabled)
+        XCTAssertEqual(read.conservativePercent, 80, accuracy: 0.0001)
+        XCTAssertTrue(read.dailyReminderEnabled)
+        XCTAssertEqual(read.dailyReminderHour, 7)
+        XCTAssertEqual(read.dailyReminderMinute, 30)
+        XCTAssertTrue(read.weeklyReportReminderEnabled)
+    }
+
+    /// A saved meal remembers the meal it was captured from, so
+    /// re-logging files it under that meal; a meal saved before the
+    /// field existed keeps the historical behavior (lunch).
+    @MainActor
+    func testSavedMealMealRawPersistsAcrossReopen() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ff-meal-persist-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storeURL = dir.appendingPathComponent("store.sqlite")
+        let schema = fullSchema()
+        let config = ModelConfiguration(schema: schema, url: storeURL)
+
+        let first = try ModelContainer(for: schema, configurations: [config])
+        let writeContext = first.mainContext
+        let captured = SavedMeal()
+        captured.name = "Usual breakfast"
+        captured.mealRaw = MealType.breakfast.rawValue
+        writeContext.insert(captured)
+        let legacy = SavedMeal()
+        legacy.name = "Old saved meal"
+        writeContext.insert(legacy)
+        try writeContext.save()
+
+        let second = try ModelContainer(for: schema, configurations: [config])
+        let meals = try second.mainContext.fetch(FetchDescriptor<SavedMeal>())
+        XCTAssertEqual(meals.first { $0.name == "Usual breakfast" }?.meal, .breakfast)
+        XCTAssertEqual(meals.first { $0.name == "Old saved meal" }?.meal, .lunch)
+    }
 }
 
 // MARK: - Account deletion wipe

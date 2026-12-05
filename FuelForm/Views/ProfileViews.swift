@@ -76,6 +76,7 @@ struct ProNavRow<Destination: View>: View {
 
 struct ProfileView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @Environment(\.modelContext) private var context
     /// Icon column in the Apple Health row; scales with Dynamic
     /// Type (A29) so the symbol grows with the text beside it.
     @ScaledMetric(relativeTo: .body) private var rowIconWidth: CGFloat = 24
@@ -272,6 +273,7 @@ struct ProfileView: View {
             Button("Sign out") {
                 profile.accountKind = nil
                 profile.accountEmail = nil
+                try? context.save()
             }
         } else {
             SignInWithAppleButton(.signIn) { request in
@@ -281,6 +283,7 @@ struct ProfileView: View {
                    let credential = auth.credential as? ASAuthorizationAppleIDCredential {
                     profile.accountKind = "apple"
                     profile.accountEmail = credential.email
+                    try? context.save()
                 }
             }
             .signInWithAppleButtonStyle(.white)
@@ -299,6 +302,7 @@ struct ProfileView: View {
 struct EmailSignInView: View {
     let profile: UserProfile
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     @State private var email = ""
     @State private var saveError: String? = nil
 
@@ -326,6 +330,7 @@ struct EmailSignInView: View {
                     saveError = nil
                     profile.accountKind = "email"
                     profile.accountEmail = email
+                    try? context.save()
                     dismiss()
                 }
                 .listRowInsets(EdgeInsets())
@@ -393,7 +398,10 @@ struct GoalsEditorView: View {
                         Spacer()
                         TextField("0.5", value: Binding(
                             get: { abs(profile.rateKgPerWeek) },
-                            set: { profile.rateKgPerWeek = profile.goal == .lose ? -abs($0) : abs($0) }),
+                            set: {
+                                profile.rateKgPerWeek = profile.goal == .lose ? -abs($0) : abs($0)
+                                try? context.save()
+                            }),
                                   format: .number)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
@@ -439,6 +447,7 @@ struct GoalsEditorView: View {
                         Text(s.explanation).font(.ff(.subheadline))
                         Button("Set my target to \(s.target.ffRounded) kcal") {
                             profile.calorieTargetOverride = s.target
+                            try? context.save()
                             suggestion = nil
                         }
                         .font(.ff(.callout, weight: .semibold))
@@ -454,6 +463,22 @@ struct GoalsEditorView: View {
                 }
             }
         }
+        // Every control above binds straight to the profile, and
+        // nothing else in this view ever saved: an edit lived only
+        // in memory until some unrelated save happened to land, and
+        // on the CloudKit-backed store a sync pass could reconcile
+        // an unsaved edit away entirely — the same failure as the
+        // onboarding goal bug. Write-through: persist each change
+        // as it is made.
+        .onChange(of: profile.age) { _, _ in try? context.save() }
+        .onChange(of: profile.sexRaw) { _, _ in try? context.save() }
+        .onChange(of: profile.heightCm) { _, _ in try? context.save() }
+        .onChange(of: profile.activityRaw) { _, _ in try? context.save() }
+        .onChange(of: profile.goalRaw) { _, _ in try? context.save() }
+        .onChange(of: profile.unitRaw) { _, _ in try? context.save() }
+        .onChange(of: profile.calorieTargetOverride) { _, _ in try? context.save() }
+        .onChange(of: profile.proteinTargetOverride) { _, _ in try? context.save() }
+        .onChange(of: profile.adaptiveEnabled) { _, _ in try? context.save() }
         .navigationTitle("Goal and targets")
     }
 
@@ -486,6 +511,7 @@ struct GoalsEditorView: View {
 
 struct BurnSettingsView: View {
     @Bindable var profile: UserProfile
+    @Environment(\.modelContext) private var context
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     var body: some View {
@@ -519,6 +545,13 @@ struct BurnSettingsView: View {
                 }
             }
         }
+        // Write-through saves, the same rule as GoalsEditorView:
+        // this view previously never saved at all, so a burn-source
+        // or conservative-mode change could be lost — or reconciled
+        // away by a store sync — before any later save landed.
+        .onChange(of: profile.burnSourceModeRaw) { _, _ in try? context.save() }
+        .onChange(of: profile.conservativeEnabled) { _, _ in try? context.save() }
+        .onChange(of: profile.conservativePercent) { _, _ in try? context.save() }
         .navigationTitle("Calorie burn")
     }
 }
@@ -869,6 +902,7 @@ struct WeeklyReportView: View {
 /// when a toggle is turned on — never at first launch.
 struct RemindersView: View {
     @Bindable var profile: UserProfile
+    @Environment(\.modelContext) private var context
     @ObservedObject private var reminders = ReminderManager.shared
 
     private var dailyToggle: Binding<Bool> {
@@ -879,6 +913,7 @@ struct RemindersView: View {
                     Task {
                         if await reminders.requestAuthorization() {
                             profile.dailyReminderEnabled = true
+                            try? context.save()
                             reminders.applyDailyReminder(
                                 enabled: true,
                                 hour: profile.dailyReminderHour,
@@ -887,6 +922,7 @@ struct RemindersView: View {
                     }
                 } else {
                     profile.dailyReminderEnabled = false
+                    try? context.save()
                     reminders.applyDailyReminder(
                         enabled: false,
                         hour: profile.dailyReminderHour,
@@ -907,6 +943,7 @@ struct RemindersView: View {
                 let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
                 profile.dailyReminderHour = components.hour ?? 8
                 profile.dailyReminderMinute = components.minute ?? 0
+                try? context.save()
                 reminders.applyDailyReminder(
                     enabled: profile.dailyReminderEnabled,
                     hour: profile.dailyReminderHour,
@@ -922,11 +959,13 @@ struct RemindersView: View {
                     Task {
                         if await reminders.requestAuthorization() {
                             profile.weeklyReportReminderEnabled = true
+                            try? context.save()
                             reminders.applyWeeklyReportReminder(enabled: true)
                         }
                     }
                 } else {
                     profile.weeklyReportReminderEnabled = false
+                    try? context.save()
                     reminders.applyWeeklyReportReminder(enabled: false)
                 }
             })

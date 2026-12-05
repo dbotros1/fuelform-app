@@ -143,7 +143,13 @@ struct OnboardingView: View {
                         Spacer()
                         Stepper("", value: Binding(
                             get: { abs(profile.rateKgPerWeek) },
-                            set: { profile.rateKgPerWeek = selected == .lose ? -$0 : $0 }),
+                            set: {
+                                profile.rateKgPerWeek = selected == .lose ? -$0 : $0
+                                // Same write-through rule as the goal
+                                // tap above: commit the rate now, not
+                                // at the end of onboarding.
+                                try? context.save()
+                            }),
                                 in: 0.1...1.0, step: 0.05)
                         .labelsHidden()
                     }
@@ -181,7 +187,12 @@ struct OnboardingView: View {
                     .onChange(of: weightText) { _, _ in weightError = "" }
             }
             Section("Units") {
-                Picker("Weight unit", selection: Binding(get: { profile.unitRaw }, set: { profile.unitRaw = $0 })) {
+                Picker("Weight unit", selection: Binding(
+                    get: { profile.unitRaw },
+                    set: {
+                        profile.unitRaw = $0
+                        try? context.save()
+                    })) {
                     Text("lb").tag(WeightUnit.lb.rawValue)
                     Text("kg").tag(WeightUnit.kg.rawValue)
                 }

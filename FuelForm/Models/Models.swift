@@ -191,8 +191,15 @@ public final class SavedMeal {
     public var name: String = ""
     public var itemsJSON: String = "[]"
     public var createdAt: Date = Date()
+    /// The meal these items were captured from, so re-logging a
+    /// saved meal files it under that same meal instead of always
+    /// lunch. Defaults to lunch — the historical re-log behavior —
+    /// for meals saved before this was recorded.
+    public var mealRaw: String = MealType.lunch.rawValue
 
     public init() {}
+
+    public var meal: MealType { MealType(rawValue: mealRaw) ?? .lunch }
 
     public var items: [SavedMealItem] {
         get { (try? JSONDecoder().decode([SavedMealItem].self, from: Data(itemsJSON.utf8))) ?? [] }
