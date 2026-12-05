@@ -143,10 +143,10 @@ final class PhotoLogUITests: XCTestCase {
         app.tabBars.buttons["Today"].tap()
         let protein = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "15 / ")).firstMatch
-        var swipes = 0
-        while !protein.exists && swipes < 6 {
+        var proteinSwipes = 0
+        while !protein.exists && proteinSwipes < 6 {
             app.swipeUp()
-            swipes += 1
+            proteinSwipes += 1
         }
         XCTAssertTrue(protein.exists,
                       "Today's protein line must show the saved estimate's 15 g eaten")
