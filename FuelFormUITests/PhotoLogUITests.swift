@@ -95,9 +95,14 @@ final class PhotoLogUITests: XCTestCase {
         app.buttons["Estimate"].tap()
 
         // The estimate section renders below the description
-        // section, with the keyboard still up; a Form only
-        // materializes rows near the visible area, so scroll the
-        // Save button into the tree before asserting on it.
+        // section. Tapping Estimate drops the keyboard (the app
+        // resigns the description field), so the section can be
+        // scrolled into view — build 38's recording shows the
+        // old behavior, the parsed items ghosting through the
+        // still-up keyboard while these swipes were absorbed by
+        // it. A Form only materializes rows near the visible
+        // area, so scroll the Save button into the tree before
+        // asserting on it.
         let saveEstimate = app.buttons["Save estimate"]
         var swipes = 0
         while !saveEstimate.exists && swipes < 8 {

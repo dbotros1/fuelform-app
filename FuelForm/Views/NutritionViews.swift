@@ -162,6 +162,14 @@ struct FoodSearchView: View {
                                 .font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
+                        // The whole row is the tap target, not just
+                        // its texts: with the plain style the empty
+                        // middle of the row (the Spacer) is not
+                        // hit-testable, so a tap there did nothing —
+                        // build 38's test recording shows result taps
+                        // landing mid-row and the Add sheet never
+                        // opening.
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -377,6 +385,7 @@ struct ScannerRepresentable: UIViewControllerRepresentable {
 struct PhotoLogView: View {
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var description = ""
+    @FocusState private var descriptionFocused: Bool
     @State private var items: [ParsedFoodItem] = []
     @State private var meal: MealType = .lunch
     @State private var saveError: String? = nil
@@ -413,12 +422,22 @@ struct PhotoLogView: View {
                 Section("Describe the meal") {
                     TextField("grilled chicken sandwich and fries", text: $description, axis: .vertical)
                         .lineLimit(2...4)
+                        .focused($descriptionFocused)
                         .accessibilityLabel("Meal description")
                     Picker("Meal", selection: $meal) {
                         ForEach(MealType.allCases, id: \.self) { m in Text(m.displayName).tag(m) }
                     }
-                    Button("Estimate") { items = FoodParser.parse(description) }
-                        .font(.ff(.headline))
+                    // Estimating ends typing: drop the keyboard so
+                    // the estimate section below is on screen, not
+                    // rendered underneath it (build 38's test
+                    // recording shows the parsed items ghosting
+                    // through the keyboard with no way to scroll
+                    // them into view).
+                    Button("Estimate") {
+                        descriptionFocused = false
+                        items = FoodParser.parse(description)
+                    }
+                    .font(.ff(.headline))
                 }
                 if !items.isEmpty {
                     Section("Estimate — check and edit") {

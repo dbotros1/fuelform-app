@@ -38,6 +38,44 @@ final class OnboardingGoalUITests: XCTestCase {
         }
     }
 
+    /// The editor's goal picker, however the system exposes it.
+    /// Build 38's screen recording shows the picker sitting on
+    /// the editor's first screen — "Goal" row, "Gain muscle"
+    /// value, menu chevron — while a query for a button named
+    /// exactly "Goal" never matched in two consecutive builds.
+    /// A menu picker's button can carry the label alone ("Goal"),
+    /// label and value together ("Goal, Gain muscle"), or just
+    /// the current value, so match every shape; callers assert on
+    /// the text the found element carries.
+    private func goalPicker(_ app: XCUIApplication, showing value: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "label == 'Goal' OR label BEGINSWITH 'Goal,' OR label == %@",
+            value)).firstMatch
+    }
+
+    /// Waits for the picker WITHOUT scrolling down first: the
+    /// editor opens at the top with the Goal section on the first
+    /// screen (build 38's recording, ~1 s after the row tap). The
+    /// old swipe-up loop raced the push — its checks ran while
+    /// the editor was still off-screen, then its swipes scrolled
+    /// the picker off the top before any later check could see
+    /// it. If the picker is not found, settle back toward the
+    /// top; never scroll down.
+    private func revealGoalPicker(_ app: XCUIApplication, showing value: String,
+                                  _ message: String,
+                                  file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let picker = goalPicker(app, showing: value)
+        if picker.waitForExistence(timeout: 5) { return picker }
+        var swipes = 0
+        while !picker.exists && swipes < 3 {
+            app.swipeDown()
+            swipes += 1
+        }
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), message,
+                      file: file, line: line)
+        return picker
+    }
+
     func testEveryGoalOptionSelectsAndGainPersistsToProfile() {
         let app = XCUIApplication()
         app.launchArguments = ["-seedNoHealth"]
@@ -101,19 +139,10 @@ final class OnboardingGoalUITests: XCTestCase {
         XCTAssertTrue(goalsRow.waitForExistence(timeout: 5),
                       "Profile must offer the Goal and targets editor")
         goalsRow.tap()
-
-        // The editor's "About you" section fills the first
-        // screen; the Goal section sits below it, and a Form only
-        // materializes rows near the visible area — scroll the
-        // picker into the tree before querying it.
-        let picker = app.buttons["Goal"]
-        var editorSwipes = 0
-        while !picker.exists && editorSwipes < 6 {
-            app.swipeUp()
-            editorSwipes += 1
-        }
-        XCTAssertTrue(picker.waitForExistence(timeout: 5),
-                      "the Goals editor must show the goal picker")
+        XCTAssertTrue(app.navigationBars["Goal and targets"].waitForExistence(timeout: 5),
+                      "tapping the row must open the Goals editor")
+        let picker = revealGoalPicker(app, showing: "Gain muscle",
+                                      "the Goals editor must show the goal picker")
         let pickerText = (picker.value as? String) ?? picker.label
         XCTAssertTrue(pickerText.contains("Gain muscle") || app.staticTexts["Gain muscle"].exists,
                       "stored goal must be Gain muscle after onboarding, picker shows: \(pickerText)")
@@ -147,14 +176,10 @@ final class OnboardingGoalUITests: XCTestCase {
         XCTAssertTrue(goalsRowAgain.waitForExistence(timeout: 5),
                       "Profile must offer the Goal and targets editor again")
         goalsRowAgain.tap()
-        let pickerAgain = app.buttons["Goal"]
-        var reopenSwipes = 0
-        while !pickerAgain.exists && reopenSwipes < 6 {
-            app.swipeUp()
-            reopenSwipes += 1
-        }
-        XCTAssertTrue(pickerAgain.waitForExistence(timeout: 5),
-                      "the reopened Goals editor must show the goal picker")
+        XCTAssertTrue(app.navigationBars["Goal and targets"].waitForExistence(timeout: 5),
+                      "tapping the row must reopen the Goals editor")
+        let pickerAgain = revealGoalPicker(app, showing: "Maintain",
+                                            "the reopened Goals editor must show the goal picker")
         let reopenedText = (pickerAgain.value as? String) ?? pickerAgain.label
         XCTAssertTrue(reopenedText.contains("Maintain") || app.staticTexts["Maintain"].exists,
                       "the changed goal must persist across leaving and reopening the editor, picker shows: \(reopenedText)")

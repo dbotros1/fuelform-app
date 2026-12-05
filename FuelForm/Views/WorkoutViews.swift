@@ -55,6 +55,14 @@ struct WorkoutsView: View {
                                     .foregroundStyle(Color.ffTextSecondary)
                                     .accessibilityHidden(true)
                             }
+                            // The whole row is the tap target, not
+                            // just its texts: with the plain style
+                            // the empty middle of the row (the
+                            // Spacer) is not hit-testable, so a tap
+                            // there did nothing — build 38's test
+                            // recording shows a template tap landing
+                            // mid-row and the logger never opening.
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }

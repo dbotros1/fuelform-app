@@ -89,22 +89,37 @@ final class WaterFlowUITests: XCTestCase {
         // The slider spans 50–1000 ml in 50 ml steps, so 500 ml
         // sits at (500 − 50) / 950 of its travel; the sheet's own
         // readout confirms the amount before anything is saved.
-        // A single adjust does not land exactly on a step: the
-        // normalized position is measured against the slider's
-        // whole frame, but the track's travel is inset by the
-        // thumb, so one shot can settle a full step off. Adjust,
-        // read the sheet's own readout, and correct by the
-        // remaining distance until the readout is exact.
+        //
+        // Build 38's screen recording shows why the old
+        // correct-by-the-full-remaining-distance loop diverged:
+        // the synthesized adjust drag overshoots by exactly one
+        // step (50 ml) in the direction of travel — the readout
+        // walked 250 → 550 → 400 → 600 around the target without
+        // ever landing on it, because each full-distance
+        // correction converted a one-step landing error into a
+        // two-step swing. So approach 500 from below aiming one
+        // step SHORT (450): the overshoot lands on 500. If an
+        // adjust ever lands exactly instead, the next attempt
+        // aims at 500 itself. Above the target, drop to a low
+        // anchor first and re-approach from below — a one-step
+        // drag down aimed short of 500 would barely move and
+        // prove nothing. Every landing is verified against the
+        // sheet's own readout before anything is saved.
         let slider = app.sliders["Water amount in milliliters"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5),
                       "the water sheet must offer its amount slider")
-        var position = 450.0 / 950.0
-        for _ in 0..<6 {
-            slider.adjust(toNormalizedSliderPosition: position)
+        var aimShort = true
+        for _ in 0..<10 {
             if app.staticTexts["500 ml"].exists { break }
             guard let current = sheetReadoutMl(app) else { break }
-            position += Double(500 - current) / 950.0
-            position = min(max(position, 0), 1)
+            if current == 500 { break }
+            if current < 500 {
+                let aimValue = aimShort ? 450.0 : 500.0
+                aimShort.toggle()
+                slider.adjust(toNormalizedSliderPosition: CGFloat((aimValue - 50) / 950))
+            } else {
+                slider.adjust(toNormalizedSliderPosition: CGFloat((300.0 - 50) / 950))
+            }
         }
         XCTAssertTrue(app.staticTexts["500 ml"].waitForExistence(timeout: 5),
                       "the sheet's readout must show the chosen 500 ml")
