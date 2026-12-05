@@ -54,6 +54,22 @@ final class WaterFlowUITests: XCTestCase {
         XCTAssertTrue(el.exists, "Today must show '\(text)'", file: file, line: line)
     }
 
+    /// The water sheet's own readout: an "N ml" text that is not
+    /// Today's card behind the sheet (which reads "0 ml" until
+    /// the add lands). Nil when the sheet shows no amount yet.
+    private func sheetReadoutMl(_ app: XCUIApplication) -> Int? {
+        let texts = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "[0-9]+ ml"))
+        for i in 0..<texts.count {
+            let label = texts.element(boundBy: i).label
+            if let value = Int(label.replacingOccurrences(of: " ml", with: "")),
+               value > 0 {
+                return value
+            }
+        }
+        return nil
+    }
+
     /// Quick log → Add water: set the slider to 500 ml, add it,
     /// and Today's water total shows the 500 ml.
     func testAddWaterUpdatesToday() {
@@ -73,10 +89,23 @@ final class WaterFlowUITests: XCTestCase {
         // The slider spans 50–1000 ml in 50 ml steps, so 500 ml
         // sits at (500 − 50) / 950 of its travel; the sheet's own
         // readout confirms the amount before anything is saved.
+        // A single adjust does not land exactly on a step: the
+        // normalized position is measured against the slider's
+        // whole frame, but the track's travel is inset by the
+        // thumb, so one shot can settle a full step off. Adjust,
+        // read the sheet's own readout, and correct by the
+        // remaining distance until the readout is exact.
         let slider = app.sliders["Water amount in milliliters"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5),
                       "the water sheet must offer its amount slider")
-        slider.adjust(toNormalizedSliderPosition: 0.4737)
+        var position = 450.0 / 950.0
+        for _ in 0..<6 {
+            slider.adjust(toNormalizedSliderPosition: position)
+            if app.staticTexts["500 ml"].exists { break }
+            guard let current = sheetReadoutMl(app) else { break }
+            position += Double(500 - current) / 950.0
+            position = min(max(position, 0), 1)
+        }
         XCTAssertTrue(app.staticTexts["500 ml"].waitForExistence(timeout: 5),
                       "the sheet's readout must show the chosen 500 ml")
 

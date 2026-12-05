@@ -72,6 +72,33 @@ final class FoodSearchUITests: XCTestCase {
                       "the search sheet must present its search field")
     }
 
+    /// Leaves the search sheet, back to the Log tab. While the
+    /// search is active, the navigation bar belongs to the search
+    /// field: the toolbar's own Cancel is not in the tree, and the
+    /// only Cancel is the search bar's — tapping it deactivates
+    /// the search and brings the toolbar (and its Cancel) back.
+    /// So dismissal can take two Cancel taps, one per state; a
+    /// single unconditional tap misses whenever the first state
+    /// is the one on screen. If neither Cancel is offered, the
+    /// sheet still dismisses interactively — drag it down.
+    private func dismissSearch(_ app: XCUIApplication) {
+        let cancel = app.buttons["Cancel"]
+        if cancel.waitForExistence(timeout: 3) {
+            cancel.tap()
+        }
+        if app.navigationBars["Search foods"].exists {
+            let sheetCancel = app.buttons["Cancel"]
+            if sheetCancel.waitForExistence(timeout: 3) {
+                sheetCancel.tap()
+            }
+        }
+        if app.navigationBars["Search foods"].exists {
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
+            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            top.press(forDuration: 0.1, thenDragTo: bottom)
+        }
+    }
+
     private func runQuery(_ app: XCUIApplication, _ query: String) {
         let field = app.searchFields.firstMatch
         field.tap()
@@ -109,6 +136,15 @@ final class FoodSearchUITests: XCTestCase {
         let name = first.staticTexts.element(boundBy: 0).label
         XCTAssertFalse(name.isEmpty, "the first result must have a name")
         first.tap()
+        if !app.navigationBars["Add food"].waitForExistence(timeout: 5),
+           first.isHittable {
+            // The first tap can be absorbed while the search
+            // keyboard is still up; the row is still on screen and
+            // the Add sheet never opened, so tap it once more.
+            first.tap()
+        }
+        XCTAssertTrue(app.navigationBars["Add food"].waitForExistence(timeout: 5),
+                      "tapping a result must open the Add screen")
 
         // Add screen: drive the grams stepper to 150 g. The
         // stepper moves in 5 g steps from the result's serving
@@ -155,7 +191,7 @@ final class FoodSearchUITests: XCTestCase {
         // still up. Cancel out of it, back to the Log tab.
         XCTAssertTrue(app.navigationBars["Search foods"].waitForExistence(timeout: 5),
                       "adding must return to the search sheet")
-        app.buttons["Cancel"].tap()
+        dismissSearch(app)
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
                       "cancelling search must return to the Log tab")
 
@@ -199,7 +235,7 @@ final class FoodSearchUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "kcal/100g")).count, 0,
                        "a nonsense query must produce no result rows")
-        app.buttons["Cancel"].tap()
+        dismissSearch(app)
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
                       "cancelling search must return to the Log tab")
     }

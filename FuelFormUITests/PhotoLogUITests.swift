@@ -94,7 +94,17 @@ final class PhotoLogUITests: XCTestCase {
         field.typeText("2 eggs, toast with butter, black coffee")
         app.buttons["Estimate"].tap()
 
-        XCTAssertTrue(app.buttons["Save estimate"].waitForExistence(timeout: 5),
+        // The estimate section renders below the description
+        // section, with the keyboard still up; a Form only
+        // materializes rows near the visible area, so scroll the
+        // Save button into the tree before asserting on it.
+        let saveEstimate = app.buttons["Save estimate"]
+        var swipes = 0
+        while !saveEstimate.exists && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(saveEstimate.waitForExistence(timeout: 5),
                       "estimating must offer Save estimate")
         for item in ["Egg", "Toast", "Butter", "Black Coffee"] {
             XCTAssertTrue(app.staticTexts[item].exists,

@@ -102,11 +102,61 @@ final class OnboardingGoalUITests: XCTestCase {
                       "Profile must offer the Goal and targets editor")
         goalsRow.tap()
 
+        // The editor's "About you" section fills the first
+        // screen; the Goal section sits below it, and a Form only
+        // materializes rows near the visible area — scroll the
+        // picker into the tree before querying it.
         let picker = app.buttons["Goal"]
+        var editorSwipes = 0
+        while !picker.exists && editorSwipes < 6 {
+            app.swipeUp()
+            editorSwipes += 1
+        }
         XCTAssertTrue(picker.waitForExistence(timeout: 5),
                       "the Goals editor must show the goal picker")
         let pickerText = (picker.value as? String) ?? picker.label
         XCTAssertTrue(pickerText.contains("Gain muscle") || app.staticTexts["Gain muscle"].exists,
                       "stored goal must be Gain muscle after onboarding, picker shows: \(pickerText)")
+
+        // The editor must be able to CHANGE the goal, and the
+        // change must stick (the write-through save): switch to
+        // Maintain here, leave, reopen the editor, and the picker
+        // must still read Maintain — the stored value, re-read
+        // from the profile, not a leftover of this visit.
+        picker.tap()
+        let maintainOption = app.buttons["Maintain"]
+        if maintainOption.waitForExistence(timeout: 3) {
+            maintainOption.tap()
+        } else {
+            let menuItem = app.menuItems["Maintain"]
+            XCTAssertTrue(menuItem.waitForExistence(timeout: 3),
+                          "the goal picker menu must offer Maintain")
+            menuItem.tap()
+        }
+        let changedText = (picker.value as? String) ?? picker.label
+        XCTAssertTrue(changedText.contains("Maintain"),
+                      "the picker must show Maintain after changing it, shows: \(changedText)")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let goalsRowAgain = app.buttons["Goal and targets"]
+        var backSwipes = 0
+        while !goalsRowAgain.exists && backSwipes < 6 {
+            app.swipeUp()
+            backSwipes += 1
+        }
+        XCTAssertTrue(goalsRowAgain.waitForExistence(timeout: 5),
+                      "Profile must offer the Goal and targets editor again")
+        goalsRowAgain.tap()
+        let pickerAgain = app.buttons["Goal"]
+        var reopenSwipes = 0
+        while !pickerAgain.exists && reopenSwipes < 6 {
+            app.swipeUp()
+            reopenSwipes += 1
+        }
+        XCTAssertTrue(pickerAgain.waitForExistence(timeout: 5),
+                      "the reopened Goals editor must show the goal picker")
+        let reopenedText = (pickerAgain.value as? String) ?? pickerAgain.label
+        XCTAssertTrue(reopenedText.contains("Maintain") || app.staticTexts["Maintain"].exists,
+                      "the changed goal must persist across leaving and reopening the editor, picker shows: \(reopenedText)")
     }
 }

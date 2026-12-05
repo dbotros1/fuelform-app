@@ -55,6 +55,25 @@ final class WorkoutFlowUITests: XCTestCase {
                       "the seeded Push template must be listed")
     }
 
+    /// Scrolls the live logger until the "Finish workout"
+    /// button exists. Finish sits in the list's last section;
+    /// with a template's worth of sets above it, the row is not
+    /// in the accessibility tree until the list has scrolled
+    /// near it (an empty workout's list is short enough that it
+    /// exists immediately — which is why the discard test never
+    /// needed this). Asserts with the caller's message.
+    private func revealFinish(_ app: XCUIApplication, _ message: String,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        let finish = app.buttons["Finish workout"]
+        var swipes = 0
+        while !finish.exists && swipes < 10 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(finish.waitForExistence(timeout: 5), message,
+                      file: file, line: line)
+    }
+
     /// Opens the exercise picker from the live logger, searches
     /// "Bench", and picks the first match (the database answers in
     /// name order). The picked exercise arrives in the draft with
@@ -81,9 +100,8 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(firstBench.waitForExistence(timeout: 10),
                       "searching 'Bench' must list bench exercises", file: file, line: line)
         firstBench.tap()
-        XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 5),
-                      "picking an exercise must return to the live logger",
-                      file: file, line: line)
+        revealFinish(app, "picking an exercise must return to the live logger",
+                     file: file, line: line)
     }
 
     /// Replaces a number field's contents: the set weight fields
@@ -122,10 +140,14 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(pushTemplate.waitForExistence(timeout: 5))
         pushTemplate.tap()
 
-        XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 5),
+        // The name field sits at the top of the logger's list;
+        // assert it before any scrolling, while it is on screen.
+        let nameField = app.textFields["Workout name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5),
                       "starting a template must open the live workout logger")
-        XCTAssertEqual(app.textFields["Workout name"].value as? String, "Push",
+        XCTAssertEqual(nameField.value as? String, "Push",
                        "the live logger must carry the template's name")
+        revealFinish(app, "starting a template must open the live workout logger")
 
         addBenchExercise(app)
 
@@ -133,7 +155,16 @@ final class WorkoutFlowUITests: XCTestCase {
         // its weight field is the last "Weight in pounds" field.
         // Give it 60 — with the default 8 reps the set is a real,
         // saved set (the finish path keeps sets with reps or
-        // weight, and this one has both).
+        // weight, and this one has both). Anchor at the bottom of
+        // the list first: only then is the last field in the tree
+        // the added exercise's — a mid-list window would make the
+        // last visible field a template set's instead.
+        let finishButton = app.buttons["Finish workout"]
+        var anchorSwipes = 0
+        while !finishButton.isHittable && anchorSwipes < 10 {
+            app.swipeUp()
+            anchorSwipes += 1
+        }
         let weightFields = app.textFields.matching(
             NSPredicate(format: "label == %@", "Weight in pounds"))
         var swipes = 0
