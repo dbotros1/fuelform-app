@@ -29,6 +29,19 @@ struct OnboardingView: View {
     @State private var healthHandled = false
     @State private var startedAt = Date()
     @State private var skippedSteps: Set<Int> = []
+    /// The goal step's selection, held by this view and written
+    /// through to the profile on every tap. The checkmark renders
+    /// from this state, not from a read-back of the model: on a
+    /// real device the profile lives in a CloudKit-backed store,
+    /// and a sync pass reconciling the store can land between the
+    /// tap and the row's re-render, leaving the checkmark on the
+    /// old goal even though the user tapped a new one (tester
+    /// report, Dec 5, 2026: "Gain muscle" would not select and
+    /// "Maintain" stayed checked). View state cannot be reconciled
+    /// away, and the write-through plus immediate save in the tap
+    /// action keep the stored goal — and therefore the calorie
+    /// target — in agreement with what the user sees selected.
+    @State private var goalSelection: GoalType? = nil
     /// Display pieces keep their design sizes and scale with
     /// Dynamic Type relative to a text style (A29): the step header
     /// icons, the hero headline, and the permissions headline.
@@ -74,7 +87,8 @@ struct OnboardingView: View {
     // MARK: - Step 1: goal
 
     private func goalStep(profile: UserProfile) -> some View {
-        List {
+        let selected = goalSelection ?? profile.goal
+        return List {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Image(systemName: "flame.fill")
@@ -94,10 +108,16 @@ struct OnboardingView: View {
             }
             ForEach(GoalType.allCases, id: \.rawValue) { g in
                 Button {
+                    goalSelection = g
                     profile.goalRaw = g.rawValue
                     if g == .lose && profile.rateKgPerWeek >= 0 { profile.rateKgPerWeek = -0.5 }
                     if g == .gain && profile.rateKgPerWeek <= 0 { profile.rateKgPerWeek = 0.25 }
                     if g == .maintain || g == .recomp { profile.rateKgPerWeek = 0 }
+                    // Commit the choice now, not at the end of
+                    // onboarding: an unsaved edit is exactly what a
+                    // store sync can overwrite before the choice
+                    // ever reaches the calorie target.
+                    try? context.save()
                     Haptics.tap()
                 } label: {
                     HStack {
@@ -105,7 +125,7 @@ struct OnboardingView: View {
                             .font(.ff(.headline))
                             .foregroundStyle(Color.ffTextPrimary)
                         Spacer()
-                        if profile.goalRaw == g.rawValue {
+                        if selected == g {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(Color.ffAccent)
                                 .accessibilityHidden(true)
@@ -114,15 +134,16 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("onboarding.goal.\(g.rawValue)")
+                .accessibilityAddTraits(selected == g ? .isSelected : [])
             }
-            if profile.goal == .lose || profile.goal == .gain {
+            if selected == .lose || selected == .gain {
                 Section("How fast?") {
                     HStack {
                         Text("\(abs(profile.rateKgPerWeek).ffOneDecimal) kg per week")
                         Spacer()
                         Stepper("", value: Binding(
                             get: { abs(profile.rateKgPerWeek) },
-                            set: { profile.rateKgPerWeek = profile.goal == .lose ? -$0 : $0 }),
+                            set: { profile.rateKgPerWeek = selected == .lose ? -$0 : $0 }),
                                 in: 0.1...1.0, step: 0.05)
                         .labelsHidden()
                     }
@@ -132,6 +153,7 @@ struct OnboardingView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .onAppear { if goalSelection == nil { goalSelection = profile.goal } }
     }
 
     // MARK: - Step 2: weight
@@ -375,6 +397,13 @@ struct OnboardingView: View {
     private func advance(profile: UserProfile) {
         switch step {
         case 0:
+            // The selection the user saw is the one that counts:
+            // write it through once more on the way out, so the
+            // checkmark and the stored goal can never disagree.
+            if let goalSelection {
+                profile.goalRaw = goalSelection.rawValue
+                try? context.save()
+            }
             Analytics.track(.onboardingStepCompleted(step: 0))
             step = 1
             Analytics.track(.onboardingStepViewed(step: 1))

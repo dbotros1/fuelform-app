@@ -68,6 +68,59 @@ final class NutritionMathTests: XCTestCase {
         XCTAssertEqual(targets.protein, 176, accuracy: 0.01)
     }
 
+    // MARK: - Profile goal storage (Dec 5, 2026 tester report)
+
+    /// The onboarding goal step stores the choice as a raw string
+    /// on the profile; the computed goal must round-trip for every
+    /// option, so a stored "gain" can never silently read back as
+    /// the Maintain default.
+    func testProfileGoalRoundTripsForEveryOption() {
+        let profile = UserProfile()
+        for goal in GoalType.allCases {
+            profile.goalRaw = goal.rawValue
+            XCTAssertEqual(profile.goal, goal,
+                           "stored raw value \(goal.rawValue) must read back as \(goal)")
+        }
+        // An unrecognized stored value falls back to Maintain.
+        profile.goalRaw = "not-a-goal"
+        XCTAssertEqual(profile.goal, .maintain)
+    }
+
+    /// The exact write-through the onboarding step performs per
+    /// option (goal plus signed rate), fed through
+    /// AppState.targets — the function Today and Profile actually
+    /// use. Gain must land above the Maintain target, Lose below
+    /// it, and Recomp on it with higher protein.
+    func testTargetsFollowTheStoredGoalForEveryOption() {
+        let profile = UserProfile()   // male, 30, 178 cm, moderate
+        let weightKg = 80.0
+
+        profile.goalRaw = GoalType.maintain.rawValue
+        profile.rateKgPerWeek = 0
+        let maintain = AppState.shared.targets(profile: profile, currentWeightKg: weightKg)
+
+        profile.goalRaw = GoalType.gain.rawValue
+        profile.rateKgPerWeek = 0.25
+        let gain = AppState.shared.targets(profile: profile, currentWeightKg: weightKg)
+        XCTAssertGreaterThan(gain.calories, maintain.calories,
+                             "a stored Gain goal must raise the calorie target")
+        XCTAssertEqual(gain.calories - maintain.calories, 275, accuracy: 0.01)
+
+        profile.goalRaw = GoalType.lose.rawValue
+        profile.rateKgPerWeek = -0.5
+        let lose = AppState.shared.targets(profile: profile, currentWeightKg: weightKg)
+        XCTAssertLessThan(lose.calories, maintain.calories,
+                          "a stored Lose goal must lower the calorie target")
+        XCTAssertEqual(maintain.calories - lose.calories, 550, accuracy: 0.01)
+
+        profile.goalRaw = GoalType.recomp.rawValue
+        profile.rateKgPerWeek = 0
+        let recomp = AppState.shared.targets(profile: profile, currentWeightKg: weightKg)
+        XCTAssertEqual(recomp.calories, maintain.calories, accuracy: 0.01)
+        XCTAssertGreaterThan(recomp.protein, maintain.protein,
+                             "Recomp keeps calories but raises protein")
+    }
+
     func testDailyTargetsCalorieFloor() {
         // 1500 - 1.0*1100 = 400, clamped up to the 1200 floor.
         let targets = NutritionMath.dailyTargets(tdee: 1500, goal: .lose, rateKgPerWeek: 1.0, weightKg: 60)
