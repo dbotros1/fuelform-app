@@ -95,6 +95,22 @@ final class WorkoutFlowUITests: XCTestCase {
     /// closed before going on — revealFinish's Finish check passes
     /// vacuously while the sheet is up, because the logger sits in
     /// the tree underneath it.
+    ///
+    /// Build 44 (same device, round-8 fix in): the Search key tap
+    /// and the row tap were both synthesized, yet the picker never
+    /// moved — the failure snapshot shows the field still Keyboard
+    /// Focused with value "Bench", so ending search editing is not
+    /// reliable in this sheet and a single row tap can still be
+    /// absorbed. FoodSearchUITests' other defence is the one that
+    /// holds on this device: a conditional second tap when the
+    /// expected result did not appear and the row is still
+    /// hittable. addBenchExercise now mirrors it.
+    private func pickerDismissed(_ search: XCUIElement) -> Bool {
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: search)
+        return XCTWaiter.wait(for: [gone], timeout: 5) == .completed
+    }
+
     private func addBenchExercise(_ app: XCUIApplication,
                                   file: StaticString = #filePath, line: UInt = #line) {
         let addExercise = app.buttons["Add exercise"]
@@ -128,13 +144,22 @@ final class WorkoutFlowUITests: XCTestCase {
                       "searching 'Bench' must list bench exercises", file: file, line: line)
         firstBench.tap()
         // The pick must actually dismiss the picker: the search
-        // field leaves the tree. If a pick is ever swallowed again
-        // this fails here, at the true cause, not downstream.
-        let pickerGone = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), object: search)
-        XCTAssertEqual(XCTWaiter.wait(for: [pickerGone], timeout: 5), .completed,
-                       "picking an exercise must dismiss the exercise picker",
-                       file: file, line: line)
+        // field leaves the tree. On the largest iPhone the first
+        // row tap can be absorbed while the search keyboard is
+        // still up even after the Search key (builds 43 and 44:
+        // the tap was synthesized, the picker never moved, the
+        // field kept keyboard focus) — FoodSearchUITests survives
+        // the same absorption with one conditional retry, mirrored
+        // here: only if the picker is still up after 5 s AND the
+        // row is still hittable, tap it once more. A pick that
+        // never lands still fails at the assertion below, at the
+        // true cause, not downstream.
+        if !pickerDismissed(search) && firstBench.isHittable {
+            firstBench.tap()
+        }
+        XCTAssertTrue(pickerDismissed(search),
+                      "picking an exercise must dismiss the exercise picker",
+                      file: file, line: line)
         revealFinish(app, "picking an exercise must return to the live logger",
                      file: file, line: line)
     }
