@@ -78,6 +78,23 @@ final class WorkoutFlowUITests: XCTestCase {
     /// "Bench", and picks the first match (the database answers in
     /// name order). The picked exercise arrives in the draft with
     /// one default set: 8 reps, no weight yet.
+    ///
+    /// Build 43 (largest iPhone only; standard passed): tapping the
+    /// first result while the search field still holds keyboard
+    /// focus is absorbed on that device — the discard recording's
+    /// frames before and after the tap are identical (picker up,
+    /// "Bench" focused, keyboard up), both failure hierarchies show
+    /// the picker still on top with no exercise added, and every
+    /// downstream failure follows from the pick never happening
+    /// (no Add set in the discard test; only template weight fields
+    /// in the template test, none able to take keyboard focus).
+    /// FoodSearchUITests, which passed on the same device in the
+    /// same build, ends search editing first: its runQuery taps the
+    /// keyboard's Search key after typing, keeping the filtered
+    /// results. Do the same here, then prove the picker actually
+    /// closed before going on — revealFinish's Finish check passes
+    /// vacuously while the sheet is up, because the logger sits in
+    /// the tree underneath it.
     private func addBenchExercise(_ app: XCUIApplication,
                                   file: StaticString = #filePath, line: UInt = #line) {
         let addExercise = app.buttons["Add exercise"]
@@ -95,11 +112,29 @@ final class WorkoutFlowUITests: XCTestCase {
                       file: file, line: line)
         search.tap()
         search.typeText("Bench")
+        // End search editing before tapping a result (see above):
+        // the Search key submits the query and resigns the search
+        // field's keyboard focus; the filtered list stays.
+        let searchKey = app.keyboards.buttons.matching(
+            NSPredicate(format: "label ==[c] %@", "Search")).firstMatch
+        if searchKey.waitForExistence(timeout: 3) {
+            searchKey.tap()
+        } else {
+            search.typeText("\n")
+        }
         let firstBench = app.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "bench")).firstMatch
         XCTAssertTrue(firstBench.waitForExistence(timeout: 10),
                       "searching 'Bench' must list bench exercises", file: file, line: line)
         firstBench.tap()
+        // The pick must actually dismiss the picker: the search
+        // field leaves the tree. If a pick is ever swallowed again
+        // this fails here, at the true cause, not downstream.
+        let pickerGone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: search)
+        XCTAssertEqual(XCTWaiter.wait(for: [pickerGone], timeout: 5), .completed,
+                       "picking an exercise must dismiss the exercise picker",
+                       file: file, line: line)
         revealFinish(app, "picking an exercise must return to the live logger",
                      file: file, line: line)
     }
