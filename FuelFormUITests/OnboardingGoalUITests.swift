@@ -162,30 +162,22 @@ final class OnboardingGoalUITests: XCTestCase {
                           "the goal picker menu must offer Maintain")
             menuItem.tap()
         }
-        // Re-query for the new value before reading: the element
-        // above was resolved by a query that required the old
-        // value ("Gain muscle"), so after the change it matches
-        // nothing and reads back empty — even though the editor
-        // itself shows Maintain (build 39's recording and its
-        // snapshot log both show 'Goal, Maintain' applied).
-        let pickerAfter = revealGoalPicker(app, showing: "Maintain",
-                                           "the Goals editor must show the goal picker after changing it")
-        // Build 40: the re-query alone was not enough. Its wait
-        // found the picker as it re-materialized (~1.2 s of polls
-        // in the activity log) while the menu dismissal rebuilt
-        // the form (Rate row removed, targets recomputed), and
-        // the immediate read caught that transient snapshot with
-        // an empty label — the recording's final frames show the
-        // editor settled on Goal = Maintain, 2765 kcal. Wait for
-        // the label itself to settle before reading it; the
-        // assertion below remains the verdict if it never does.
-        let labelSettled = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label CONTAINS %@", "Maintain"),
-            object: pickerAfter)
-        _ = XCTWaiter().wait(for: [labelSettled], timeout: 10)
-        let changedText = (pickerAfter.value as? String) ?? pickerAfter.label
-        XCTAssertTrue(changedText.contains("Maintain"),
-                      "the picker must show Maintain after changing it, shows: \(changedText)")
+        // Build 41: neither the re-query (build 40) nor waiting
+        // for that element's label to settle (build 41) fixed the
+        // read — the OR-predicate firstMatch proxy still reads
+        // back an empty label/value and this assertion still
+        // failed with "shows: ", while build 41's own activity
+        // log shows the system resolving `Find the "Goal,
+        // Maintain" Button` at that same moment and its recording
+        // shows the editor settled on Goal = Maintain, 2765 kcal.
+        // The app is correct; the element proxy is not readable.
+        // Assert the change with a direct query for the picker
+        // button under its full label — the query the activity
+        // log proves resolves — instead of reading the proxy.
+        _ = revealGoalPicker(app, showing: "Maintain",
+                             "the Goals editor must show the goal picker after changing it")
+        XCTAssertTrue(app.buttons["Goal, Maintain"].waitForExistence(timeout: 10),
+                      "the picker must show Maintain after changing it")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let goalsRowAgain = app.buttons["Goal and targets"]
@@ -199,10 +191,13 @@ final class OnboardingGoalUITests: XCTestCase {
         goalsRowAgain.tap()
         XCTAssertTrue(app.navigationBars["Goal and targets"].waitForExistence(timeout: 5),
                       "tapping the row must reopen the Goals editor")
-        let pickerAgain = revealGoalPicker(app, showing: "Maintain",
-                                            "the reopened Goals editor must show the goal picker")
-        let reopenedText = (pickerAgain.value as? String) ?? pickerAgain.label
-        XCTAssertTrue(reopenedText.contains("Maintain") || app.staticTexts["Maintain"].exists,
-                      "the changed goal must persist across leaving and reopening the editor, picker shows: \(reopenedText)")
+        _ = revealGoalPicker(app, showing: "Maintain",
+                             "the reopened Goals editor must show the goal picker")
+        // Same direct query as the change leg above: the element
+        // proxy's label/value read back empty in builds 40 and 41
+        // even while the editor showed the value, so persistence
+        // is asserted on the picker button's full label directly.
+        XCTAssertTrue(app.buttons["Goal, Maintain"].waitForExistence(timeout: 10),
+                      "the changed goal must persist across leaving and reopening the editor")
     }
 }

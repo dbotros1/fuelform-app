@@ -207,7 +207,21 @@ final class FoodSearchUITests: XCTestCase {
 
         // Adding dismisses only the Add sheet; the search sheet is
         // still up. Cancel out of it, back to the Log tab.
-        XCTAssertTrue(app.navigationBars["Search foods"].waitForExistence(timeout: 5),
+        // Build 41: do NOT check for a "Search foods" navigation
+        // bar — the sheet has none in the accessibility tree on
+        // this OS (its failure hierarchy contains only the 'Log'
+        // bar underneath, while the sheet itself is fully back:
+        // results list and search field, Add sheet gone; the
+        // activity log shows the old check polling that bar for
+        // the full 5 s and never finding it, and the recording's
+        // final frames show the results list). Prove the return
+        // by the sheet's own elements instead: its search field
+        // and a result row.
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10),
+                      "adding must return to the search sheet")
+        XCTAssertTrue(app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "kcal/100g")).firstMatch
+                .waitForExistence(timeout: 10),
                       "adding must return to the search sheet")
         dismissSearch(app)
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
