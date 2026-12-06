@@ -58,10 +58,41 @@ public enum FoodAPI {
     /// USDA results come first; duplicates (same lowercase name + brand) are dropped.
     /// If one source fails, results from the other are still returned.
     /// Throws only when both sources fail.
+    ///
+    /// Round 11 (build 46 evidence): a both-sources-failed round is
+    /// retried up to 3 attempts total (2 s, then 4 s between rounds)
+    /// before throwing. Build 46's FoodSearchUITests both ended on
+    /// the "Search failed" error text — both providers had thrown on
+    /// the single attempt: Open Food Facts now intermittently answers
+    /// search with an HTTP 503 account-wall page instead of JSON
+    /// (proven live: roughly half of identical requests), and USDA's
+    /// shared DEMO_KEY is per-IP rate-limited, so a shared CI egress
+    /// IP can be throttled at the same moment. One unlucky round made
+    /// search look dead; a successful round — including a genuinely
+    /// empty one — still returns immediately, one source down still
+    /// returns the other's results, and persistently-down sources
+    /// still throw after the last attempt.
     public static func search(query: String) async throws -> [FoodSearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
 
+        var lastError: Error = FoodAPIError.network
+        for attempt in 0..<3 {
+            do {
+                return try await searchOnce(query: trimmed)
+            } catch {
+                lastError = error
+                if attempt < 2 {
+                    let delay: UInt64 = attempt == 0 ? 2_000_000_000 : 4_000_000_000
+                    try? await Task.sleep(nanoseconds: delay)
+                }
+            }
+        }
+        throw lastError
+    }
+
+    /// One concurrent round against both sources.
+    private static func searchOnce(query trimmed: String) async throws -> [FoodSearchResult] {
         async let usdaResults = fetchUSDASearch(query: trimmed)
         async let offResults = fetchOFFSearch(query: trimmed)
 
