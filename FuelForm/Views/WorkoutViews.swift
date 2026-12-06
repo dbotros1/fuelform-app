@@ -7,6 +7,7 @@ struct WorkoutsView: View {
     @Query(sort: \WorkoutSession.startDate, order: .reverse) private var sessions: [WorkoutSession]
     @Query(sort: \WorkoutTemplate.createdAt) private var templates: [WorkoutTemplate]
     @State private var liveDraft: LiveDraft? = nil
+    @State private var showPlanBuilder = false
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     /// Free users browse the last 14 days of workouts; anything
@@ -19,22 +20,46 @@ struct WorkoutsView: View {
 
     private var hasOlderSessions: Bool { visibleSessions.count < sessions.count }
 
+    /// One of the start actions at the top of the page. A
+    /// default-style button paints its whole label in the tab tint
+    /// (the accent lime), which cannot be read on the light list
+    /// rows in light mode — the owner's contrast rule (Dec 6,
+    /// 2026): green text only on a black or dark backing. So these
+    /// rows follow the Templates rows below and the Log tab's
+    /// rows: plain style, accent icon, primary text, and the whole
+    /// row as the tap target.
+    private func startRow(_ title: String, systemImage: String,
+                          headline: Bool = false,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(Color.ffAccent)
+                Text(title)
+                    .font(.ff(headline ? .headline : .body))
+                    .foregroundStyle(Color.ffTextPrimary)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Button {
+                    startRow("Start empty workout", systemImage: "play.fill", headline: true) {
                         liveDraft = LiveDraft(title: "Workout", exercises: [])
-                    } label: {
-                        Label("Start empty workout", systemImage: "play.fill")
-                            .font(.ff(.headline))
                     }
                     if let last = sessions.first {
-                        Button {
+                        startRow("Repeat last workout", systemImage: "arrow.clockwise") {
                             liveDraft = LiveDraft.repeatLast(from: last)
-                        } label: {
-                            Label("Repeat last workout", systemImage: "arrow.clockwise")
                         }
+                    }
+                    startRow("Build a plan for you", systemImage: "list.bullet.clipboard") {
+                        showPlanBuilder = true
                     }
                 }
                 Section("Templates") {
@@ -71,6 +96,11 @@ struct WorkoutsView: View {
                     ProNavRow(title: "Volume, PRs and suggestions",
                               systemImage: "chart.bar.fill",
                               feature: .insights) { WorkoutInsightsView() }
+                    NavigationLink {
+                        ExerciseProgressView()
+                    } label: {
+                        Label("Exercise progress", systemImage: "chart.line.uptrend.xyaxis")
+                    }
                 }
                 Section("History") {
                     if sessions.isEmpty {
@@ -79,7 +109,9 @@ struct WorkoutsView: View {
                     }
                     ForEach(visibleSessions, id: \.id) { s in
                         NavigationLink {
-                            SessionDetailView(session: s)
+                            SessionDetailView(session: s) {
+                                liveDraft = LiveDraft.repeatLast(from: s)
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(s.title).font(.ff(.callout, weight: .semibold))
@@ -87,6 +119,23 @@ struct WorkoutsView: View {
                                     .font(.ff(.footnote))
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
+                        }
+                        // Any past session can seed a new workout, not
+                        // just the most recent one: swipe a history row
+                        // to repeat that day (the last chest day, say)
+                        // with its weights and reps carried over.
+                        .swipeActions(edge: .trailing) {
+                            Button {
+                                liveDraft = LiveDraft.repeatLast(from: s)
+                            } label: {
+                                // The swipe fill is the accent lime;
+                                // its label takes black, the pairing
+                                // FFPrimaryButton uses, instead of
+                                // the default white on lime.
+                                Label("Repeat", systemImage: "arrow.clockwise")
+                                    .foregroundStyle(Color.black)
+                            }
+                            .tint(Color.ffAccent)
                         }
                     }
                     if hasOlderSessions {
@@ -115,6 +164,9 @@ struct WorkoutsView: View {
             .sheet(item: $liveDraft) { draft in
                 LiveWorkoutView(initialDraft: draft)
             }
+            .sheet(isPresented: $showPlanBuilder) {
+                PlanBuilderView()
+            }
         }
     }
 }
@@ -126,6 +178,12 @@ public struct DraftSet: Identifiable, Equatable {
     public var reps: Int = 8
     public var weightKg: Double = 0
     public var rpe: Double? = nil
+    /// What this set was in the session the draft was repeated from.
+    /// The entry fields start from those values and change as the
+    /// user types, so the previous numbers are kept separately and
+    /// stay on screen as a "Last time" reference for the whole set.
+    public var previousReps: Int? = nil
+    public var previousWeightKg: Double? = nil
 }
 
 public struct DraftExercise: Identifiable, Equatable {
@@ -149,6 +207,12 @@ public struct LiveDraft: Identifiable {
         })
     }
 
+    /// Builds a new draft from any past session — the "Repeat last
+    /// workout" shortcut passes the most recent one, and History
+    /// passes whichever session the user picked. Each set starts
+    /// from that session's values and also remembers them as its
+    /// previous values, so the live logger can keep "last time"
+    /// visible next to the new numbers.
     public static func repeatLast(from s: WorkoutSession) -> LiveDraft {
         var order: [String] = []
         var grouped: [String: [DraftSet]] = [:]
@@ -156,7 +220,8 @@ public struct LiveDraft: Identifiable {
         for set in s.sortedSets {
             if grouped[set.exerciseName] == nil { order.append(set.exerciseName) }
             grouped[set.exerciseName, default: []].append(
-                DraftSet(reps: set.reps ?? 8, weightKg: set.weightKg ?? 0, rpe: set.rpe))
+                DraftSet(reps: set.reps ?? 8, weightKg: set.weightKg ?? 0, rpe: set.rpe,
+                         previousReps: set.reps, previousWeightKg: set.weightKg))
             groups[set.exerciseName] = set.muscleGroup
         }
         return LiveDraft(title: s.title, exercises: order.map {
@@ -170,6 +235,10 @@ struct LiveWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    /// Past sessions, newest first: the source for "last time"
+    /// reference values and tips when the draft did not come from
+    /// repeating a session (template starts, picked exercises).
+    @Query(sort: \WorkoutSession.startDate, order: .reverse) private var pastSessions: [WorkoutSession]
     @State private var draft: LiveDraft
     @State private var showPicker = false
     @State private var showRestTimer = false
@@ -196,34 +265,62 @@ struct LiveWorkoutView: View {
                 }
                 ForEach($draft.exercises) { $exercise in
                     Section {
-                        ForEach($exercise.sets) { $set in
-                            HStack(spacing: 12) {
-                                Stepper(value: $set.reps, in: 0...200) {
-                                    Text("\(set.reps) reps")
-                                }
-                                .accessibilityLabel("Reps for \(exercise.name)")
-                                Spacer()
-                                // Optional value: a fresh set (0 kg)
-                                // shows an EMPTY field, not a literal
-                                // "0" — typing in front of that zero
-                                // appends to it, turning 60 into 600
-                                // (build 39's recording and readback).
-                                TextField("Weight", value: Binding(
-                                    get: { set.weightKg == 0 ? nil : WeightUnit.display(fromKg: set.weightKg, unit: unit) },
-                                    set: { set.weightKg = $0.map { WeightUnit.kg(from: $0, unit: unit) } ?? 0 }),
-                                          format: .number)
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: weightFieldWidth)
-                                    .accessibilityLabel("Weight in \(unit == .lb ? "pounds" : "kilograms")")
-                                Text(unit == .lb ? "lb" : "kg")
+                        if let tip = tip(for: exercise) {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "lightbulb")
+                                    .foregroundStyle(Color.ffAccent)
+                                    .accessibilityHidden(true)
+                                Text(tip)
+                                    .font(.ff(.footnote))
                                     .foregroundStyle(Color.ffTextSecondary)
+                            }
+                        }
+                        ForEach($exercise.sets) { $set in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 12) {
+                                    Stepper(value: $set.reps, in: 0...200) {
+                                        Text("\(set.reps) reps")
+                                    }
+                                    .accessibilityLabel("Reps for \(exercise.name)")
+                                    Spacer()
+                                    // Optional value: a fresh set (0 kg)
+                                    // shows an EMPTY field, not a literal
+                                    // "0" — typing in front of that zero
+                                    // appends to it, turning 60 into 600
+                                    // (build 39's recording and readback).
+                                    TextField("Weight", value: Binding(
+                                        get: { set.weightKg == 0 ? nil : WeightUnit.display(fromKg: set.weightKg, unit: unit) },
+                                        set: { set.weightKg = $0.map { WeightUnit.kg(from: $0, unit: unit) } ?? 0 }),
+                                              format: .number)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                        .frame(width: weightFieldWidth)
+                                        .accessibilityLabel("Weight in \(unit == .lb ? "pounds" : "kilograms")")
+                                    Text(unit == .lb ? "lb" : "kg")
+                                        .foregroundStyle(Color.ffTextSecondary)
+                                }
+                                // Last time's numbers stay visible
+                                // under the fields while the new ones
+                                // are typed over them.
+                                if let idx = exercise.sets.firstIndex(where: { $0.id == set.id }),
+                                   let caption = previousCaption(for: exercise, at: idx) {
+                                    Text(caption)
+                                        .font(.ff(.footnote))
+                                        .foregroundStyle(Color.ffTextSecondary)
+                                }
                             }
                         }
                         .onDelete { idx in exercise.sets.remove(atOffsets: idx) }
                         Button("Add set") {
-                            let last = exercise.sets.last ?? DraftSet()
-                            exercise.sets.append(last)
+                            var next = exercise.sets.last ?? DraftSet()
+                            // A fresh identity (the old code appended
+                            // the last set unchanged, duplicating its
+                            // id) and no "last time" of its own: this
+                            // set did not happen last time.
+                            next.id = UUID()
+                            next.previousReps = nil
+                            next.previousWeightKg = nil
+                            exercise.sets.append(next)
                             showRestTimer = true
                         }
                         Button("Rest timer") { showRestTimer = true }
@@ -282,6 +379,16 @@ struct LiveWorkoutView: View {
             // and its discard confirmation above.
             .interactiveDismissDisabled(!draft.exercises.isEmpty)
         }
+        // Everything in this sheet that takes the tint — the
+        // Cancel button, Add set, Add exercise, the steppers, and
+        // the confirmation-dialog buttons — would otherwise render
+        // in the accent lime inherited from the tab bar, which
+        // cannot be read on the light bars and dialogs in light
+        // mode (owner's contrast rule, Dec 6, 2026: green text
+        // only on a black or dark backing). Scoping the tint to
+        // the primary text color keeps every one of them readable
+        // on its actual backing in both modes.
+        .tint(Color.ffTextPrimary)
     }
 
     private func finish() {
@@ -329,6 +436,59 @@ struct LiveWorkoutView: View {
             }
         }
         dismiss()
+    }
+
+    // MARK: - Last time, beside this time
+
+    /// The reference sets for an exercise: what was done last time.
+    /// A draft repeated from a session carries them on its own sets;
+    /// for a workout started any other way (template, picker) they
+    /// come from the most recent past session with that exercise.
+    private func referenceSets(for exercise: DraftExercise) -> [(reps: Int, weightKg: Double)] {
+        if exercise.sets.contains(where: { $0.previousReps != nil || $0.previousWeightKg != nil }) {
+            return exercise.sets.map {
+                (reps: $0.previousReps ?? $0.reps, weightKg: $0.previousWeightKg ?? $0.weightKg)
+            }
+        }
+        let name = exercise.name.lowercased()
+        guard let session = pastSessions.first(where: { s in
+            s.sortedSets.contains { $0.exerciseName.lowercased() == name }
+        }) else { return [] }
+        return session.sortedSets
+            .filter { $0.exerciseName.lowercased() == name }
+            .map { (reps: $0.reps ?? 0, weightKg: $0.weightKg ?? 0) }
+    }
+
+    private func previousCaption(for exercise: DraftExercise, at index: Int) -> String? {
+        let ref = referenceSets(for: exercise)
+        guard index < ref.count else { return nil }
+        let p = ref[index]
+        guard p.reps > 0 || p.weightKg > 0 else { return nil }
+        if p.weightKg > 0 { return "Last time: \(weightText(p.weightKg)) × \(p.reps)" }
+        return "Last time: \(p.reps) reps, bodyweight"
+    }
+
+    /// One calm suggestion per exercise, from last time's top set —
+    /// the same progressive-overload idea as Insights, shown while
+    /// the workout is being logged instead of only after it.
+    private func tip(for exercise: DraftExercise) -> String? {
+        let ref = referenceSets(for: exercise).filter { $0.reps > 0 }
+        guard let top = ref.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }) else { return nil }
+        if top.weightKg == 0 {
+            return "Last time you managed \(top.reps) reps. Try to add a rep today if you can."
+        }
+        let topText = "\(weightText(top.weightKg)) × \(top.reps)"
+        if top.reps >= 12 {
+            return "Last time your top set was \(topText). If that feels manageable today, you could try \(weightText(top.weightKg + 2.5))."
+        }
+        if top.reps <= 5 {
+            return "Last time your top set was \(topText). Aim to match it today, or add a rep, before adding weight."
+        }
+        return "Last time your top set was \(topText). Try to match it today, or add a rep if you can."
+    }
+
+    private func weightText(_ kg: Double) -> String {
+        "\(WeightUnit.display(fromKg: kg, unit: unit).ffRounded) \(unit == .lb ? "lb" : "kg")"
     }
 }
 
@@ -388,6 +548,11 @@ struct ExercisePickerView: View {
                 }
             }
         }
+        // The Cancel button takes the tint; keep it the primary
+        // text color, not the accent lime, so it reads on the
+        // light navigation bar in light mode (owner's contrast
+        // rule, Dec 6, 2026).
+        .tint(Color.ffTextPrimary)
     }
 
     private func chip(_ label: String, _ value: String?) -> some View {
@@ -438,6 +603,11 @@ struct RestTimerView: View {
         }
         .padding(24)
         .ffScreen()
+        // The Start/Pause and Done buttons take the tint; on this
+        // screen's light backing in light mode the accent lime
+        // cannot be read, so the tint here is the primary text
+        // color (owner's contrast rule, Dec 6, 2026).
+        .tint(Color.ffTextPrimary)
         .onReceive(timer) { _ in
             if running && secondsLeft > 0 {
                 secondsLeft -= 1
@@ -454,11 +624,38 @@ struct RestTimerView: View {
 
 struct SessionDetailView: View {
     let session: WorkoutSession
+    /// Set by the History list: starts a new live workout from this
+    /// session, with its weights and reps carried over.
+    var onRepeat: (() -> Void)? = nil
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
     var body: some View {
         List {
+            if let onRepeat, !session.sortedSets.isEmpty {
+                Section {
+                    Button {
+                        onRepeat()
+                    } label: {
+                        // Plain style with an accent icon and
+                        // primary text, like the start rows on
+                        // the Workouts page: a default-style label
+                        // renders all in the accent lime, which
+                        // cannot be read on the light row in
+                        // light mode (owner's contrast rule,
+                        // Dec 6, 2026).
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.clockwise")
+                                .foregroundStyle(Color.ffAccent)
+                            Text("Start a new workout from this one")
+                                .foregroundStyle(Color.ffTextPrimary)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             Section {
                 ForEach(session.sortedSets, id: \.id) { set in
                     HStack {
@@ -564,5 +761,694 @@ struct WorkoutInsightsView: View {
             }
         }
         .navigationTitle("Insights")
+    }
+}
+
+// MARK: - Exercise progress
+
+struct ExerciseProgressView: View {
+    @Query(sort: \WorkoutSession.startDate, order: .reverse) private var sessions: [WorkoutSession]
+    @ObservedObject private var entitlements = EntitlementManager.shared
+
+    /// Same free window as History: the last 14 days, unless Pro.
+    private var visibleSessions: [WorkoutSession] {
+        guard !entitlements.isUnlocked(.unlimitedHistory) else { return sessions }
+        let now = Date()
+        return sessions.filter { ProGate.isWithinFreeHistory($0.startDate, now: now) }
+    }
+
+    private var exerciseNames: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for s in visibleSessions {
+            for set in s.sortedSets where seen.insert(set.exerciseName).inserted {
+                out.append(set.exerciseName)
+            }
+        }
+        return out.sorted()
+    }
+
+    var body: some View {
+        List {
+            if exerciseNames.isEmpty {
+                Text("No workouts yet. Log a workout and your progress will show here.")
+                    .foregroundStyle(Color.ffTextSecondary)
+            } else {
+                Section("Exercises") {
+                    ForEach(exerciseNames, id: \.self) { name in
+                        NavigationLink {
+                            ExerciseProgressDetailView(name: name, sessions: visibleSessions)
+                        } label: {
+                            Text(name)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Exercise progress")
+    }
+}
+
+struct ExerciseProgressDetailView: View {
+    let name: String
+    let sessions: [WorkoutSession]
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    private var unit: WeightUnit { profiles.first?.unit ?? .lb }
+
+    private struct SessionSummary {
+        let session: WorkoutSession
+        let sets: [ExerciseSetEntry]
+    }
+
+    /// Sessions that included this exercise, newest first.
+    private var history: [SessionSummary] {
+        sessions.compactMap { s in
+            let sets = s.sortedSets.filter { $0.exerciseName == name }
+            return sets.isEmpty ? nil : SessionSummary(session: s, sets: sets)
+        }
+    }
+
+    /// Heaviest set of each session, oldest first, for the chart.
+    private var topWeights: [(date: Date, weightKg: Double)] {
+        history.reversed().compactMap { item in
+            guard let w = item.sets.compactMap(\.weightKg).max(), w > 0 else { return nil }
+            return (date: item.session.startDate, weightKg: w)
+        }
+    }
+
+    private var bestSet: ExerciseSetEntry? {
+        history.flatMap(\.sets)
+            .filter { ($0.weightKg ?? 0) > 0 }
+            .max { ($0.weightKg ?? 0, $0.reps ?? 0) < ($1.weightKg ?? 0, $1.reps ?? 0) }
+    }
+
+    var body: some View {
+        List {
+            if let best = bestSet, let w = best.weightKg {
+                Section("Heaviest set") {
+                    HStack {
+                        Text("\(weightText(w)) × \(best.reps ?? 0)")
+                            .font(.ff(.headline))
+                        Spacer()
+                        if let date = best.session?.startDate {
+                            Text(date.formatted(date: .abbreviated, time: .omitted))
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    }
+                }
+            }
+            if topWeights.count >= 2 {
+                Section("Top set weight over time") {
+                    Chart(topWeights, id: \.date) { point in
+                        LineMark(x: .value("Date", point.date),
+                                 y: .value("Weight", WeightUnit.display(fromKg: point.weightKg, unit: unit)))
+                        PointMark(x: .value("Date", point.date),
+                                  y: .value("Weight", WeightUnit.display(fromKg: point.weightKg, unit: unit)))
+                    }
+                    .foregroundStyle(Color.ffAccent)
+                    .frame(height: 160)
+                    .accessibilityLabel("Top set weight over time for \(name)")
+                }
+            }
+            Section("Sessions") {
+                ForEach(history, id: \.session.id) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.session.startDate.formatted(date: .abbreviated, time: .omitted))
+                            .font(.ff(.callout, weight: .semibold))
+                        Text(summary(item.sets))
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle(name)
+    }
+
+    private func summary(_ sets: [ExerciseSetEntry]) -> String {
+        guard let top = sets.filter({ ($0.weightKg ?? 0) > 0 })
+            .max(by: { ($0.weightKg ?? 0, $0.reps ?? 0) < ($1.weightKg ?? 0, $1.reps ?? 0) }) else {
+            let most = sets.map { $0.reps ?? 0 }.max() ?? 0
+            return "\(sets.count) sets · best \(most) reps, bodyweight"
+        }
+        return "\(sets.count) sets · top set \(weightText(top.weightKg ?? 0)) × \(top.reps ?? 0)"
+    }
+
+    private func weightText(_ kg: Double) -> String {
+        "\(WeightUnit.display(fromKg: kg, unit: unit).ffRounded) \(unit == .lb ? "lb" : "kg")"
+    }
+}
+
+// MARK: - Starter plan builder
+
+enum PlanExperience: String, CaseIterable {
+    case beginner, someExperience, experienced
+    var displayName: String {
+        switch self {
+        case .beginner: return "New to lifting"
+        case .someExperience: return "Some experience"
+        case .experienced: return "Experienced"
+        }
+    }
+    var maxExercises: Int {
+        switch self {
+        case .beginner: return 4
+        case .someExperience: return 5
+        case .experienced: return 6
+        }
+    }
+    var compoundSets: Int {
+        switch self {
+        case .beginner, .someExperience: return 3
+        case .experienced: return 4
+        }
+    }
+    var accessorySets: Int {
+        switch self {
+        case .beginner: return 2
+        case .someExperience, .experienced: return 3
+        }
+    }
+}
+
+enum PlanEquipment: String, CaseIterable {
+    case fullGym, dumbbells, bodyweightOnly
+    var displayName: String {
+        switch self {
+        case .fullGym: return "Full gym"
+        case .dumbbells: return "Dumbbells"
+        case .bodyweightOnly: return "Bodyweight only"
+        }
+    }
+    /// Equipment values from the exercise database this choice can
+    /// use; nil means everything in a full gym.
+    var allowed: Set<String>? {
+        switch self {
+        case .fullGym: return nil
+        case .dumbbells: return ["Dumbbell", "Bodyweight", "Band"]
+        case .bodyweightOnly: return ["Bodyweight"]
+        }
+    }
+}
+
+/// One meal's share of a day's nutrition plan.
+struct PlanMealSplit: Identifiable {
+    let meal: MealType
+    let calories: Double
+    let protein: Double
+    var id: String { meal.rawValue }
+}
+
+/// A day's nutrition plan: the daily targets plus a simple split
+/// of them across the day's meals. All of it comes from
+/// NutritionMath, so the numbers are the same ones Today shows for
+/// the same goal and pace.
+struct DailyPlanNutrition {
+    let calories: Double
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+    let meals: [PlanMealSplit]
+
+    /// Breakfast a quarter of the day, lunch just under a third,
+    /// dinner a little over a third, snacks the rest — a plain
+    /// split a person can actually follow. Each meal is rounded to
+    /// a friendly number and dinner takes the rounding difference,
+    /// so the meals add up to the daily totals exactly.
+    static func split(calories: Double, protein: Double) -> [PlanMealSplit] {
+        let shares: [(MealType, Double)] = [(.breakfast, 0.25), (.lunch, 0.30),
+                                            (.dinner, 0.35), (.snack, 0.10)]
+        let totalCal = calories.rounded()
+        let totalPro = protein.rounded()
+        var meals = shares.map { (meal, share) in
+            PlanMealSplit(meal: meal,
+                          calories: (totalCal * share / 5).rounded() * 5,
+                          protein: (totalPro * share).rounded())
+        }
+        let calRemainder = totalCal - meals.reduce(0) { $0 + $1.calories }
+        let proRemainder = totalPro - meals.reduce(0) { $0 + $1.protein }
+        if let i = meals.firstIndex(where: { $0.meal == .dinner }) {
+            meals[i] = PlanMealSplit(meal: .dinner,
+                                     calories: meals[i].calories + calRemainder,
+                                     protein: meals[i].protein + proRemainder)
+        }
+        return meals
+    }
+}
+
+/// Builds starter training days from a goal. Each day is a list of
+/// slots; a slot names the exercises to prefer, in order, and the
+/// first one the user's equipment allows wins. If none of the named
+/// exercises fit, any strength exercise from the same muscle group
+/// that fits the equipment is used instead.
+enum PlanBuilder {
+    struct Slot {
+        let group: String
+        let compound: Bool
+        let preferred: [String]
+    }
+
+    struct Day {
+        let name: String
+        let slots: [Slot]
+    }
+
+    static func build(goal: GoalType, daysPerWeek: Int,
+                      experience: PlanExperience,
+                      equipment: PlanEquipment) -> [(name: String, exercises: [TemplateExercise])] {
+        let db = ExerciseDatabase.shared.all
+        let allowed = equipment.allowed
+        func resolve(_ slot: Slot, used: Set<String>) -> ExerciseInfo? {
+            for name in slot.preferred {
+                if let info = db.first(where: { $0.name == name }),
+                   !used.contains(info.name),
+                   allowed?.contains(info.equipment) ?? true {
+                    return info
+                }
+            }
+            return db.first { info in
+                info.muscleGroup == slot.group && info.kind == "strength"
+                    && !used.contains(info.name)
+                    && (allowed?.contains(info.equipment) ?? true)
+            }
+        }
+        return days(daysPerWeek: daysPerWeek).map { day in
+            var used = Set<String>()
+            var exercises: [TemplateExercise] = []
+            for slot in day.slots.prefix(experience.maxExercises) {
+                guard let info = resolve(slot, used: used) else { continue }
+                used.insert(info.name)
+                let setCount = slot.compound ? experience.compoundSets : experience.accessorySets
+                exercises.append(TemplateExercise(
+                    name: info.name, muscleGroup: info.muscleGroup,
+                    sets: Array(repeating: TemplateSet(reps: reps(goal: goal, compound: slot.compound)),
+                                count: setCount)))
+            }
+            return (name: day.name, exercises: exercises)
+        }
+    }
+
+    static func reps(goal: GoalType, compound: Bool) -> Int {
+        switch (goal, compound) {
+        case (.gain, true): return 6
+        case (.gain, false): return 10
+        case (.lose, true): return 10
+        case (.lose, false): return 12
+        default: return compound ? 8 : 12
+        }
+    }
+
+    /// The eating half of a plan, from the same target math the
+    /// rest of the app uses: Mifflin-St Jeor burn, then the goal
+    /// shift at the plan's pace. `rateMagnitude` is kg per week,
+    /// unsigned; NutritionMath applies the direction from the goal.
+    static func nutrition(sex: SexType, age: Int, heightCm: Double,
+                          activity: ActivityLevel, weightKg: Double,
+                          goal: GoalType, rateMagnitude: Double) -> DailyPlanNutrition {
+        let bmr = NutritionMath.bmr(sex: sex, weightKg: weightKg,
+                                    heightCm: heightCm, age: age)
+        let tdee = NutritionMath.tdee(bmr: bmr, level: activity)
+        let t = NutritionMath.dailyTargets(tdee: tdee, goal: goal,
+                                           rateKgPerWeek: rateMagnitude,
+                                           weightKg: weightKg)
+        return DailyPlanNutrition(calories: t.calories, protein: t.protein,
+                                  carbs: t.carbs, fat: t.fat,
+                                  meals: DailyPlanNutrition.split(calories: t.calories,
+                                                                  protein: t.protein))
+    }
+
+    static func days(daysPerWeek: Int) -> [Day] {
+        switch daysPerWeek {
+        case 2:
+            return [fullBody(variant: 0), fullBody(variant: 1)]
+        case 4:
+            return [upper(variant: 0), lower(variant: 0), upper(variant: 1), lower(variant: 1)]
+        case 5:
+            return [push(variant: 0), pull(variant: 0), legs(variant: 0),
+                    upper(variant: 0), lower(variant: 0)]
+        case 6:
+            return [push(variant: 0), pull(variant: 0), legs(variant: 0),
+                    push(variant: 1), pull(variant: 1), legs(variant: 1)]
+        default:
+            return [push(variant: 0), pull(variant: 0), legs(variant: 0)]
+        }
+    }
+
+    private static func push(variant: Int) -> Day {
+        Day(name: variant == 0 ? "Push" : "Push B", slots: [
+            Slot(group: "Chest", compound: true, preferred: variant == 0
+                 ? ["Barbell Bench Press", "Dumbbell Bench Press", "Machine Chest Press", "Push Up"]
+                 : ["Incline Barbell Bench Press", "Incline Dumbbell Bench Press", "Dumbbell Bench Press", "Push Up"]),
+            Slot(group: "Chest", compound: false, preferred: variant == 0
+                 ? ["Cable Fly", "Dumbbell Fly", "Pec Deck Fly", "Incline Dumbbell Bench Press"]
+                 : ["Barbell Bench Press", "Dumbbell Bench Press", "Machine Chest Press", "Push Up"]),
+            Slot(group: "Shoulders", compound: true,
+                 preferred: ["Barbell Overhead Press", "Dumbbell Shoulder Press", "Pike Push Up"]),
+            Slot(group: "Shoulders", compound: false,
+                 preferred: ["Lateral Raise", "Cable Lateral Raise", "Machine Lateral Raise"]),
+            Slot(group: "Triceps", compound: false,
+                 preferred: ["Tricep Pushdown", "Dumbbell Overhead Extension", "Bench Dip", "Tricep Dip"]),
+            Slot(group: "Core", compound: false, preferred: ["Crunch", "Dead Bug"]),
+        ])
+    }
+
+    private static func pull(variant: Int) -> Day {
+        Day(name: variant == 0 ? "Pull" : "Pull B", slots: [
+            Slot(group: "Back", compound: true, preferred: variant == 0
+                 ? ["Deadlift", "Barbell Bent Over Row", "Dumbbell Row", "Seated Cable Row"]
+                 : ["Pull Up", "Lat Pulldown", "Assisted Pull Up", "Dumbbell Row"]),
+            Slot(group: "Back", compound: false,
+                 preferred: ["Seated Cable Row", "Barbell Bent Over Row", "Dumbbell Row", "Machine Row"]),
+            Slot(group: "Back", compound: false,
+                 preferred: ["Lat Pulldown", "Pull Up", "Straight Arm Pulldown"]),
+            Slot(group: "Shoulders", compound: false,
+                 preferred: ["Face Pull", "Cable Rear Delt Fly", "Rear Delt Fly"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Cable Curl"]),
+            Slot(group: "Core", compound: false, preferred: ["Crunch", "Dead Bug"]),
+        ])
+    }
+
+    private static func legs(variant: Int) -> Day {
+        Day(name: variant == 0 ? "Legs" : "Legs B", slots: [
+            Slot(group: "Quadriceps", compound: true, preferred: variant == 0
+                 ? ["Barbell Back Squat", "Leg Press", "Dumbbell Goblet Squat", "Bodyweight Squat"]
+                 : ["Leg Press", "Barbell Back Squat", "Hack Squat", "Dumbbell Goblet Squat", "Bodyweight Squat"]),
+            Slot(group: "Hamstrings", compound: true,
+                 preferred: ["Romanian Deadlift", "Dumbbell Romanian Deadlift", "Deadlift"]),
+            Slot(group: "Quadriceps", compound: false,
+                 preferred: ["Leg Extension", "Walking Lunge", "Bulgarian Split Squat"]),
+            Slot(group: "Hamstrings", compound: false,
+                 preferred: ["Seated Leg Curl", "Lying Leg Curl", "Band Leg Curl", "Sliding Leg Curl"]),
+            Slot(group: "Glutes", compound: false,
+                 preferred: ["Barbell Hip Thrust", "Dumbbell Hip Thrust", "Kettlebell Swing", "Glute Bridge"]),
+            Slot(group: "Calves", compound: false,
+                 preferred: ["Standing Calf Raise", "Seated Calf Raise", "Dumbbell Calf Raise", "Bodyweight Calf Raise"]),
+        ])
+    }
+
+    private static func upper(variant: Int) -> Day {
+        Day(name: variant == 0 ? "Upper Body" : "Upper Body B", slots: [
+            Slot(group: "Chest", compound: true, preferred: variant == 0
+                 ? ["Barbell Bench Press", "Dumbbell Bench Press", "Machine Chest Press", "Push Up"]
+                 : ["Incline Barbell Bench Press", "Incline Dumbbell Bench Press", "Dumbbell Bench Press", "Push Up"]),
+            Slot(group: "Back", compound: true,
+                 preferred: ["Seated Cable Row", "Barbell Bent Over Row", "Dumbbell Row", "Machine Row"]),
+            Slot(group: "Shoulders", compound: false,
+                 preferred: ["Barbell Overhead Press", "Dumbbell Shoulder Press", "Pike Push Up"]),
+            Slot(group: "Back", compound: false,
+                 preferred: ["Lat Pulldown", "Pull Up", "Assisted Pull Up"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Cable Curl"]),
+            Slot(group: "Triceps", compound: false,
+                 preferred: ["Tricep Pushdown", "Dumbbell Overhead Extension", "Bench Dip", "Tricep Dip"]),
+        ])
+    }
+
+    private static func lower(variant: Int) -> Day {
+        let base = legs(variant: variant)
+        return Day(name: variant == 0 ? "Lower Body" : "Lower Body B", slots: base.slots)
+    }
+
+    private static func fullBody(variant: Int) -> Day {
+        if variant == 0 {
+            return Day(name: "Full Body A", slots: [
+                Slot(group: "Quadriceps", compound: true,
+                     preferred: ["Barbell Back Squat", "Leg Press", "Dumbbell Goblet Squat", "Bodyweight Squat"]),
+                Slot(group: "Chest", compound: true,
+                     preferred: ["Barbell Bench Press", "Dumbbell Bench Press", "Machine Chest Press", "Push Up"]),
+                Slot(group: "Back", compound: false,
+                     preferred: ["Seated Cable Row", "Barbell Bent Over Row", "Dumbbell Row"]),
+                Slot(group: "Hamstrings", compound: false,
+                     preferred: ["Romanian Deadlift", "Dumbbell Romanian Deadlift", "Glute Bridge"]),
+                Slot(group: "Core", compound: false, preferred: ["Crunch", "Dead Bug", "Plank"]),
+            ])
+        }
+        return Day(name: "Full Body B", slots: [
+            Slot(group: "Hamstrings", compound: true,
+                 preferred: ["Deadlift", "Romanian Deadlift", "Dumbbell Romanian Deadlift"]),
+            Slot(group: "Shoulders", compound: true,
+                 preferred: ["Barbell Overhead Press", "Dumbbell Shoulder Press", "Pike Push Up"]),
+            Slot(group: "Back", compound: false,
+                 preferred: ["Lat Pulldown", "Pull Up", "Assisted Pull Up"]),
+            Slot(group: "Quadriceps", compound: false,
+                 preferred: ["Walking Lunge", "Bulgarian Split Squat", "Leg Extension"]),
+            Slot(group: "Core", compound: false, preferred: ["Crunch", "Dead Bug", "Plank"]),
+        ])
+    }
+}
+
+struct PlanBuilderView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
+    @State private var goal: GoalType = .maintain
+    @State private var daysPerWeek = 3
+    @State private var experience: PlanExperience = .someExperience
+    @State private var equipment: PlanEquipment = .fullGym
+    @State private var didPrefillGoal = false
+    /// The target as typed: an amount in the user's own unit, and
+    /// the weeks to reach it in. Kept as text so the number can be
+    /// typed exactly, and never overwritten once typed.
+    @State private var targetAmountText = ""
+    @State private var targetWeeks = 4
+    /// Amount entry field width; scales with Dynamic Type (A29) so
+    /// digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var amountFieldWidth: CGFloat = 90
+
+    private var plan: [(name: String, exercises: [TemplateExercise])] {
+        PlanBuilder.build(goal: goal, daysPerWeek: daysPerWeek,
+                          experience: experience, equipment: equipment)
+    }
+
+    private var unit: WeightUnit { profiles.first?.unit ?? .lb }
+    private var unitName: String { unit == .lb ? "lb" : "kg" }
+
+    /// The weight the nutrition math runs on: the latest logged
+    /// weight, else the Health snapshot, else the same fallback
+    /// Today uses.
+    private var currentWeightKg: Double {
+        weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
+    }
+
+    /// The typed target worked out as a weekly pace. `raw` is the
+    /// pace the typed amount and timeframe ask for; `rate` is that
+    /// pace clamped to the range onboarding allows, 0.1 to 1.0 kg
+    /// per week — the pace the plan is actually built at. Nil when
+    /// no usable target is typed (or the goal has no target).
+    private var target: (amountKg: Double, raw: Double, rate: Double)? {
+        guard goal == .lose || goal == .gain,
+              let amount = Double(targetAmountText), amount > 0, targetWeeks > 0
+        else { return nil }
+        let amountKg = WeightUnit.kg(from: amount, unit: unit)
+        let raw = amountKg / Double(targetWeeks)
+        return (amountKg, raw, min(1.0, max(0.1, raw)))
+    }
+
+    /// The pace the plan is built at, as an unsigned kg per week:
+    /// the clamped target pace when a target is typed, else the
+    /// pace already on the profile for this goal, else the pace
+    /// onboarding starts from. Zero for maintain and recomp, whose
+    /// targets do not shift with a pace.
+    private var planRate: Double {
+        if let target { return target.rate }
+        guard goal == .lose || goal == .gain else { return 0 }
+        if let p = profiles.first, p.goal == goal, abs(p.rateKgPerWeek) > 0 {
+            return min(1.0, max(0.1, abs(p.rateKgPerWeek)))
+        }
+        return goal == .lose ? 0.5 : 0.25
+    }
+
+    /// The date the target lands on at the pace the plan uses.
+    private var projectedDate: Date? {
+        guard let target, target.rate > 0 else { return nil }
+        let weeks = target.amountKg / target.rate
+        return Date().addingTimeInterval(weeks * 7 * 24 * 60 * 60)
+    }
+
+    /// The pace and target date in plain words, including when
+    /// the typed pace had to be clamped to the allowed range.
+    private var paceText: String? {
+        guard let target, let date = projectedDate else { return nil }
+        let amount = "\(amountString(WeightUnit.display(fromKg: target.amountKg, unit: unit))) \(unitName)"
+        let weeksWord = targetWeeks == 1 ? "week" : "weeks"
+        let dateText = date.formatted(date: .abbreviated, time: .omitted)
+        let verb = goal == .lose ? "Losing" : "Gaining"
+        if target.raw > 1.0 {
+            return "\(verb) \(amount) in \(targetWeeks) \(weeksWord) is faster than the fastest pace FuelForm uses, about \(rateString(1.0)) a week. At that pace you would reach \(amount) around \(dateText)."
+        }
+        if target.raw < 0.1 {
+            return "\(verb) \(amount) in \(targetWeeks) \(weeksWord) is slower than the slowest pace FuelForm uses, about \(rateString(0.1)) a week. At that pace you would reach \(amount) around \(dateText)."
+        }
+        return "That is about \(rateString(target.rate)) a week. You would reach \(amount) around \(dateText)."
+    }
+
+    private var nutrition: DailyPlanNutrition {
+        let p = profiles.first
+        return PlanBuilder.nutrition(
+            sex: p?.sex ?? .male, age: p?.age ?? 30,
+            heightCm: p?.heightCm ?? 178, activity: p?.activity ?? .moderate,
+            weightKg: currentWeightKg, goal: goal, rateMagnitude: planRate)
+    }
+
+    private func rateString(_ kgPerWeek: Double) -> String {
+        "\(WeightUnit.display(fromKg: kgPerWeek, unit: unit).ffOneDecimal) \(unitName)"
+    }
+
+    /// Whole numbers without a trailing .0, otherwise one decimal.
+    private func amountString(_ value: Double) -> String {
+        value == value.rounded() ? "\(Int(value))" : value.ffOneDecimal
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Your goal") {
+                    Picker("Goal", selection: $goal) {
+                        ForEach(GoalType.allCases, id: \.self) { g in
+                            Text(g.displayName).tag(g)
+                        }
+                    }
+                }
+                if goal == .lose || goal == .gain {
+                    Section("Your target") {
+                        HStack {
+                            Text("Amount to \(goal == .lose ? "lose" : "gain")")
+                            Spacer()
+                            TextField("Amount", text: $targetAmountText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: amountFieldWidth)
+                                .accessibilityLabel("Amount to \(goal == .lose ? "lose" : "gain"), in \(unit == .lb ? "pounds" : "kilograms")")
+                            Text(unitName)
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                        Stepper(value: $targetWeeks, in: 1...52) {
+                            Text("In \(targetWeeks) \(targetWeeks == 1 ? "week" : "weeks")")
+                        }
+                    }
+                }
+                Section("Schedule") {
+                    Stepper(value: $daysPerWeek, in: 2...6) {
+                        Text("\(daysPerWeek) days per week")
+                    }
+                }
+                Section("Experience") {
+                    Picker("Experience", selection: $experience) {
+                        ForEach(PlanExperience.allCases, id: \.self) { e in
+                            Text(e.displayName).tag(e)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+                Section("Equipment") {
+                    Picker("Equipment", selection: $equipment) {
+                        ForEach(PlanEquipment.allCases, id: \.self) { e in
+                            Text(e.displayName).tag(e)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+                Section {
+                    if let paceText {
+                        Text(paceText)
+                            .font(.ff(.subheadline))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    Text("Training days")
+                        .font(.ff(.headline))
+                    ForEach(plan, id: \.name) { day in
+                        HStack {
+                            Text(day.name)
+                            Spacer()
+                            Text("\(day.exercises.count) exercises")
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    }
+                    Text("Eating")
+                        .font(.ff(.headline))
+                    HStack {
+                        Text("Daily target")
+                        Spacer()
+                        Text("\(nutrition.calories.ffRounded) kcal · \(nutrition.protein.ffRounded) g protein")
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    ForEach(nutrition.meals) { m in
+                        HStack {
+                            Text(m.meal.displayName)
+                            Spacer()
+                            Text("about \(m.calories.ffRounded) kcal · \(m.protein.ffRounded) g protein")
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    }
+                } header: {
+                    Text("Your plan")
+                } footer: {
+                    Text("Creating the plan adds the training days as templates in your Workouts list, with weights left blank so you can fill in your own starting weights. It also sets your goal and pace, and the daily calorie and protein targets above become the targets Today uses, replacing any custom targets you set before. You can change any of it later in Profile.")
+                }
+                Section {
+                    FFPrimaryButton(title: "Create plan") { create() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .navigationTitle("Build a plan for you")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .onAppear {
+                if !didPrefillGoal {
+                    didPrefillGoal = true
+                    if let g = profiles.first?.goal { goal = g }
+                }
+                // A sensible starting target, filled in only
+                // while the field is empty — anything typed is
+                // never overwritten.
+                if targetAmountText.isEmpty {
+                    targetAmountText = unit == .lb ? "10" : "5"
+                }
+            }
+        }
+        // Cancel and the Goal picker's value take the tint; keep
+        // it the primary text color so neither renders as green
+        // text on a light backing in light mode (owner's contrast
+        // rule, Dec 6, 2026).
+        .tint(Color.ffTextPrimary)
+    }
+
+    private func create() {
+        let now = Date()
+        for (index, day) in plan.enumerated() where !day.exercises.isEmpty {
+            let t = WorkoutTemplate()
+            t.name = "Plan: \(day.name)"
+            t.exercises = day.exercises
+            // Templates sort by creation date; stagger by a second
+            // so the plan days stay in order in the list.
+            t.createdAt = now.addingTimeInterval(Double(index))
+            context.insert(t)
+        }
+        // The eating half of the plan lives on the profile: the
+        // goal and pace are what Today's target math reads, so the
+        // daily calorie and protein numbers in the preview become
+        // the numbers Today shows, and reopening this builder shows
+        // the same plan again. Any custom calorie or protein
+        // target set before is cleared, so the plan's targets are
+        // the ones in use. The pace is stored the way onboarding
+        // stores it: negative for losing, positive for gaining,
+        // zero for maintain and recomp.
+        if let profile = profiles.first {
+            profile.goalRaw = goal.rawValue
+            profile.rateKgPerWeek = goal == .lose ? -planRate
+                : (goal == .gain ? planRate : 0)
+            profile.calorieTargetOverride = nil
+            profile.proteinTargetOverride = nil
+        }
+        try? context.save()
+        Haptics.success()
+        dismiss()
     }
 }

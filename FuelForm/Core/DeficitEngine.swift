@@ -99,6 +99,18 @@ public enum DeficitEngine {
             estimatedFatLossLb: estimateNet / 3500)
     }
 
+    /// The body-fat equivalent of an energy balance, at the
+    /// standard 3,500 kcal per pound of body fat. Sign follows the
+    /// balance: a positive net (deficit) returns positive fat lost,
+    /// a negative net (surplus) returns negative values — callers
+    /// take the absolute value and word the direction themselves.
+    /// Grams are the same quantity at 453.592 g per pound, so the
+    /// two units can never disagree.
+    public static func fatEquivalent(netKcal: Double) -> (pounds: Double, grams: Double) {
+        let pounds = netKcal / 3500
+        return (pounds, pounds * 453.592)
+    }
+
     /// Projects the full-day burn from the burn so far, given the
     /// fraction of the day's typical burn that has usually elapsed by
     /// now (from the user's history). The fraction is clamped to

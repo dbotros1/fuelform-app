@@ -16,6 +16,8 @@
 	     asking on every upload. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>FuelForm uses Face ID to confirm it is you before a subscription purchase goes ahead.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

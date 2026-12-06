@@ -1,7 +1,9 @@
 import SwiftUI
 import SwiftData
 import VisionKit
+import Vision
 import PhotosUI
+import UIKit
 
 struct NutritionView: View {
     @Environment(\.modelContext) private var context
@@ -131,20 +133,114 @@ struct NutritionView: View {
     }
 }
 
+extension FoodSearchResult {
+    /// A stored custom food as an add-food result, so custom foods
+    /// open in the same amount editor as search results.
+    init(customFood food: CustomFood) {
+        self.init(
+            id: "custom:\(food.id)",
+            name: food.name,
+            brand: food.brand,
+            barcode: food.barcode,
+            per100g: food.per100g,
+            servingDescription: food.servingDescription,
+            servingGrams: food.servingGrams)
+    }
+}
+
 // MARK: - Search + add
 
 struct FoodSearchView: View {
     @Environment(\.dismiss) private var dismiss
+    @Query(sort: \FoodEntry.date, order: .reverse) private var loggedEntries: [FoodEntry]
+    @Query(sort: \CustomFood.name) private var customFoods: [CustomFood]
     @State private var query = ""
     @State private var results: [FoodSearchResult] = []
     @State private var searching = false
     @State private var errorText: String? = nil
     @State private var selected: FoodSearchResult? = nil
 
+    /// One row of the Recent section: the food as an add-food
+    /// result, plus the calories of one serving as last logged,
+    /// which is what the row shows.
+    private struct RecentFood: Identifiable {
+        let result: FoodSearchResult
+        let servingKcal: Double
+        var id: String { result.id }
+    }
+
+    /// The most recently logged foods, newest first, one row per
+    /// food. Water-only logs are not foods and never appear. A tap
+    /// reopens the amount editor for that food.
+    private var recentItems: [RecentFood] {
+        var seen = Set<String>()
+        var items: [RecentFood] = []
+        for entry in loggedEntries {
+            guard !entry.isWaterOnly, !entry.name.isEmpty else { continue }
+            let key = entry.barcode ?? entry.name.lowercased()
+            guard seen.insert(key).inserted else { continue }
+            items.append(recentItem(for: entry))
+            if items.count >= 10 { break }
+        }
+        return items
+    }
+
+    private func recentItem(for entry: FoodEntry) -> RecentFood {
+        // A food saved on the device (quick add, label photo)
+        // carries exact serving data, so prefer it when the
+        // entry's barcode matches one.
+        if let barcode = entry.barcode,
+           let custom = customFoods.first(where: { $0.barcode == barcode }) {
+            let result = FoodSearchResult(customFood: custom)
+            let servingKcal = custom.per100g.calories * ((custom.servingGrams ?? 100) / 100)
+            return RecentFood(result: result, servingKcal: servingKcal)
+        }
+        // A log entry does not keep the food's serving weight, so
+        // the last logged serving becomes the result's serving:
+        // its per-serving nutrients ride as the per-100 g values
+        // with a 100 g serving, which makes the amount editor open
+        // on exactly the amount logged last time.
+        let servings = max(entry.servings, 0.0001)
+        let perServing = entry.nutrients / servings
+        let result = FoodSearchResult(
+            id: "recent:\(entry.id)",
+            name: entry.name,
+            brand: nil,
+            barcode: entry.barcode,
+            per100g: perServing,
+            servingDescription: "As you last logged it",
+            servingGrams: 100)
+        return RecentFood(result: result, servingKcal: perServing.calories)
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 if searching { ProgressView("Searching USDA and Open Food Facts…") }
+                if query.trimmingCharacters(in: .whitespaces).isEmpty && !recentItems.isEmpty {
+                    Section("Recent") {
+                        ForEach(recentItems) { item in
+                            Button { selected = item.result } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.result.name).foregroundStyle(Color.ffTextPrimary)
+                                        Text(item.result.brand ?? item.result.servingDescription ?? "")
+                                            .font(.ff(.footnote))
+                                            .foregroundStyle(Color.ffTextSecondary)
+                                    }
+                                    Spacer()
+                                    Text("\(item.servingKcal.ffRounded) kcal")
+                                        .font(.ff(.footnote))
+                                        .foregroundStyle(Color.ffTextSecondary)
+                                }
+                                // Whole row is the tap target, as
+                                // with the search results below.
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 if let errorText {
                     Text(errorText).foregroundStyle(Color.ffWarning)
                 }
@@ -209,10 +305,106 @@ struct AddFoodView: View {
     @EnvironmentObject private var appState: AppState
     @State private var grams: Double
     @State private var meal: MealType = .lunch
+    @State private var unit: AmountUnit = .grams
+    @State private var amountText: String
+    @FocusState private var amountFocused: Bool
+    /// Typeable amount field width; scales with Dynamic Type (A29)
+    /// so digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var amountFieldWidth: CGFloat = 80
+
+    /// The units the amount editor can work in. Grams stay the
+    /// stored truth underneath; ounces and servings are display
+    /// conversions, so the save math never changes.
+    private enum AmountUnit: String, CaseIterable {
+        case grams, ounces, servings
+        var displayName: String {
+            switch self {
+            case .grams: return "Grams"
+            case .ounces: return "Ounces"
+            case .servings: return "Servings"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .grams: return "g"
+            case .ounces: return "oz"
+            case .servings: return "servings"
+            }
+        }
+    }
 
     init(result: FoodSearchResult) {
         self.result = result
-        _grams = State(initialValue: result.servingGrams ?? 100)
+        let initial = result.servingGrams ?? 100
+        _grams = State(initialValue: initial)
+        _amountText = State(initialValue: "\(Int(initial))")
+    }
+
+    private var servingGrams: Double { result.servingGrams ?? 100 }
+
+    /// Grams in one unit of the selected measure.
+    private var gramsPerUnit: Double {
+        switch unit {
+        case .grams: return 1
+        case .ounces: return 28.349523125
+        case .servings: return servingGrams
+        }
+    }
+
+    private var displayAmount: Double { grams / gramsPerUnit }
+    private var amountStep: Double { unit == .grams ? 5 : 0.25 }
+    private var amountRange: ClosedRange<Double> {
+        switch unit {
+        case .grams: return 1...2000
+        case .ounces: return 0.1...71
+        case .servings: return 0.05...100
+        }
+    }
+
+    /// The stepper works in the selected unit and writes back
+    /// through grams, clamped to the same 1...2000 g the editor
+    /// has always allowed.
+    private var amountBinding: Binding<Double> {
+        Binding(
+            get: { displayAmount },
+            set: { newValue in
+                grams = clampedGrams(newValue * gramsPerUnit)
+                amountText = formatted(displayAmount)
+            })
+    }
+
+    private var stepperLabel: String {
+        switch unit {
+        case .grams: return "\(Int(grams)) g"
+        case .ounces: return "\(formatted(displayAmount)) oz"
+        case .servings: return "\(formatted(displayAmount)) servings"
+        }
+    }
+
+    private func clampedGrams(_ value: Double) -> Double {
+        guard value.isFinite else { return grams }
+        return min(max(value, 1), 2000)
+    }
+
+    /// Up to two decimals, trailing zeros dropped: "150", "5.25",
+    /// "1.5". Grams show as a whole number, as they always have.
+    private func formatted(_ value: Double) -> String {
+        if unit == .grams { return "\(Int(value.rounded()))" }
+        var text = String(format: "%.2f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
+    }
+
+    /// Typing an exact amount works in every unit: the text is
+    /// read as the selected unit and converted back to grams.
+    /// While the user is typing, their text is left alone — it is
+    /// reformatted only when the unit changes, the stepper moves,
+    /// or the field loses focus.
+    private func applyTypedAmount(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let value = Double(trimmed), value > 0 else { return }
+        grams = clampedGrams(value * gramsPerUnit)
     }
 
     private var nutrients: NutrientSet {
@@ -224,10 +416,38 @@ struct AddFoodView: View {
             Form {
                 Section(result.name) {
                     if let brand = result.brand { Text(brand) }
-                    Stepper(value: $grams, in: 1...2000, step: 5) {
-                        Text("\(Int(grams)) g")
+                    Picker("Unit", selection: $unit) {
+                        ForEach(AmountUnit.allCases, id: \.self) { u in
+                            Text(u.displayName).tag(u)
+                        }
                     }
-                    .accessibilityLabel("Amount in grams")
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Amount unit")
+                    .onChange(of: unit) { _, _ in
+                        amountText = formatted(displayAmount)
+                    }
+                    HStack {
+                        Text("Amount")
+                        Spacer()
+                        TextField("Amount", text: $amountText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: amountFieldWidth)
+                            .focused($amountFocused)
+                            .accessibilityLabel("Amount value")
+                            .onChange(of: amountText) { _, newValue in
+                                applyTypedAmount(newValue)
+                            }
+                            .onChange(of: amountFocused) { _, focused in
+                                if !focused { amountText = formatted(displayAmount) }
+                            }
+                        Text(unit.symbol)
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    Stepper(value: amountBinding, in: amountRange, step: amountStep) {
+                        Text(stepperLabel)
+                    }
+                    .accessibilityLabel("Amount in \(unit.displayName.lowercased())")
                     if let s = result.servingDescription {
                         Text(s).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     }
@@ -294,9 +514,17 @@ struct AddFoodView: View {
 
 struct BarcodeScannerView: View {
     @Environment(\.dismiss) private var dismiss
+    @Query(sort: \CustomFood.name) private var customFoods: [CustomFood]
     @State private var found: FoodSearchResult? = nil
     @State private var message: String? = nil
     @State private var looking = false
+    /// The last code no database knew, kept so the label photo
+    /// flow can save its food under that barcode.
+    @State private var labelCode = ""
+    @State private var showLabelPhoto = false
+    /// The food saved from a label photo, handed to the amount
+    /// editor once the label sheet has closed.
+    @State private var pendingResult: FoodSearchResult? = nil
 
     var body: some View {
         NavigationStack {
@@ -312,12 +540,21 @@ struct BarcodeScannerView: View {
                 }
                 if looking { ProgressView("Looking up barcode…") }
                 if let message {
-                    Text(message)
-                        .padding(12)
-                        .background(Color.ffSurface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .padding()
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+                    VStack(spacing: 10) {
+                        Text(message)
+                        if !labelCode.isEmpty {
+                            Button("Photo of label") { showLabelPhoto = true }
+                                .font(.ff(.headline))
+                            Text("Take a photo of the nutrition label and save the food with this barcode.")
+                                .font(.ff(.footnote))
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.ffSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding()
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
             .navigationTitle("Scan barcode")
@@ -327,17 +564,38 @@ struct BarcodeScannerView: View {
                 }
             }
             .sheet(item: $found) { r in AddFoodView(result: r) }
+            .sheet(isPresented: $showLabelPhoto, onDismiss: {
+                if let pendingResult {
+                    found = pendingResult
+                    self.pendingResult = nil
+                }
+            }) {
+                LabelPhotoView(barcode: labelCode) { result in
+                    pendingResult = result
+                }
+            }
         }
     }
 
     private func lookup(_ code: String) async {
         guard !looking else { return }
+        // A food saved on the device (quick add, label photo)
+        // carries its barcode, so the next scan of the same
+        // package finds it here without any network lookup.
+        if let custom = customFoods.first(where: { $0.barcode == code }) {
+            found = FoodSearchResult(customFood: custom)
+            message = nil
+            labelCode = ""
+            return
+        }
         looking = true
         do {
             found = try await FoodAPI.lookupBarcode(code)
             message = nil
+            labelCode = ""
         } catch {
             message = "That barcode is not in Open Food Facts or USDA yet. Try search, or create a custom food."
+            labelCode = code
         }
         looking = false
     }
@@ -376,6 +634,559 @@ struct ScannerRepresentable: UIViewControllerRepresentable {
                     onCode(value)
                 }
             }
+        }
+    }
+}
+
+// MARK: - Label photo (barcode not found)
+
+/// The values one label read produces. Everything printed on a
+/// nutrition label is per serving, so that is what the fields of
+/// LabelPhotoView hold.
+struct LabelValues {
+    var name: String? = nil
+    var servingDescription: String? = nil
+    var servingGrams: Double? = nil
+    var perServing: NutrientSet = NutrientSet()
+    /// The nutrients the read actually found printed on the
+    /// label. A nutrient missing here was not on the label (or
+    /// could not be read) and stays 0 in `perServing`;
+    /// LabelPhotoView prefills only the found ones and leaves
+    /// the rest empty for typing rather than showing a guess.
+    var foundFields: Set<LabelField> = []
+}
+
+/// One nutrient a label read can find, used to say which of
+/// LabelValues' numbers actually came off the label.
+enum LabelField: Hashable {
+    case calories, protein, carbs, fat, fiber, sugar, sodium
+}
+
+/// Reads nutrition facts from a photo of a label.
+///
+/// The read runs entirely on device: Vision's text recognition
+/// (VNRecognizeTextRequest at the accurate level) pulls the
+/// printed lines off the photo, and LabelTextParser reads the
+/// standard Nutrition Facts fields out of those lines. No
+/// network, and the parse is deterministic — the same photo
+/// always reads the same way. LabelPhotoView prefills its
+/// fields from whatever this returns, and only with the fields
+/// the read actually found.
+enum LabelReader {
+    static func readLabel(from imageData: Data) async -> LabelValues? {
+        guard let lines = await recognizeLines(in: imageData) else { return nil }
+        return LabelTextParser.parse(lines)
+    }
+
+    /// Runs text recognition over the photo and returns the
+    /// recognized lines, top candidate only, in reading order.
+    /// Nil when the data is not a readable image or recognition
+    /// fails outright.
+    private static func recognizeLines(in imageData: Data) async -> [String]? {
+        guard let image = UIImage(data: imageData),
+              let cgImage = image.cgImage else { return nil }
+        let orientation = CGImagePropertyOrientation(image.imageOrientation)
+        return await Task.detached(priority: .userInitiated) { () -> [String]? in
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.recognitionLanguages = ["en-US"]
+            let handler = VNImageRequestHandler(cgImage, orientation: orientation, options: [:])
+            do {
+                try handler.perform([request])
+            } catch {
+                return nil
+            }
+            let observations = request.results ?? []
+            let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+            return lines.isEmpty ? nil : lines
+        }.value
+    }
+}
+
+/// Reads the standard Nutrition Facts fields out of recognized
+/// label lines.
+///
+/// First match wins for every field, which is what "prefer the
+/// per serving column" comes down to: on a two-column label
+/// the per serving value is printed first on the line, and a
+/// second, per container block lower on the label never
+/// overwrites the per serving one. Each value is read starting
+/// from its own field name, so a second field recognized onto
+/// the same line is never read as this field's value. A field
+/// that is not found stays out of `foundFields` entirely —
+/// never estimated from other fields.
+private enum LabelTextParser {
+    static func parse(_ rawLines: [String]) -> LabelValues? {
+        let lines = rawLines
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+
+        var values = LabelValues()
+        var found: Set<LabelField> = []
+
+        for (index, line) in lines.enumerated() {
+            let lower = line.lowercased()
+
+            // Serving size: "Serving size 1 bar (60g)". The
+            // description is kept as printed; the gram weight
+            // comes from the weight printed with it. ("Servings
+            // per container" never matches: it has no "size".)
+            if values.servingDescription == nil,
+               let captured = firstCapture(pattern: "serving\\s*size[:\\s]+(.+)$", in: line) {
+                let description = captured.trimmingCharacters(in: .whitespaces)
+                if !description.isEmpty {
+                    values.servingDescription = description
+                    values.servingGrams = servingWeight(in: description)
+                }
+                continue
+            }
+
+            // Calories: "Calories 230". A two-column label
+            // prints "Calories 230 460"; the first number is
+            // the per serving one. The old "Calories from fat"
+            // line is not the calorie count.
+            if !found.contains(.calories), lower.contains("calories"),
+               !lower.contains("from fat") {
+                if let tail = tail(afterKeyword: "calories", in: line),
+                   let number = firstNumber(in: tail) {
+                    values.perServing.calories = number
+                    found.insert(.calories)
+                } else if index + 1 < lines.count,
+                          let number = wholeLineNumber(lines[index + 1]) {
+                    // The big calorie number sometimes recognizes
+                    // as a line of its own under the word.
+                    values.perServing.calories = number
+                    found.insert(.calories)
+                }
+            }
+
+            // Total fat: "Total Fat 8g 10%". Saturated and trans
+            // fat are their own lines and contain no "total
+            // fat", so they are never read as the total. Plain
+            // "Fat" at the start of a line is the older form.
+            if !found.contains(.fat),
+               let grams = unitValue(afterAnyOf: ["total fat", "^fat\\b"], in: line, unit: "g") {
+                values.perServing.fat = grams
+                found.insert(.fat)
+            }
+
+            // Sodium: "Sodium 160mg 7%". A label that prints
+            // sodium in grams (some non-US labels) is converted
+            // to the milligrams NutrientSet stores.
+            if !found.contains(.sodium), lower.contains("sodium") {
+                if let mg = unitValue(afterAnyOf: ["sodium"], in: line, unit: "mg") {
+                    values.perServing.sodium = mg
+                    found.insert(.sodium)
+                } else if let grams = unitValue(afterAnyOf: ["sodium"], in: line, unit: "g") {
+                    values.perServing.sodium = grams * 1000
+                    found.insert(.sodium)
+                }
+            }
+
+            // Total carbohydrate: "Total Carbohydrate 37g
+            // 13%", also printed "Total Carbohydrates" or just
+            // "Carbohydrate".
+            if !found.contains(.carbs),
+               let grams = unitValue(afterAnyOf: ["carbohydrate", "total carbs"], in: line, unit: "g") {
+                values.perServing.carbs = grams
+                found.insert(.carbs)
+            }
+
+            // Dietary fiber: "Dietary Fiber 4g 14%", also
+            // spelled "Dietary Fibre" or just "Fiber".
+            if !found.contains(.fiber),
+               let grams = unitValue(afterAnyOf: ["fiber|fibre"], in: line, unit: "g") {
+                values.perServing.fiber = grams
+                found.insert(.fiber)
+            }
+
+            // Total sugars: "Total Sugars 12g". The "Includes
+            // 10g Added Sugars" line under it is not the total:
+            // a line whose only sugar mention is the added one
+            // is skipped, and where both print on one recognized
+            // line the value at "Total Sugars" is read first,
+            // which is the total.
+            if !found.contains(.sugar),
+               lower.contains("total sugar") || !lower.contains("added"),
+               let grams = unitValue(afterAnyOf: ["total sugars?", "sugars?"], in: line, unit: "g") {
+                values.perServing.sugar = grams
+                found.insert(.sugar)
+            }
+
+            // Protein: "Protein 3g".
+            if !found.contains(.protein),
+               let grams = unitValue(afterAnyOf: ["protein"], in: line, unit: "g") {
+                values.perServing.protein = grams
+                found.insert(.protein)
+            }
+        }
+
+        // Some labels print the energy only as "230 kcal" (an
+        // "Energy" line). Take that before giving up on
+        // calories.
+        if !found.contains(.calories) {
+            for line in lines {
+                if let captured = firstCapture(pattern: "(\\d[\\d,]*(?:\\.\\d+)?)\\s*kcal", in: line),
+                   let number = number(captured) {
+                    values.perServing.calories = number
+                    found.insert(.calories)
+                    break
+                }
+            }
+        }
+
+        values.foundFields = found
+        // Nothing read at all — not even a serving size — is
+        // the old nil: the view falls back to typing by hand.
+        guard !found.isEmpty || values.servingDescription != nil else { return nil }
+        return values
+    }
+
+    // MARK: - Line pieces
+
+    /// The gram weight of one serving, from the serving line:
+    /// the parenthesized weight when printed ("1 bar (60g)"),
+    /// otherwise a gram amount in the description itself
+    /// ("100g"). A volume in parentheses ("1 cup (240ml)") is
+    /// not a weight and does not count.
+    private static func servingWeight(in description: String) -> Double? {
+        if let captured = firstCapture(pattern: "\\((\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:g|grams?)\\)", in: description) {
+            return number(captured)
+        }
+        return unitValue(in: description, unit: "g")
+    }
+
+    /// The first number printed with the given unit at or after
+    /// the first of the keyword patterns. Reading from the
+    /// field's own name onward keeps a second field recognized
+    /// onto the same line from being read as this field's
+    /// value.
+    private static func unitValue(afterAnyOf patterns: [String], in line: String, unit: String) -> Double? {
+        for pattern in patterns {
+            if let tail = tail(afterKeyword: pattern, in: line),
+               let value = unitValue(in: tail, unit: unit) {
+                return value
+            }
+        }
+        return nil
+    }
+
+    /// The part of the line starting at the first match of the
+    /// pattern, or nil when the pattern is not on the line.
+    private static func tail(afterKeyword pattern: String, in line: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let nsLine = line as NSString
+        guard let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { return nil }
+        return nsLine.substring(from: match.range.location)
+    }
+
+    /// The first number printed with a gram or milligram unit
+    /// in the text ("8g", "160mg") whose unit is the one asked
+    /// for. This is the value a nutrient line is read by: the
+    /// daily-value percent at the end of the line carries no
+    /// unit, so it is never picked up, and on a two-column
+    /// label the per serving value is printed first.
+    private static func unitValue(in text: String, unit: String) -> Double? {
+        guard let regex = try? NSRegularExpression(
+            pattern: "(\\d[\\d,]*(?:\\.\\d+)?)\\s*(mg|grams?|g)\\b",
+            options: [.caseInsensitive]
+        ) else { return nil }
+        let nsText = text as NSString
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+            let tokenUnit = nsText.substring(with: match.range(at: 2)).lowercased()
+            let normalized = tokenUnit == "mg" ? "mg" : "g"
+            guard normalized == unit else { continue }
+            return number(nsText.substring(with: match.range(at: 1)))
+        }
+        return nil
+    }
+
+    /// The first bare number in the text, for the one field
+    /// printed without a unit: calories.
+    private static func firstNumber(in text: String) -> Double? {
+        guard let captured = firstCapture(pattern: "(\\d[\\d,]*(?:\\.\\d+)?)", in: text) else { return nil }
+        return number(captured)
+    }
+
+    /// The number when a whole line is just a number.
+    private static func wholeLineNumber(_ line: String) -> Double? {
+        guard let captured = firstCapture(pattern: "^(\\d[\\d,]*(?:\\.\\d+)?)$", in: line) else { return nil }
+        return number(captured)
+    }
+
+    /// The first capture group of the first match of a pattern,
+    /// or nil.
+    private static func firstCapture(pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let nsText = text as NSString
+        guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: nsText.length)),
+              match.numberOfRanges > 1 else { return nil }
+        return nsText.substring(with: match.range(at: 1))
+    }
+
+    /// A printed number as a Double; thousands separators come
+    /// out first ("1,050" reads as 1050).
+    private static func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: ""))
+    }
+}
+
+struct LabelPhotoView: View {
+    let barcode: String
+    /// Called with the saved food as an add-food result when the
+    /// user saves; the scanner then opens the amount editor so
+    /// the food can be logged straight away.
+    let onSaved: (FoodSearchResult) -> Void
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var photoItem: PhotosPickerItem? = nil
+    @State private var photoData: Data? = nil
+    @State private var showCamera = false
+    @State private var reading = false
+    @State private var readNote: String? = nil
+    @State private var name = ""
+    @State private var serving = ""
+    @State private var servingGramsText = ""
+    @State private var calories = ""
+    @State private var protein = ""
+    @State private var carbs = ""
+    @State private var fat = ""
+    @State private var fiber = ""
+    @State private var sugar = ""
+    @State private var sodium = ""
+    @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+    /// Numeric entry field width; scales with Dynamic Type (A29)
+    /// so digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
+
+    /// A photo or any typed value must never vanish silently:
+    /// leaving with input present asks first (the same pattern as
+    /// the custom food editor's discard confirmation).
+    private var hasUnsavedInput: Bool {
+        photoData != nil
+            || ![name, serving, servingGramsText, calories, protein,
+                 carbs, fat, fiber, sugar, sodium]
+                .allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Label photo") {
+                    if let photoData, let image = UIImage(data: photoData) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 220)
+                            .accessibilityLabel("Nutrition label photo")
+                    }
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label(photoData == nil ? "Choose a photo" : "Choose a different photo",
+                              systemImage: "photo")
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button {
+                            showCamera = true
+                        } label: {
+                            Label("Take a photo", systemImage: "camera")
+                        }
+                    }
+                    if reading {
+                        ProgressView("Reading the label…")
+                    } else if let readNote {
+                        Text(readNote)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+                Section("Food") {
+                    TextField("Name", text: $name)
+                    TextField("Serving, as printed (e.g. 1 bar (60 g))", text: $serving)
+                    numField("Serving weight in g, if printed", $servingGramsText)
+                }
+                Section("Per serving, as printed") {
+                    numField("Calories (kcal)", $calories)
+                    numField("Protein (g)", $protein)
+                    numField("Carbs (g)", $carbs)
+                    numField("Fat (g)", $fat)
+                    numField("Fiber (g)", $fiber)
+                    numField("Sugar (g)", $sugar)
+                    numField("Sodium (mg)", $sodium)
+                }
+                if let saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(Color.ffWarning)
+                    }
+                }
+                Section {
+                    FFPrimaryButton(title: "Save food") { save() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    Text("The food is saved with this barcode, so the next scan of the package finds it here.")
+                        .font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            .navigationTitle("Food from label")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
+                }
+            }
+            .confirmationDialog("Discard this food?", isPresented: $confirmDiscard) {
+                Button("Discard food", role: .destructive) { dismiss() }
+                Button("Keep editing") {}
+            } message: {
+                Text("The label details you entered will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        photoData = data
+                        await applyRead()
+                    }
+                }
+            }
+            .sheet(isPresented: $showCamera) {
+                CameraImagePicker { data in
+                    photoData = data
+                    Task { await applyRead() }
+                }
+            }
+        }
+    }
+
+    private func numField(_ label: String, _ binding: Binding<String>) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField("0", text: binding)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: numFieldWidth)
+                .accessibilityLabel(label)
+        }
+    }
+
+    /// Runs the label read over the chosen photo and prefills
+    /// the fields with whatever it finds. Only the fields the
+    /// read actually found are filled; the rest stay empty for
+    /// typing. When the read finds nothing at all, a note says
+    /// so plainly.
+    private func applyRead() async {
+        guard let photoData else { return }
+        reading = true
+        if let values = await LabelReader.readLabel(from: photoData) {
+            if let readName = values.name, !readName.isEmpty { name = readName }
+            if let readServing = values.servingDescription, !readServing.isEmpty { serving = readServing }
+            if let grams = values.servingGrams, grams > 0 { servingGramsText = "\(Int(grams))" }
+            if values.foundFields.contains(.calories) { calories = "\(Int(values.perServing.calories))" }
+            if values.foundFields.contains(.protein) { protein = "\(values.perServing.protein)" }
+            if values.foundFields.contains(.carbs) { carbs = "\(values.perServing.carbs)" }
+            if values.foundFields.contains(.fat) { fat = "\(values.perServing.fat)" }
+            if values.foundFields.contains(.fiber) { fiber = "\(values.perServing.fiber)" }
+            if values.foundFields.contains(.sugar) { sugar = "\(values.perServing.sugar)" }
+            if values.foundFields.contains(.sodium) { sodium = "\(Int(values.perServing.sodium))" }
+            readNote = "Check the numbers against the label before saving."
+        } else {
+            readNote = "The numbers could not be read from this photo. Type them from the label."
+        }
+        reading = false
+    }
+
+    /// Parses one numeric field. Empty means 0; anything else must
+    /// be a real non-negative number (the custom food editor's
+    /// rule: a typo must never silently become a 0-calorie food).
+    private func parseField(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return 0 }
+        guard let value = Double(trimmed), value >= 0 else { return nil }
+        return value
+    }
+
+    private func save() {
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            saveError = "Give the food a name first."
+            return
+        }
+        guard let cal = parseField(calories), let pro = parseField(protein),
+              let carb = parseField(carbs), let fatV = parseField(fat),
+              let fib = parseField(fiber), let sug = parseField(sugar),
+              let sod = parseField(sodium), let grams = parseField(servingGramsText) else {
+            saveError = "Check the numbers. Every field must be a number, or left empty for 0."
+            return
+        }
+        saveError = nil
+        let perServing = NutrientSet(calories: cal, protein: pro, carbs: carb,
+                                     fat: fatV, fiber: fib, sugar: sug, sodium: sod)
+        // Custom foods store nutrients per 100 g. With a printed
+        // serving weight the conversion is exact; without one, the
+        // label serving itself becomes the stored serving, so one
+        // serving in the amount editor always matches the label.
+        let food = CustomFood()
+        food.name = name.trimmingCharacters(in: .whitespaces)
+        food.barcode = barcode
+        let servingText = serving.trimmingCharacters(in: .whitespaces)
+        food.servingDescription = servingText.isEmpty ? "1 serving" : servingText
+        if grams > 0 {
+            food.servingGrams = grams
+            food.setPer100g(perServing * (100 / grams))
+        } else {
+            food.servingGrams = 100
+            food.setPer100g(perServing)
+        }
+        context.insert(food)
+        try? context.save()
+        Haptics.success()
+        onSaved(FoodSearchResult(customFood: food))
+        dismiss()
+    }
+}
+
+/// Camera capture for the label photo, for devices with a
+/// camera. The library path (PhotosPicker) stays available
+/// either way.
+struct CameraImagePicker: UIViewControllerRepresentable {
+    let onImage: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImage: onImage, dismiss: { dismiss() })
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onImage: (Data) -> Void
+        let dismissPicker: () -> Void
+        init(onImage: @escaping (Data) -> Void, dismiss: @escaping () -> Void) {
+            self.onImage = onImage
+            self.dismissPicker = dismiss
+        }
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage,
+               let data = image.jpegData(compressionQuality: 0.8) {
+                onImage(data)
+            }
+            dismissPicker()
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            dismissPicker()
         }
     }
 }

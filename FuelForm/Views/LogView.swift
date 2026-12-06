@@ -6,9 +6,16 @@ struct LogView: View {
     /// Icon column in the log rows; scales with Dynamic Type (A29)
     /// so the row symbols grow with the text beside them.
     @ScaledMetric(relativeTo: .body) private var iconColumnWidth: CGFloat = 28
+    @Environment(\.modelContext) private var context
+    @Query(sort: \SavedMeal.createdAt, order: .reverse) private var savedMeals: [SavedMeal]
+    @Query(sort: \Recipe.name) private var recipes: [Recipe]
     @State private var showSearch = false
     @State private var showScanner = false
     @State private var showWeight = false
+    @State private var showQuickAdd = false
+    /// Confirmation line for the one-tap meal section, cleared a
+    /// few seconds after each log.
+    @State private var addedMessage: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -19,6 +26,42 @@ struct LogView: View {
                     }
                     logRow("Scan barcode", "Packaged foods", "barcode.viewfinder") {
                         showScanner = true
+                    }
+                    logRow("Quick add", "Type calories and macros", "square.and.pencil") {
+                        showQuickAdd = true
+                    }
+                }
+                if !savedMeals.isEmpty || !recipes.isEmpty {
+                    Section("Meals and recipes") {
+                        if let addedMessage {
+                            // Accent checkmark, primary text: the
+                            // whole line in the accent lime could
+                            // not be read on the light row in light
+                            // mode (owner's contrast rule, Dec 6,
+                            // 2026) — the same split the rows in
+                            // this view already use.
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Color.ffAccent)
+                                Text(addedMessage)
+                                    .foregroundStyle(Color.ffTextPrimary)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                        ForEach(savedMeals, id: \.id) { m in
+                            mealRow(name: m.name,
+                                    detail: "\(m.items.count) items",
+                                    kcal: m.totalNutrients.calories) {
+                                logSavedMeal(m)
+                            }
+                        }
+                        ForEach(recipes, id: \.id) { r in
+                            mealRow(name: r.name,
+                                    detail: "1 serving",
+                                    kcal: r.perServing.calories) {
+                                logRecipe(r)
+                            }
+                        }
                     }
                 }
                 Section("Body") {
@@ -31,6 +74,75 @@ struct LogView: View {
             .sheet(isPresented: $showSearch) { FoodSearchView() }
             .sheet(isPresented: $showScanner) { BarcodeScannerView() }
             .sheet(isPresented: $showWeight) { LogWeightView() }
+            .sheet(isPresented: $showQuickAdd) { QuickAddView() }
+        }
+    }
+
+    /// One tap logs the meal or recipe for today — no editor, no
+    /// detour. The confirmation line in the section says what was
+    /// added; a wrong tap can be deleted from the Nutrition tab.
+    private func mealRow(name: String, detail: String, kcal: Double,
+                         action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.ff(.headline))
+                        .foregroundStyle(Color.ffTextPrimary)
+                    Text(detail).font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+                Spacer()
+                Text("\(kcal.ffRounded) kcal")
+                    .foregroundStyle(Color.ffTextSecondary)
+                Image(systemName: "plus.circle.fill")
+                    .foregroundStyle(Color.ffAccent)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(name) to today")
+    }
+
+    private func logSavedMeal(_ m: SavedMeal) {
+        let now = Date()
+        for item in m.items {
+            let e = FoodEntry()
+            e.date = now
+            e.dayStart = Calendar.current.startOfDay(for: now)
+            e.mealRaw = m.mealRaw
+            e.name = item.name
+            e.servings = item.servings
+            e.setNutrients(item.nutrients * item.servings)
+            e.source = "meal"
+            context.insert(e)
+        }
+        finishMealLog(name: m.name)
+    }
+
+    private func logRecipe(_ r: Recipe) {
+        let now = Date()
+        let e = FoodEntry()
+        e.date = now
+        e.dayStart = Calendar.current.startOfDay(for: now)
+        // The recipe screen's own default meal, so a one-tap log
+        // files the recipe the same way a visit there would.
+        e.mealRaw = MealType.dinner.rawValue
+        e.name = r.name
+        e.servings = 1
+        e.setNutrients(r.perServing)
+        e.source = "recipe"
+        context.insert(e)
+        finishMealLog(name: r.name)
+    }
+
+    private func finishMealLog(name: String) {
+        try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
+        Haptics.success()
+        let message = "\(name) added to today."
+        addedMessage = message
+        Task {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if addedMessage == message { addedMessage = nil }
         }
     }
 
@@ -63,7 +175,7 @@ struct QuickLogSheet: View {
     @State private var target: QuickTarget? = nil
 
     private enum QuickTarget: Identifiable {
-        case search, scanner, weight, water
+        case search, scanner, weight, water, quickAdd
         var id: Int { hashValue }
     }
 
@@ -72,6 +184,7 @@ struct QuickLogSheet: View {
             List {
                 Button("Search foods") { target = .search }
                 Button("Scan barcode") { target = .scanner }
+                Button("Quick add") { target = .quickAdd }
                 Button("Add water (250 ml)") { target = .water }
                 Button("Log weight") { target = .weight }
             }
@@ -87,9 +200,183 @@ struct QuickLogSheet: View {
                 case .scanner: BarcodeScannerView()
                 case .weight: LogWeightView()
                 case .water: WaterLogView()
+                case .quickAdd: QuickAddView()
                 }
             }
         }
+        // This is the sheet the floating plus button opens, and
+        // the owner's original report (Dec 6, 2026): every row and
+        // the Close button took the tab tint, the accent lime, and
+        // rendered as green text on the sheet's light backing in
+        // light mode — unreadable. The owner's rule: green text
+        // only on a black or dark backing. A List's backing cannot
+        // be darkened reliably, so the tint in this sheet is the
+        // primary text color, which reads in both modes.
+        .tint(Color.ffTextPrimary)
+    }
+}
+
+// MARK: - Quick add
+
+/// The fastest manual entry: a name and the macro numbers for
+/// the amount eaten, saved in seconds — no search, no scan.
+/// Saving logs the food for today and keeps it as a custom food
+/// (one serving = the amount entered), so it can be logged again
+/// from Custom foods or the Recent list.
+struct QuickAddView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+    @State private var name = ""
+    @State private var calories = ""
+    @State private var protein = ""
+    @State private var carbs = ""
+    @State private var fat = ""
+    @State private var fiber = ""
+    @State private var meal: MealType = .lunch
+    @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+    /// Double-tap guard: one tap, one entry.
+    @State private var saved = false
+    /// Numeric entry field width; scales with Dynamic Type (A29)
+    /// so digits never clip at large text sizes.
+    @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
+
+    /// Typed values must never vanish silently: leaving with
+    /// input present asks first (the same pattern as the weight
+    /// logger's discard confirmation).
+    private var hasUnsavedInput: Bool {
+        ![name, calories, protein, carbs, fat, fiber]
+            .allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("What did you eat?", text: $name)
+                }
+                Section("For the amount you ate") {
+                    numField("Calories (kcal)", $calories)
+                    numField("Protein (g)", $protein)
+                    numField("Carbs (g)", $carbs)
+                    numField("Fat (g)", $fat)
+                    numField("Fiber (g, optional)", $fiber)
+                }
+                Section {
+                    Picker("Meal", selection: $meal) {
+                        ForEach(MealType.allCases, id: \.self) { m in
+                            Text(m.displayName).tag(m)
+                        }
+                    }
+                }
+                if let saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(Color.ffWarning)
+                    }
+                }
+                Section {
+                    FFPrimaryButton(title: "Add to \(meal.displayName)") { save() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    Text("The food is kept in your custom foods, so you can log it again without typing the numbers.")
+                        .font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            .navigationTitle("Quick add")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if hasUnsavedInput { confirmDiscard = true } else { dismiss() }
+                    }
+                }
+            }
+            .confirmationDialog("Discard this entry?", isPresented: $confirmDiscard) {
+                Button("Discard entry", role: .destructive) { dismiss() }
+                Button("Keep editing") {}
+            } message: {
+                Text("The food you entered will be lost.")
+            }
+            .interactiveDismissDisabled(hasUnsavedInput)
+        }
+        // Cancel, the Meal picker's value, and the dialog's
+        // buttons take the tint; keep it the primary text color so
+        // none of them render as green text on a light backing in
+        // light mode (owner's contrast rule, Dec 6, 2026).
+        .tint(Color.ffTextPrimary)
+    }
+
+    private func numField(_ label: String, _ binding: Binding<String>) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField("0", text: binding)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: numFieldWidth)
+                .accessibilityLabel(label)
+        }
+    }
+
+    /// Parses one numeric field. Empty means 0; anything else must
+    /// be a real non-negative number (the custom food editor's
+    /// rule: a typo must never silently become a 0-calorie food).
+    private func parseField(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return 0 }
+        guard let value = Double(trimmed), value >= 0 else { return nil }
+        return value
+    }
+
+    private func save() {
+        guard !saved else { return }
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            saveError = "Give the food a name first."
+            return
+        }
+        guard let cal = parseField(calories), let pro = parseField(protein),
+              let carb = parseField(carbs), let fatV = parseField(fat),
+              let fib = parseField(fiber) else {
+            saveError = "Check the numbers. Every field must be a number, or left empty for 0."
+            return
+        }
+        guard cal > 0 || pro > 0 || carb > 0 || fatV > 0 else {
+            saveError = "Enter at least the calories, or one macro, before saving."
+            return
+        }
+        saved = true
+        saveError = nil
+        let nutrients = NutrientSet(calories: cal, protein: pro, carbs: carb,
+                                    fat: fatV, fiber: fib)
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+        // Keep the food for next time: one custom-food serving is
+        // exactly the amount entered here (stored per 100 g with a
+        // 100 g serving, so the numbers carry over unchanged).
+        let custom = CustomFood()
+        custom.name = trimmedName
+        custom.servingDescription = "1 serving"
+        custom.servingGrams = 100
+        custom.setPer100g(nutrients)
+        context.insert(custom)
+        let now = Date()
+        let e = FoodEntry()
+        e.date = now
+        e.dayStart = Calendar.current.startOfDay(for: now)
+        e.mealRaw = meal.rawValue
+        e.name = trimmedName
+        e.servings = 1
+        e.setNutrients(nutrients)
+        e.source = "typed"
+        context.insert(e)
+        try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
+        Haptics.success()
+        Task {
+            await appState.health.saveFood(calories: nutrients.calories, protein: nutrients.protein,
+                                           carbs: nutrients.carbs, fat: nutrients.fat, date: now)
+        }
+        dismiss()
     }
 }
 
@@ -139,6 +426,11 @@ struct WaterLogView: View {
                 }
             }
         }
+        // Cancel takes the tint; keep it the primary text color so
+        // it reads on the light bar in light mode (owner's
+        // contrast rule, Dec 6, 2026). The slider keeps its own
+        // explicit accent tint — a filled track, not text.
+        .tint(Color.ffTextPrimary)
     }
 }
 
@@ -203,6 +495,11 @@ struct LogWeightView: View {
             }
             .interactiveDismissDisabled(hasUnsavedInput)
         }
+        // Cancel and the dialog's buttons take the tint; keep it
+        // the primary text color so none of them render as green
+        // text on a light backing in light mode (owner's contrast
+        // rule, Dec 6, 2026).
+        .tint(Color.ffTextPrimary)
     }
 
     private func save() {

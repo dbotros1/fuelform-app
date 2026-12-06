@@ -897,13 +897,26 @@ struct WeeklyReportView: View {
     }
 }
 
-/// Reminder settings. Both reminders are off by default, the times
+/// Reminder settings. All reminders are off by default, the times
 /// are the user's, and notification permission is requested only
-/// when a toggle is turned on — never at first launch.
+/// when a toggle is turned on — never at first launch. The daily
+/// and weekly settings live on the profile; the water and
+/// affirmation settings live in user defaults, with the same
+/// off-by-default rule.
 struct RemindersView: View {
     @Bindable var profile: UserProfile
     @Environment(\.modelContext) private var context
     @ObservedObject private var reminders = ReminderManager.shared
+
+    @AppStorage("ff.waterReminderEnabled") private var waterEnabled = false
+    @AppStorage("ff.waterReminderStartHour") private var waterStartHour = 8
+    @AppStorage("ff.waterReminderStartMinute") private var waterStartMinute = 0
+    @AppStorage("ff.waterReminderEndHour") private var waterEndHour = 21
+    @AppStorage("ff.waterReminderEndMinute") private var waterEndMinute = 0
+    @AppStorage("ff.waterReminderIntervalHours") private var waterIntervalHours = 2
+    @AppStorage("ff.affirmationEnabled") private var affirmationEnabled = false
+    @AppStorage("ff.affirmationHour") private var affirmationHour = 7
+    @AppStorage("ff.affirmationMinute") private var affirmationMinute = 30
 
     private var dailyToggle: Binding<Bool> {
         Binding(
@@ -971,6 +984,96 @@ struct RemindersView: View {
             })
     }
 
+    private func applyWater() {
+        reminders.applyWaterReminders(
+            enabled: waterEnabled,
+            startHour: waterStartHour, startMinute: waterStartMinute,
+            endHour: waterEndHour, endMinute: waterEndMinute,
+            intervalHours: waterIntervalHours)
+    }
+
+    private var waterToggle: Binding<Bool> {
+        Binding(
+            get: { waterEnabled },
+            set: { newValue in
+                if newValue {
+                    Task {
+                        if await reminders.requestAuthorization() {
+                            waterEnabled = true
+                            applyWater()
+                        }
+                    }
+                } else {
+                    waterEnabled = false
+                    applyWater()
+                }
+            })
+    }
+
+    private func timeBinding(hour: Binding<Int>, minute: Binding<Int>,
+                             onChange: @escaping () -> Void) -> Binding<Date> {
+        Binding(
+            get: {
+                var components = DateComponents()
+                components.hour = hour.wrappedValue
+                components.minute = minute.wrappedValue
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { newValue in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                hour.wrappedValue = components.hour ?? 8
+                minute.wrappedValue = components.minute ?? 0
+                onChange()
+            })
+    }
+
+    private var waterStartTime: Binding<Date> {
+        timeBinding(hour: Binding(get: { waterStartHour }, set: { waterStartHour = $0 }),
+                    minute: Binding(get: { waterStartMinute }, set: { waterStartMinute = $0 }),
+                    onChange: applyWater)
+    }
+
+    private var waterEndTime: Binding<Date> {
+        timeBinding(hour: Binding(get: { waterEndHour }, set: { waterEndHour = $0 }),
+                    minute: Binding(get: { waterEndMinute }, set: { waterEndMinute = $0 }),
+                    onChange: applyWater)
+    }
+
+    private var waterInterval: Binding<Int> {
+        Binding(get: { waterIntervalHours },
+                set: { waterIntervalHours = $0; applyWater() })
+    }
+
+    private func applyAffirmation() {
+        reminders.applyAffirmationReminder(
+            enabled: affirmationEnabled,
+            hour: affirmationHour, minute: affirmationMinute)
+    }
+
+    private var affirmationToggle: Binding<Bool> {
+        Binding(
+            get: { affirmationEnabled },
+            set: { newValue in
+                if newValue {
+                    Task {
+                        if await reminders.requestAuthorization() {
+                            affirmationEnabled = true
+                            applyAffirmation()
+                        }
+                    }
+                } else {
+                    affirmationEnabled = false
+                    applyAffirmation()
+                }
+            })
+    }
+
+    private var affirmationTime: Binding<Date> {
+        timeBinding(hour: Binding(get: { affirmationHour }, set: { affirmationHour = $0 }),
+                    minute: Binding(get: { affirmationMinute }, set: { affirmationMinute = $0 }),
+                    onChange: applyAffirmation)
+    }
+
     var body: some View {
         Form {
             Section("Daily logging reminder") {
@@ -986,6 +1089,29 @@ struct RemindersView: View {
                 Text("Sundays at 6 PM, when your weekly report is ready.")
                     .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
+            Section("Water reminders") {
+                Toggle("Remind me to drink water", isOn: waterToggle)
+                if waterEnabled {
+                    DatePicker("From", selection: waterStartTime, displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: waterEndTime, displayedComponents: .hourAndMinute)
+                    Picker("Every", selection: waterInterval) {
+                        Text("1 hour").tag(1)
+                        Text("2 hours").tag(2)
+                        Text("3 hours").tag(3)
+                        Text("4 hours").tag(4)
+                    }
+                }
+                Text("Short reminders through the day, between the times you set. Off unless you turn it on.")
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+            }
+            Section("Daily affirmation") {
+                Toggle("Send a daily affirmation", isOn: affirmationToggle)
+                if affirmationEnabled {
+                    DatePicker("Time", selection: affirmationTime, displayedComponents: .hourAndMinute)
+                }
+                Text("One calm line a day, at the time you pick. Off unless you turn it on.")
+                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+            }
             if reminders.authorization == .denied {
                 Section {
                     Text("Notifications are turned off for FuelForm. To allow them, open the Settings app, choose FuelForm, then Notifications.")
@@ -994,7 +1120,12 @@ struct RemindersView: View {
             }
         }
         .navigationTitle("Reminders")
-        .task { await reminders.refreshAuthorization() }
+        .task {
+            await reminders.refreshAuthorization()
+            // Affirmations are scheduled a set number of days ahead;
+            // opening this screen tops the schedule back up.
+            if affirmationEnabled { applyAffirmation() }
+        }
     }
 }
 

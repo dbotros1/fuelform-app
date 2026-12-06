@@ -131,6 +131,24 @@ struct OnboardingView: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    // The whole row must be the hit area. With
+                    // .buttonStyle(.plain) inside a List, hit
+                    // testing follows the label's drawn content:
+                    // the empty middle of the row and the trailing
+                    // space where the checkmark sits on the selected
+                    // row are not tappable, so on a real device most
+                    // of an unselected row swallows the tap and the
+                    // selection never changes (user report, Dec 6,
+                    // 2026: only the selected row, "Maintain",
+                    // responded). The frame makes the label span the
+                    // row and contentShape makes all of it tappable.
+                    // The vertical padding is part of the label, so
+                    // the full height of the bar selects too: the
+                    // owner's rule is that tapping any part of a
+                    // goal bar selects that goal.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("onboarding.goal.\(g.rawValue)")

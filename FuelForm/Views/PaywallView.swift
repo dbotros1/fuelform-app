@@ -1,5 +1,6 @@
 import SwiftUI
 import StoreKit
+import LocalAuthentication
 
 /// FuelForm Pro paywall. Shown after onboarding (once) and whenever
 /// a free user taps a Pro feature. Calm by design: both plans side by
@@ -13,6 +14,11 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedProductID: String = EntitlementResolver.yearlyProductID
     @State private var purchasing = false
+    /// Set when the pre-purchase identity check stops a purchase
+    /// (cancelled, not confirmed, or unavailable on this device).
+    /// Shown as a calm inline line under the subscribe button; the
+    /// purchase is never started in those cases.
+    @State private var authMessage: String?
     /// The header flame is a display icon; it keeps its design size
     /// and scales with Dynamic Type relative to largeTitle (A29).
     @ScaledMetric(relativeTo: .largeTitle) private var headerIconSize: CGFloat = 34
@@ -167,6 +173,7 @@ struct PaywallView: View {
         let isYearly = product.id == EntitlementResolver.yearlyProductID
         return Button {
             selectedProductID = product.id
+            authMessage = nil
             Haptics.tap()
         } label: {
             HStack(spacing: 12) {
@@ -230,14 +237,37 @@ struct PaywallView: View {
             FFPrimaryButton(title: purchasing ? "Working" : primaryButtonTitle) {
                 guard let product = selectedProduct, !purchasing else { return }
                 purchasing = true
+                authMessage = nil
                 Task {
-                    let outcome = await entitlements.purchase(product)
-                    purchasing = false
-                    if outcome == .success { dismiss() }
+                    // Identity first: Face ID (or the device
+                    // passcode when biometrics are unavailable)
+                    // must confirm before StoreKit sees the tap.
+                    switch await Self.checkIdentity() {
+                    case .confirmed:
+                        let outcome = await entitlements.purchase(product)
+                        purchasing = false
+                        if outcome == .success { dismiss() }
+                    case .cancelled:
+                        purchasing = false
+                        authMessage = "The identity check was cancelled, so the purchase did not go ahead. Nothing was charged."
+                    case .failed:
+                        purchasing = false
+                        authMessage = "The identity check did not confirm it was you, so the purchase did not go ahead. Nothing was charged."
+                    case .unavailable:
+                        purchasing = false
+                        authMessage = "This device has no Face ID or passcode set up, so the purchase did not go ahead. Set one up in Settings, then try again."
+                    }
                 }
             }
             .disabled(selectedProduct == nil || purchasing)
             .opacity(selectedProduct == nil ? 0.5 : 1)
+
+            if let authMessage {
+                Text(authMessage)
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .multilineTextAlignment(.center)
+            }
 
             if case .pending = entitlements.purchasePhase {
                 Text("Your purchase is waiting for approval. Pro turns on as soon as it is approved.")
@@ -310,6 +340,60 @@ struct PaywallView: View {
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
                     .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    // MARK: - Identity check before purchase
+
+    /// Outcome of the pre-purchase identity check. Anything other
+    /// than `confirmed` stops the purchase before StoreKit is
+    /// involved, so a cancelled or failed check never charges.
+    private enum IdentityCheck {
+        case confirmed
+        case cancelled
+        case failed
+        case unavailable
+    }
+
+    /// Confirms the person holding the device before a purchase.
+    /// Face ID (biometrics) is tried first; when the device has no
+    /// biometrics available or they are locked out, the check
+    /// falls back to the device passcode instead of blocking the
+    /// purchase outright. `unavailable` means the device has
+    /// neither biometrics nor a passcode set up.
+    private static func checkIdentity() async -> IdentityCheck {
+        let reason = "Confirm it is you before subscribing"
+        let biometrics = LAContext()
+        if biometrics.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) {
+            return await evaluate(biometrics,
+                                  policy: .deviceOwnerAuthenticationWithBiometrics,
+                                  reason: reason)
+        }
+        let passcode = LAContext()
+        if passcode.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) {
+            return await evaluate(passcode,
+                                  policy: .deviceOwnerAuthentication,
+                                  reason: reason)
+        }
+        return .unavailable
+    }
+
+    private static func evaluate(_ context: LAContext,
+                                 policy: LAPolicy,
+                                 reason: String) async -> IdentityCheck {
+        await withCheckedContinuation { continuation in
+            context.evaluatePolicy(policy, localizedReason: reason) { success, error in
+                if success {
+                    continuation.resume(returning: .confirmed)
+                } else if let laError = error as? LAError,
+                          laError.code == .userCancel
+                            || laError.code == .systemCancel
+                            || laError.code == .appCancel {
+                    continuation.resume(returning: .cancelled)
+                } else {
+                    continuation.resume(returning: .failed)
+                }
             }
         }
     }

@@ -162,6 +162,29 @@ struct TodayView: View {
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                 }
+                // The same balance as the big number, in fat terms.
+                // Shown only once a burn result exists: before that,
+                // the deficit on screen is still the zero-burn
+                // placeholder, and a fat number would pretend to be
+                // final. The week line converts the week summary's
+                // own fat estimate back through the same helper, so
+                // it always agrees with the "This week" card.
+                if burn != nil {
+                    let todayFat = DeficitEngine.fatEquivalent(netKcal: net)
+                    Text(net >= 0
+                         ? "That is about \(String(format: "%.2f", abs(todayFat.pounds))) lb of fat today (\(abs(todayFat.grams).ffRounded) g)."
+                         : "That is about \(String(format: "%.2f", abs(todayFat.pounds))) lb over today (\(abs(todayFat.grams).ffRounded) g).")
+                        .font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
+                    if let s = weekSummary, s.days > 0 {
+                        let weekFat = DeficitEngine.fatEquivalent(netKcal: s.estimatedFatLossLb * 3500)
+                        Text(s.estimatedFatLossLb >= 0
+                             ? "Last 7 days: about \(String(format: "%.2f", abs(weekFat.pounds))) lb of fat (\(abs(weekFat.grams).ffRounded) g)."
+                             : "Last 7 days: about \(String(format: "%.2f", abs(weekFat.pounds))) lb over (\(abs(weekFat.grams).ffRounded) g).")
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
                 if let label = burn?.sourceLabel {
                     Text("Burn source: \(label)")
                         .font(.ff(.footnote, weight: .medium))
