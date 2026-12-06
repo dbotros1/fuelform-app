@@ -632,13 +632,13 @@ final class AdversarialAuditTests: XCTestCase {
     func testAdaptiveClampHoldsAtExtremeInputs() {
         let wild = NutritionMath.adaptiveAdjustment(
             currentTarget: 2200, avgDailyIntake: 10000,
-            observedWeightChangeKgPerWeek: -5, goal: .lose, rateKgPerWeek: 0.5)
+            observedWeightChangeKgPerWeek: -5, goal: .lose, rateKgPerWeek: 0.5, unit: .kg)
         XCTAssertLessThanOrEqual(abs(wild.newTarget - 2200), 150.001)
         XCTAssertGreaterThanOrEqual(wild.newTarget, 1200)
 
         let zeroIntake = NutritionMath.adaptiveAdjustment(
             currentTarget: 1300, avgDailyIntake: 0,
-            observedWeightChangeKgPerWeek: 5, goal: .gain, rateKgPerWeek: 0.25)
+            observedWeightChangeKgPerWeek: 5, goal: .gain, rateKgPerWeek: 0.25, unit: .kg)
         XCTAssertLessThanOrEqual(abs(zeroIntake.newTarget - 1300), 150.001)
         XCTAssertGreaterThanOrEqual(zeroIntake.newTarget, 1200)
     }

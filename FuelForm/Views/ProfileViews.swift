@@ -394,12 +394,21 @@ struct GoalsEditorView: View {
                 }
                 if profile.goal != .maintain {
                     HStack {
-                        Text("Rate (kg/week)")
+                        // The rate is stored in kg per week but
+                        // shown and typed in the user's own unit,
+                        // like every other weight in the app.
+                        Text("Rate (\(profile.unit == .lb ? "lb" : "kg")/week)")
                         Spacer()
                         TextField("0.5", value: Binding(
-                            get: { abs(profile.rateKgPerWeek) },
+                            get: {
+                                // Rounded to two decimals so a
+                                // pounds user sees 1.1, not the raw
+                                // conversion of the stored kg value.
+                                (WeightUnit.display(fromKg: abs(profile.rateKgPerWeek), unit: profile.unit) * 100).rounded() / 100
+                            },
                             set: {
-                                profile.rateKgPerWeek = profile.goal == .lose ? -abs($0) : abs($0)
+                                let kg = WeightUnit.kg(from: abs($0), unit: profile.unit)
+                                profile.rateKgPerWeek = profile.goal == .lose ? -kg : kg
                                 try? context.save()
                             }),
                                   format: .number)
@@ -502,7 +511,8 @@ struct GoalsEditorView: View {
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: targets.calories, avgDailyIntake: avgIntake,
             observedWeightChangeKgPerWeek: weeklyChange,
-            goal: profile.goal, rateKgPerWeek: abs(profile.rateKgPerWeek))
+            goal: profile.goal, rateKgPerWeek: abs(profile.rateKgPerWeek),
+            unit: profile.unit)
         suggestion = (result.newTarget, result.explanation)
     }
 }
@@ -677,6 +687,7 @@ struct DeveloperView: View {
 struct TrendsView: View {
     @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
     @Query(sort: \MeasurementEntry.date, order: .reverse) private var measurements: [MeasurementEntry]
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
     @State private var range: Int = 30
     @State private var measureKind = "waist"
@@ -689,6 +700,8 @@ struct TrendsView: View {
     private var effectiveRange: Int {
         entitlements.isUnlocked(.unlimitedHistory) ? range : min(range, ProGate.freeHistoryDays)
     }
+
+    private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
     private var smoothed: [(date: Date, kg: Double)] {
         let cutoff = Calendar.current.date(byAdding: .day, value: -effectiveRange, to: Date()) ?? Date()
@@ -737,9 +750,15 @@ struct TrendsView: View {
                 }
                 if smoothed.count > 1 {
                     Chart(smoothed, id: \.date) { point in
-                        LineMark(x: .value("Date", point.date), y: .value("Weight kg", point.kg))
+                        // Stored in kg; the axis shows the user's
+                        // own unit, converted at display time.
+                        LineMark(x: .value("Date", point.date),
+                                 y: .value(unit == .lb ? "Weight lb" : "Weight kg",
+                                           WeightUnit.display(fromKg: point.kg, unit: unit)))
                             .foregroundStyle(Color.ffAccent)
-                        PointMark(x: .value("Date", point.date), y: .value("Weight kg", point.kg))
+                        PointMark(x: .value("Date", point.date),
+                                  y: .value(unit == .lb ? "Weight lb" : "Weight kg",
+                                            WeightUnit.display(fromKg: point.kg, unit: unit)))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
                     .frame(height: 180)
@@ -879,13 +898,14 @@ struct WeeklyReportView: View {
                   let last = weights.last, first.id != last.id else { return nil }
             return last.weightKg - first.weightKg
         }()
+        let unit = profiles.first?.unit ?? .lb
         return List {
             Section("Last 7 days") {
                 row("Average calories", daysLogged > 0 ? "\(avgCal.ffRounded) kcal" : "—")
                 row("Days logged", "\(daysLogged) of 7")
                 row("Protein target hit", "\(proteinHits) of \(max(proteinDays.count, proteinByDay.count)) days")
                 row("Workouts completed", "\(weekWorkouts.count)")
-                row("Weight change", weightChange.map { "\($0 >= 0 ? "+" : "")\($0.ffOneDecimal) kg" } ?? "—")
+                row("Weight change", weightChange.map { "\($0 >= 0 ? "+" : "")\(WeightUnit.display(fromKg: $0, unit: unit).ffOneDecimal) \(unit == .lb ? "lb" : "kg")" } ?? "—")
                 row("Sleep (last night)", sleepAvg.map { "\($0.ffOneDecimal) h" } ?? "Connect Apple Health")
             }
         }

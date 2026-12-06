@@ -736,7 +736,11 @@ struct WorkoutInsightsView: View {
                         .foregroundStyle(Color.ffTextSecondary)
                 } else {
                     Chart(weekVolume, id: \.group) { item in
-                        BarMark(x: .value("Volume kg", item.volume),
+                        // Totals are summed in kg; the axis shows
+                        // the user's own unit, converted at
+                        // display time.
+                        BarMark(x: .value(unit == .lb ? "Volume lb" : "Volume kg",
+                                          WeightUnit.display(fromKg: item.volume, unit: unit)),
                                 y: .value("Muscle group", item.group))
                             .foregroundStyle(Color.ffAccent)
                     }

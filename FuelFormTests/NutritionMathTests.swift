@@ -142,7 +142,7 @@ final class NutritionMathTests: XCTestCase {
         // Change from 2500 is -430, clamped to -150 -> 2350.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2500, avgDailyIntake: 2400,
-            observedWeightChangeKgPerWeek: -0.2, goal: .lose, rateKgPerWeek: 0.5
+            observedWeightChangeKgPerWeek: -0.2, goal: .lose, rateKgPerWeek: 0.5, unit: .kg
         )
         XCTAssertEqual(result.newTarget, 2350, accuracy: 0.01)
         XCTAssertTrue(result.explanation.contains("2,400"))
@@ -155,7 +155,7 @@ final class NutritionMathTests: XCTestCase {
         // Change from 2800 is +365, clamped to +150 -> 2950.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2800, avgDailyIntake: 3000,
-            observedWeightChangeKgPerWeek: 0.1, goal: .gain, rateKgPerWeek: 0.25
+            observedWeightChangeKgPerWeek: 0.1, goal: .gain, rateKgPerWeek: 0.25, unit: .kg
         )
         XCTAssertEqual(result.newTarget, 2950, accuracy: 0.01)
         XCTAssertTrue(result.explanation.contains("2,950"))
@@ -167,7 +167,7 @@ final class NutritionMathTests: XCTestCase {
         // Desired = 2070 - 550 = 1520; change from 2000 is -480 -> clamp -150 -> 1850.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2000, avgDailyIntake: 2400,
-            observedWeightChangeKgPerWeek: 0.3, goal: .lose, rateKgPerWeek: 0.5
+            observedWeightChangeKgPerWeek: 0.3, goal: .lose, rateKgPerWeek: 0.5, unit: .kg
         )
         XCTAssertEqual(result.newTarget, 1850, accuracy: 0.01)
         XCTAssertLessThan(result.newTarget, 2000)
@@ -177,7 +177,7 @@ final class NutritionMathTests: XCTestCase {
         // Intake 2600, no weight change -> estimated TDEE 2600 = current target.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2600, avgDailyIntake: 2600,
-            observedWeightChangeKgPerWeek: 0, goal: .maintain, rateKgPerWeek: 0
+            observedWeightChangeKgPerWeek: 0, goal: .maintain, rateKgPerWeek: 0, unit: .kg
         )
         XCTAssertEqual(result.newTarget, 2600, accuracy: 0.01)
     }
@@ -187,7 +187,7 @@ final class NutritionMathTests: XCTestCase {
         // Change from 1250 clamps to -150 -> 1100, then the floor lifts it to 1200.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 1250, avgDailyIntake: 1500,
-            observedWeightChangeKgPerWeek: 0.5, goal: .lose, rateKgPerWeek: 0.5
+            observedWeightChangeKgPerWeek: 0.5, goal: .lose, rateKgPerWeek: 0.5, unit: .kg
         )
         XCTAssertEqual(result.newTarget, 1200, accuracy: 0.01)
     }
@@ -197,7 +197,7 @@ final class NutritionMathTests: XCTestCase {
         // Change from 2300 is -75, inside the +-150 band -> 2225 exactly.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2300, avgDailyIntake: 2500,
-            observedWeightChangeKgPerWeek: 0, goal: .lose, rateKgPerWeek: 0.25
+            observedWeightChangeKgPerWeek: 0, goal: .lose, rateKgPerWeek: 0.25, unit: .kg
         )
         XCTAssertEqual(result.newTarget, 2225, accuracy: 0.01)
     }

@@ -91,12 +91,17 @@ public enum NutritionMath {
     /// (7700 kcal per kg, spread over 7 days). The new target is that TDEE
     /// shifted toward the goal rate, but it may move at most 150 kcal from
     /// the current target in one week and never below 1200 kcal.
+    ///
+    /// - Parameter unit: the user's weight unit. The math is unchanged;
+    ///   only the explanation is worded in this unit, with the observed
+    ///   change converted from kg per week.
     public static func adaptiveAdjustment(
         currentTarget: Double,
         avgDailyIntake: Double,
         observedWeightChangeKgPerWeek: Double,
         goal: GoalType,
-        rateKgPerWeek: Double
+        rateKgPerWeek: Double,
+        unit: WeightUnit
     ) -> (newTarget: Double, explanation: String) {
         // Non-finite inputs must never reach the Int() conversion in
         // formatWholeNumber (Int(NaN) traps). Treat them as "no
@@ -124,8 +129,8 @@ public enum NutritionMath {
         change = min(150, max(-150, change))
         let newTarget = max(1200, currentTarget + change)
 
-        let changeText = String(format: "%.1f", observedWeightChangeKgPerWeek)
-        let explanation = "Your weight changed \(changeText) kg per week on about "
+        let changeText = formatRate(WeightUnit.display(fromKg: observedWeightChangeKgPerWeek, unit: unit))
+        let explanation = "Your weight changed \(changeText) \(unit == .lb ? "lb" : "kg") per week on about "
             + "\(formatWholeNumber(avgDailyIntake)) calories a day, so your target moves to "
             + "\(formatWholeNumber(newTarget))."
         return (newTarget: newTarget, explanation: explanation)
@@ -161,6 +166,18 @@ public enum NutritionMath {
     }
 
     // MARK: - Formatting
+
+    /// Formats a per-week rate with up to two decimals and no trailing
+    /// zeros, the same trimmed style the views use for paces: 1.5
+    /// renders "1.5", 0.25 renders "0.25", -0.44 renders "-0.44". A
+    /// value that rounds to zero never renders as "-0".
+    private static func formatRate(_ value: Double) -> String {
+        var s = String(format: "%.2f", value)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        if s == "-0" { s = "0" }
+        return s
+    }
 
     /// Formats a number rounded to a whole value with thousands separators,
     /// e.g. 2400 -> "2,400". Done by hand so it does not depend on locale.

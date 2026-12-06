@@ -155,29 +155,71 @@ struct OnboardingView: View {
                 .accessibilityAddTraits(selected == g ? .isSelected : [])
             }
             if selected == .lose || selected == .gain {
+                // The pace is stored in kg per week, but it is
+                // shown and stepped in the user's own unit: pounds
+                // per week for a pounds user, on a quarter-pound
+                // grid, so the number on screen is always the
+                // number that gets stored (owner report, Dec 6,
+                // 2026: the screen showed "0.9 kg per week" to a
+                // pounds user). A kg user keeps the 0.05 grid.
+                let unit = profile.unit
+                let paceStep = unit == .lb ? 0.25 : 0.05
+                let paceDisplay = (WeightUnit.display(fromKg: abs(profile.rateKgPerWeek), unit: unit) / paceStep).rounded() * paceStep
+                let paceRange = unit == .lb ? 0.25...2.25 : 0.1...1.0
                 Section("How fast?") {
                     HStack {
-                        Text("\(abs(profile.rateKgPerWeek).ffOneDecimal) kg per week")
+                        Text("\(paceText(paceDisplay)) \(unit == .lb ? "lb" : "kg") per week")
                         Spacer()
                         Stepper("", value: Binding(
-                            get: { abs(profile.rateKgPerWeek) },
+                            get: { paceDisplay },
                             set: {
-                                profile.rateKgPerWeek = selected == .lose ? -$0 : $0
+                                // Convert the displayed pace back to
+                                // kg exactly, clamped to the allowed
+                                // range, so what he sees is what is
+                                // stored.
+                                let kg = min(1.0, max(0.1, WeightUnit.kg(from: $0, unit: unit)))
+                                profile.rateKgPerWeek = selected == .lose ? -kg : kg
                                 // Same write-through rule as the goal
                                 // tap above: commit the rate now, not
                                 // at the end of onboarding.
                                 try? context.save()
                             }),
-                                in: 0.1...1.0, step: 0.05)
+                                in: paceRange, step: paceStep)
                         .labelsHidden()
                     }
-                    Text("Half a kilo a week is a strong, sustainable pace for most people.")
+                    Text(paceCaption(displayPace: paceDisplay, unit: unit))
                         .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .onAppear { if goalSelection == nil { goalSelection = profile.goal } }
+    }
+
+    /// A pace value with up to two decimals and no trailing
+    /// zeros: 2 renders "2", 1.5 renders "1.5", 1.25 renders
+    /// "1.25". Quarter-pound steps need the second decimal; a
+    /// one-decimal format would show 1.25 as "1.2" while the
+    /// stepper holds 1.25.
+    private func paceText(_ value: Double) -> String {
+        var s = String(format: "%.2f", value)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s
+    }
+
+    /// The caption under the pace stepper describes the pace
+    /// actually selected, tiered by its size. Tiers are judged on
+    /// the kg pace the display value converts back to, so both
+    /// units land in the same tiers.
+    private func paceCaption(displayPace: Double, unit: WeightUnit) -> String {
+        let kg = WeightUnit.kg(from: displayPace, unit: unit)
+        switch kg {
+        case ...0.25: return "A gentle pace that is easy to keep up."
+        case ...0.5: return "A steady pace most people can keep up."
+        case ...0.75: return "A strong, sustainable pace for most people."
+        default: return "The fastest pace FuelForm uses. It takes real commitment."
+        }
     }
 
     // MARK: - Step 2: weight
