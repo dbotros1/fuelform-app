@@ -362,6 +362,20 @@ struct ExercisePickerView: View {
                             Text(info.equipment).font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
+                        // The whole row is the tap target, not just
+                        // its texts: with the plain style the empty
+                        // middle of the row (the Spacer) is not
+                        // hit-testable, so a tap there did nothing —
+                        // the same bug build 38 fixed in
+                        // FoodSearchView. On the largest iPhone the
+                        // row's centre falls in that gap, so every
+                        // centre tap landed on dead space and the
+                        // picker never dismissed (builds 43–45,
+                        // largest iPhone only; build 45's recordings
+                        // show both the first tap and the conditional
+                        // retry tap landing with the keyboard already
+                        // down and the picker never moving).
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
