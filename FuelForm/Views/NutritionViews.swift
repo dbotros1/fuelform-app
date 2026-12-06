@@ -685,13 +685,13 @@ enum LabelReader {
     private static func recognizeLines(in imageData: Data) async -> [String]? {
         guard let image = UIImage(data: imageData),
               let cgImage = image.cgImage else { return nil }
-        let orientation = CGImagePropertyOrientation(image.imageOrientation)
+        let orientation = CGImagePropertyOrientation(rawValue: UInt32(image.imageOrientation.rawValue)) ?? .up
         return await Task.detached(priority: .userInitiated) { () -> [String]? in
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
             request.recognitionLanguages = ["en-US"]
-            let handler = VNImageRequestHandler(cgImage, orientation: orientation, options: [:])
+            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
             do {
                 try handler.perform([request])
             } catch {
