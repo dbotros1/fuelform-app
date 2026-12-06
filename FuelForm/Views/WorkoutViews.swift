@@ -58,9 +58,6 @@ struct WorkoutsView: View {
                             liveDraft = LiveDraft.repeatLast(from: last)
                         }
                     }
-                    startRow("Build a plan for you", systemImage: "list.bullet.clipboard") {
-                        showPlanBuilder = true
-                    }
                 }
                 Section("Templates") {
                     ForEach(templates, id: \.id) { t in
@@ -90,6 +87,24 @@ struct WorkoutsView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+                // The plan builder sits below Templates on purpose.
+                // It launched in the Dec 6, 2026 batch as a third
+                // row in the start section above, and at the
+                // largest Dynamic Type those three stacked rows
+                // each grow to two text lines, which pushes the
+                // whole Templates section past the first screen —
+                // a List only realizes rows near the visible
+                // region, so the templates were not in the
+                // accessibility tree until scrolled to (build 49's
+                // AccessibilityUITests failure). Starting and
+                // repeating stay on top as the primary actions;
+                // the plan builder is a secondary start path and
+                // keeps its own card here.
+                Section {
+                    startRow("Build a plan for you", systemImage: "list.bullet.clipboard") {
+                        showPlanBuilder = true
                     }
                 }
                 Section("Insights") {
