@@ -170,6 +170,19 @@ final class OnboardingGoalUITests: XCTestCase {
         // snapshot log both show 'Goal, Maintain' applied).
         let pickerAfter = revealGoalPicker(app, showing: "Maintain",
                                            "the Goals editor must show the goal picker after changing it")
+        // Build 40: the re-query alone was not enough. Its wait
+        // found the picker as it re-materialized (~1.2 s of polls
+        // in the activity log) while the menu dismissal rebuilt
+        // the form (Rate row removed, targets recomputed), and
+        // the immediate read caught that transient snapshot with
+        // an empty label — the recording's final frames show the
+        // editor settled on Goal = Maintain, 2765 kcal. Wait for
+        // the label itself to settle before reading it; the
+        // assertion below remains the verdict if it never does.
+        let labelSettled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "Maintain"),
+            object: pickerAfter)
+        _ = XCTWaiter().wait(for: [labelSettled], timeout: 10)
         let changedText = (pickerAfter.value as? String) ?? pickerAfter.label
         XCTAssertTrue(changedText.contains("Maintain"),
                       "the picker must show Maintain after changing it, shows: \(changedText)")

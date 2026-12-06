@@ -188,8 +188,20 @@ final class FoodSearchUITests: XCTestCase {
         }
         XCTAssertGreaterThan(entryKcal, 0)
 
-        // The meal picker defaults to Lunch on this screen.
+        // The meal picker defaults to Lunch on this screen. The
+        // Add button sits in the form's last section, below the
+        // Meal picker; build 40's failure hierarchy shows the
+        // form at 0% scroll ("2 pages") with the Meal row as the
+        // last materialized cell — a SwiftUI Form does not create
+        // the rows below the fold, so the button is not in the
+        // tree until the form is scrolled. Scroll it into the
+        // tree the same way PhotoLog scrolls to Save estimate.
         let addButton = app.buttons["Add to Lunch"]
+        var addSwipes = 0
+        while !addButton.exists && addSwipes < 8 {
+            app.swipeUp()
+            addSwipes += 1
+        }
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
         addButton.tap()
 
