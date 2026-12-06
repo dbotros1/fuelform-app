@@ -72,31 +72,50 @@ final class FoodSearchUITests: XCTestCase {
                       "the search sheet must present its search field")
     }
 
-    /// Leaves the search sheet, back to the Log tab. While the
-    /// search is active, the navigation bar belongs to the search
-    /// field: the toolbar's own Cancel is not in the tree, and the
-    /// only Cancel is the search bar's — tapping it deactivates
-    /// the search and brings the toolbar (and its Cancel) back.
-    /// So dismissal can take two Cancel taps, one per state; a
-    /// single unconditional tap misses whenever the first state
-    /// is the one on screen. If neither Cancel is offered, the
-    /// sheet still dismisses interactively — drag it down.
+    /// Leaves the search sheet, back to the Log tab.
+    /// Build 42's failure hierarchy is decisive about how this
+    /// sheet dismisses on this OS: there is NO "Cancel" button
+    /// anywhere in the tree (zero occurrences in the build 41,
+    /// build 42 early, and build 42 failure hierarchies) and no
+    /// "Search foods" navigation bar either — the sheet's only
+    /// dismissal control is the 'close' button (the ✕ beside the
+    /// search field). The old helper only ever tried Cancel
+    /// buttons and fallbacks gated on that navigation bar, so
+    /// after a successful add it never dismissed the sheet at
+    /// all: build 42's activity log shows the Cancel poll running
+    /// the full 3 s timeout, the sheet absorbing the Nutrition
+    /// tab tap, and the after-total read finding no "N kcal"
+    /// text (line 232). So: tap 'close' first, keep a Cancel
+    /// attempt for states that offer one, drag down if the field
+    /// is still up, and finally assert the sheet is actually
+    /// gone — the callers' "Search foods" existence check passes
+    /// vacuously while the sheet is up, because the Log screen
+    /// sits in the tree underneath it.
     private func dismissSearch(_ app: XCUIApplication) {
+        let field = app.searchFields.firstMatch
+        func sheetGone(timeout: TimeInterval) -> Bool {
+            let gone = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "exists == false"),
+                object: field)
+            return XCTWaiter.wait(for: [gone], timeout: timeout) == .completed
+        }
+        let close = app.buttons["close"]
+        if close.waitForExistence(timeout: 3) {
+            close.tap()
+            if sheetGone(timeout: 3) { return }
+        }
         let cancel = app.buttons["Cancel"]
         if cancel.waitForExistence(timeout: 3) {
             cancel.tap()
+            if sheetGone(timeout: 3) { return }
         }
-        if app.navigationBars["Search foods"].exists {
-            let sheetCancel = app.buttons["Cancel"]
-            if sheetCancel.waitForExistence(timeout: 3) {
-                sheetCancel.tap()
-            }
-        }
-        if app.navigationBars["Search foods"].exists {
+        if field.exists {
             let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
             let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             top.press(forDuration: 0.1, thenDragTo: bottom)
         }
+        XCTAssertTrue(sheetGone(timeout: 5),
+                      "dismissing search must close the search sheet")
     }
 
     private func runQuery(_ app: XCUIApplication, _ query: String) {
