@@ -162,7 +162,15 @@ final class OnboardingGoalUITests: XCTestCase {
                           "the goal picker menu must offer Maintain")
             menuItem.tap()
         }
-        let changedText = (picker.value as? String) ?? picker.label
+        // Re-query for the new value before reading: the element
+        // above was resolved by a query that required the old
+        // value ("Gain muscle"), so after the change it matches
+        // nothing and reads back empty — even though the editor
+        // itself shows Maintain (build 39's recording and its
+        // snapshot log both show 'Goal, Maintain' applied).
+        let pickerAfter = revealGoalPicker(app, showing: "Maintain",
+                                           "the Goals editor must show the goal picker after changing it")
+        let changedText = (pickerAfter.value as? String) ?? pickerAfter.label
         XCTAssertTrue(changedText.contains("Maintain"),
                       "the picker must show Maintain after changing it, shows: \(changedText)")
 

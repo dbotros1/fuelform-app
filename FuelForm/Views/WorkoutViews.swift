@@ -203,9 +203,14 @@ struct LiveWorkoutView: View {
                                 }
                                 .accessibilityLabel("Reps for \(exercise.name)")
                                 Spacer()
+                                // Optional value: a fresh set (0 kg)
+                                // shows an EMPTY field, not a literal
+                                // "0" — typing in front of that zero
+                                // appends to it, turning 60 into 600
+                                // (build 39's recording and readback).
                                 TextField("Weight", value: Binding(
-                                    get: { WeightUnit.display(fromKg: set.weightKg, unit: unit) },
-                                    set: { set.weightKg = WeightUnit.kg(from: $0, unit: unit) }),
+                                    get: { set.weightKg == 0 ? nil : WeightUnit.display(fromKg: set.weightKg, unit: unit) },
+                                    set: { set.weightKg = $0.map { WeightUnit.kg(from: $0, unit: unit) } ?? 0 }),
                                           format: .number)
                                     .keyboardType(.decimalPad)
                                     .multilineTextAlignment(.trailing)

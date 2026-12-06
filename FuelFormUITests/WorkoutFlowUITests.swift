@@ -104,9 +104,11 @@ final class WorkoutFlowUITests: XCTestCase {
                      file: file, line: line)
     }
 
-    /// Replaces a number field's contents: the set weight fields
-    /// are formatted number fields that start with a value ("0"
-    /// for a fresh set), so the existing digits are deleted first.
+    /// Replaces a number field's contents: a set weight field can
+    /// already hold a value (a template's preset weight), so any
+    /// existing digits are deleted first. A fresh set's field
+    /// starts empty — the app binds it as an optional number, so
+    /// there is no leading "0" to append to.
     private func setNumberField(_ field: XCUIElement, to text: String) {
         field.tap()
         if let current = field.value as? String, !current.isEmpty {

@@ -152,7 +152,13 @@ final class FoodSearchUITests: XCTestCase {
         // the lattice and the nearest reachable amount is used —
         // the calorie assertions below read the app's own computed
         // total, so they stay exact either way.
-        let stepper = app.steppers["Amount in grams"]
+        // SwiftUI composes the stepper's accessibility label from
+        // its value text and the app's label — build 39's failure
+        // snapshot shows the element as '30 g, Amount in grams' —
+        // so an exact subscript match can never find it. Match on
+        // the label containing the control's name instead.
+        let stepper = app.steppers.matching(
+            NSPredicate(format: "label CONTAINS %@", "Amount in grams")).firstMatch
         XCTAssertTrue(stepper.waitForExistence(timeout: 10),
                       "the Add screen must offer the amount stepper")
         guard var grams = displayedGrams(app) else {

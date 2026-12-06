@@ -76,6 +76,14 @@ public final class FoodEntry {
         calories = n.calories; protein = n.protein; carbs = n.carbs; fat = n.fat
         fiber = n.fiber; sugar = n.sugar; sodium = n.sodium; waterML = n.waterML
     }
+    /// A hydration log carries water and nothing else. Foods and
+    /// drinks that also contain water (black coffee carries 240 ml;
+    /// searched foods carry a water nutrient) are NOT water-only:
+    /// they belong in the meal lists even though they add to the
+    /// day's water total.
+    public var isWaterOnly: Bool {
+        waterML > 0 && calories == 0 && protein == 0 && carbs == 0 && fat == 0
+    }
 }
 
 @Model

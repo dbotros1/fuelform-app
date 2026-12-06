@@ -51,7 +51,7 @@ struct NutritionView: View {
                 }
                 ForEach(MealType.allCases, id: \.self) { meal in
                     Section(meal.displayName) {
-                        let mealEntries = entries.filter { $0.meal == meal && $0.waterML == 0 }
+                        let mealEntries = entries.filter { $0.meal == meal && !$0.isWaterOnly }
                         if mealEntries.isEmpty {
                             Text("Nothing logged").foregroundStyle(Color.ffTextSecondary)
                         }
@@ -977,7 +977,7 @@ struct SavedMealsView: View {
 
     private func saveMeal(meal: MealType) {
         let entries = allFood.filter {
-            Calendar.current.isDate($0.dayStart, inSameDayAs: day) && $0.meal == meal && $0.waterML == 0
+            Calendar.current.isDate($0.dayStart, inSameDayAs: day) && $0.meal == meal && !$0.isWaterOnly
         }
         guard !entries.isEmpty else {
             saveNote = "Nothing is logged for \(meal.displayName.lowercased()) on this day yet, so there is nothing to save."
