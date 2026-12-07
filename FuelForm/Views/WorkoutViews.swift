@@ -280,6 +280,9 @@ public struct LiveDraft: Identifiable, Equatable, Codable {
     /// When the workout started; kept with the draft so a restored
     /// workout keeps its real duration.
     public var startedAt = Date()
+    /// An exercise name being typed, saved with the draft so it
+    /// survives the app closing. Optional so older saved drafts load.
+    public var typedExercise: String? = nil
 
     public static func fromTemplate(_ t: WorkoutTemplate) -> LiveDraft {
         LiveDraft(title: t.name, exercises: t.exercises.map { ex in
@@ -366,6 +369,37 @@ struct LiveWorkoutView: View {
     /// Anything the user has put in: exercises, or a renamed workout.
     private var hasInput: Bool {
         !draft.exercises.isEmpty || draft.title != originalTitle
+            || !(draft.typedExercise ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var typedExercise: Binding<String> {
+        Binding(get: { draft.typedExercise ?? "" },
+                set: { draft.typedExercise = $0.isEmpty ? nil : $0 })
+    }
+
+    /// Up to three list exercises matching what is typed, shortest first.
+    private var typedMatches: [ExerciseInfo] {
+        let typed = (draft.typedExercise ?? "").trimmingCharacters(in: .whitespaces)
+        guard typed.count >= 2 else { return [] }
+        return Array(ExerciseDatabase.shared.search(typed).prefix(3))
+    }
+
+    private func appendExercise(_ info: ExerciseInfo) {
+        draft.exercises.append(DraftExercise(
+            name: info.name, muscleGroup: info.muscleGroup, sets: [DraftSet()]))
+        draft.typedExercise = nil
+    }
+
+    /// The typed name goes straight into the workout: a list
+    /// exercise of exactly that name, or a new one kept for next time.
+    private func addTypedExercise() {
+        let typed = (draft.typedExercise ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
+        if let info = ExerciseDatabase.shared.info(forExercise: typed)
+            ?? ExerciseDatabase.shared.addCustom(name: typed, muscleGroup: nil) {
+            appendExercise(info)
+            Haptics.success()
+        }
     }
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
@@ -465,9 +499,39 @@ struct LiveWorkoutView: View {
                         Text(exercise.name)
                     }
                 }
+                // Typing comes first: the name goes straight into the
+                // workout. The full list is the second option.
                 Section {
-                    Button("Add exercise") { showPicker = true }
-                        .font(.ff(.headline))
+                    HStack {
+                        TextField("Type an exercise, like Bicep Curls", text: typedExercise)
+                            .submitLabel(.done)
+                            .onSubmit { addTypedExercise() }
+                            .accessibilityLabel("Exercise name")
+                        if !(draft.typedExercise ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+                            Button("Add") { addTypedExercise() }
+                                .font(.ff(.headline))
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Add typed exercise")
+                        }
+                    }
+                    ForEach(typedMatches, id: \.name) { info in
+                        Button {
+                            appendExercise(info)
+                        } label: {
+                            HStack {
+                                Text(info.name).foregroundStyle(Color.ffTextPrimary)
+                                Spacer()
+                                Text(info.equipment).font(.ff(.footnote))
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button("Choose from the list") { showPicker = true }
+                        .accessibilityIdentifier("Add exercise")
+                } header: {
+                    Text("Add exercise")
                 }
                 Section {
                     FFPrimaryButton(title: "Finish workout") { finish() }
@@ -504,11 +568,7 @@ struct LiveWorkoutView: View {
                 Text("No sets have reps or weight yet, so this workout will be saved with no sets in it.")
             }
             .sheet(isPresented: $showPicker) {
-                ExercisePickerView { info in
-                    draft.exercises.append(DraftExercise(
-                        name: info.name, muscleGroup: info.muscleGroup,
-                        sets: [DraftSet()]))
-                }
+                ExercisePickerView { info in appendExercise(info) }
             }
             .safeAreaInset(edge: .bottom) { restBar }
             .onReceive(restTick) { now in
