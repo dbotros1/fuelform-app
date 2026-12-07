@@ -1572,6 +1572,7 @@ struct PlanBuilderView: View {
                         }
                     }
                     .pickerStyle(.inline)
+                    .labelsHidden()
                 }
                 Section("Equipment") {
                     Picker("Equipment", selection: $equipment) {
@@ -1580,6 +1581,7 @@ struct PlanBuilderView: View {
                         }
                     }
                     .pickerStyle(.inline)
+                    .labelsHidden()
                 }
                 Section {
                     if let paceText {

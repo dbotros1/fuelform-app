@@ -600,6 +600,7 @@ struct BurnSettingsView: View {
                     Text("Apple Watch").tag(BurnSourceMode.watch.rawValue)
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
                 Text("Smart Blend uses WHOOP for your 24-hour total and Apple Watch only for time WHOOP was not worn. WHOOP samples inside Apple Health are always excluded so nothing counts twice.")
                     .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
@@ -710,6 +711,7 @@ struct DeveloperView: View {
                     Text("Live WHOOP").tag(WhoopDataSource.live)
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
                 .onChange(of: source) { _, new in WhoopConfig.dataSource = new }
                 Text("Release builds (TestFlight and App Store) default to Live WHOOP, api.prod.whoop.com. Mock WHOOP is demo data for a 30-year-old woman — use it for testing only. This switch exists only in debug and TestFlight builds; App Store builds always use Live. Switching needs no code changes — endpoints and credentials come from config.")
                     .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
