@@ -43,7 +43,7 @@ final class ReadinessUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
     }
 
-    /// Rapid tab switching: two fast laps through all five tabs,
+    /// Rapid tab switching: two fast laps through all four tabs,
     /// then verify each tab's anchor content actually rendered —
     /// a blank or stuck tab is a failure, not a pass.
     func testRapidTabSwitchingNeverBlanks() {
@@ -51,7 +51,7 @@ final class ReadinessUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
 
         for _ in 0..<2 {
-            for tab in ["Log", "Workouts", "Nutrition", "Profile", "Today"] {
+            for tab in ["Food", "Workouts", "Profile", "Today"] {
                 app.tabBars.buttons[tab].tap()
             }
         }
@@ -59,12 +59,11 @@ final class ReadinessUITests: XCTestCase {
         app.tabBars.buttons["Today"].tap()
         XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 10),
                       "Today must render after rapid switching")
-        app.tabBars.buttons["Log"].tap()
+        app.tabBars.buttons["Food"].tap()
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Workouts"].tap()
         XCTAssertTrue(app.staticTexts["Push"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Nutrition"].tap()
-        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Profile"].tap()
         let healthRow = app.buttons["profile.appleHealthRow"]
         var swipes = 0

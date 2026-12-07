@@ -28,8 +28,8 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(sources.waitForExistence(timeout: 15))
         XCTAssertTrue(sources.isHittable, "Today's primary action must be hittable at the largest text size")
 
-        // Log
-        app.tabBars.buttons["Log"].tap()
+        // Food: the add-food rows lead the tab
+        app.tabBars.buttons["Food"].tap()
         let searchFoods = app.buttons["Search foods"]
         XCTAssertTrue(searchFoods.waitForExistence(timeout: 5))
         XCTAssertTrue(searchFoods.isHittable)
@@ -39,12 +39,21 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Push"].waitForExistence(timeout: 5),
                       "Workout templates must render at the largest text size")
 
-        // Nutrition
-        app.tabBars.buttons["Nutrition"].tap()
-        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
+        // Food, further down: the day switcher sits above the add
+        // rows; the meal sections follow them, so at this text size
+        // they can start below the first screen.
+        app.tabBars.buttons["Food"].tap()
         let previousDay = app.buttons["Previous day"]
         XCTAssertTrue(previousDay.waitForExistence(timeout: 5))
         XCTAssertTrue(previousDay.isHittable)
+        let breakfast = app.staticTexts["Breakfast"]
+        var swipes = 0
+        while !breakfast.exists && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(breakfast.waitForExistence(timeout: 5),
+                      "The meal sections must render at the largest text size")
 
         // Profile
         app.tabBars.buttons["Profile"].tap()
@@ -53,14 +62,14 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(emailRow.isHittable)
     }
 
-    /// Every rendered button on each of the five tab roots must
+    /// Every rendered button on each of the four tab roots must
     /// carry a non-empty accessibility label.
     func testNoButtonHasAnEmptyAccessibilityLabel() {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 15))
 
-        for tab in ["Today", "Log", "Workouts", "Nutrition", "Profile"] {
+        for tab in ["Today", "Food", "Workouts", "Profile"] {
             app.tabBars.buttons[tab].tap()
             // Let the tab's content settle before sweeping.
             _ = app.tabBars.buttons[tab].waitForExistence(timeout: 5)

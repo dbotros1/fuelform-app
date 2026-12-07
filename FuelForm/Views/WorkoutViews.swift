@@ -46,6 +46,11 @@ struct WorkoutsView: View {
         .accessibilityLabel(title)
     }
 
+    private func startRequestedWorkout() {
+        guard liveDraft == nil, WorkoutStartRequest.consume() else { return }
+        liveDraft = LiveDraft(title: "Workout", exercises: [])
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -178,6 +183,13 @@ struct WorkoutsView: View {
             .navigationTitle("Workouts")
             .sheet(item: $liveDraft) { draft in
                 LiveWorkoutView(initialDraft: draft)
+            }
+            // "Start a workout" from the Today quick-log sheet. The
+            // tab may be created by that very request (onAppear) or
+            // already exist (the notification).
+            .onAppear(perform: startRequestedWorkout)
+            .onReceive(NotificationCenter.default.publisher(for: WorkoutStartRequest.notification)) { _ in
+                Task { @MainActor in startRequestedWorkout() }
             }
             .sheet(isPresented: $showPlanBuilder) {
                 PlanBuilderView()

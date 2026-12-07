@@ -18,6 +18,7 @@ struct TodayView: View {
     @State private var reality: RealityCheck? = nil
     @State private var insights: [AppState.Insight] = []
     @State private var showSources = false
+    @State private var showQuickLog = false
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     // Display numerals (A29): fixed design sizes that scale with
@@ -71,6 +72,7 @@ struct TodayView: View {
                         }
                         waterCard()
                         workoutsCard()
+                        progressCard()
                         if entitlements.isUnlocked(.insights) {
                             ForEach(insights, id: \.title) { insight in
                                 insightCard(insight)
@@ -82,14 +84,16 @@ struct TodayView: View {
                     }
                 }
                 // Extra bottom room so the last card can always scroll
-                // clear of the floating quick-log (+) button, which
-                // overlays the lower-right of the tab and used to cover
-                // the "This month" card's estimate text.
+                // clear of the quick-log (+) button, which overlays
+                // the lower-right of this screen.
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 100)
             }
             .ffScreen()
+            .overlay(alignment: .bottomTrailing) {
+                quickLogButton
+            }
             .navigationTitle("Today")
             // Solid bar background: with a translucent bar the top
             // card rendered clipped underneath the "Today / Sources"
@@ -112,6 +116,15 @@ struct TodayView: View {
                     }
                     .accessibilityLabel("Calorie sources")
                 }
+            }
+            .sheet(isPresented: $showQuickLog, onDismiss: {
+                // "Start a workout" in the sheet sets the request and
+                // closes the sheet; the Workouts tab opens it now
+                // that nothing is stacked on top.
+                if WorkoutStartRequest.pending { WorkoutStartRequest.post() }
+            }) {
+                QuickLogSheet()
+                    .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showSources) {
                 if let profile {
@@ -414,6 +427,93 @@ struct TodayView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// The quick-log (+) button. It lives on Today only, the one
+    /// screen where "log anything" is the natural next step; the
+    /// Food and Workouts tabs lead with their own add actions.
+    private var quickLogButton: some View {
+        Button {
+            Haptics.tap()
+            showQuickLog = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.ff(.title2, weight: .bold))
+                .foregroundStyle(Color.black)
+                .frame(width: 56, height: 56)
+                .background(Color.ffAccent)
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        }
+        .padding(.trailing, 20)
+        .padding(.bottom, 16)
+        .accessibilityLabel("Quick log")
+    }
+
+    /// Where the user's progress lives: the weekly report, the
+    /// weight trend, and progress photos (moved here from Profile,
+    /// which is settings only).
+    private func progressCard() -> some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Progress").font(.ff(.headline))
+                    .padding(.bottom, 4)
+                if entitlements.isUnlocked(.weeklyReport) {
+                    NavigationLink { WeeklyReportView() } label: {
+                        progressRow("Weekly report", "chart.bar.doc.horizontal.fill")
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        Analytics.track(.paywallViewed(source: "profile"))
+                        entitlements.presentPaywall()
+                    } label: {
+                        progressRow("Weekly report", "chart.bar.doc.horizontal.fill", pro: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Divider()
+                NavigationLink { TrendsView() } label: {
+                    progressRow("Weight trend and measurements", "chart.line.uptrend.xyaxis")
+                }
+                .buttonStyle(.plain)
+                Divider()
+                NavigationLink { ProgressPhotosView() } label: {
+                    progressRow("Progress photos (private)", "photo.on.rectangle.angled")
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func progressRow(_ title: String, _ symbol: String, pro: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(Color.ffAccent)
+                .accessibilityHidden(true)
+            Text(title).font(.ff(.callout))
+                .foregroundStyle(Color.ffTextPrimary)
+                .multilineTextAlignment(.leading)
+            Spacer()
+            if pro {
+                Text("Pro")
+                    .font(.ff(.footnote, weight: .semibold))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.ffAccent)
+                    .clipShape(Capsule())
+            }
+            Image(systemName: "chevron.right")
+                .font(.ff(.footnote, weight: .semibold))
+                .foregroundStyle(Color.ffTextSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
     }
 
     /// The one Pro mention on the free Today screen: what Pro adds,

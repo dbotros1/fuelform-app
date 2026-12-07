@@ -32,9 +32,11 @@ final class WeightFlowUITests: XCTestCase {
         return app
     }
 
+    /// Log weight lives in Today's quick-log (+) sheet.
     private func openLogWeight(_ app: XCUIApplication) {
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.buttons["Quick log"].waitForExistence(timeout: 10))
+        app.buttons["Quick log"].tap()
+        XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 5))
         let row = app.buttons["Log weight"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
@@ -42,7 +44,7 @@ final class WeightFlowUITests: XCTestCase {
                       "the Log weight sheet must present its weight field")
     }
 
-    /// Save 179.5 lb from the Log tab: the sheet dismisses (the
+    /// Save 179.5 lb from the quick-log sheet: the sheet dismisses (the
     /// save path is the only way out without the discard dialog),
     /// and Trends renders the weight chart with its default range.
     func testSaveWeightUpdatesTrendsGraph() {
@@ -54,19 +56,20 @@ final class WeightFlowUITests: XCTestCase {
         field.typeText("179.5")
         app.buttons["Save weight"].tap()
 
-        XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
-                      "saving a weight must dismiss the sheet back to the Log tab")
+        XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 5),
+                      "saving a weight must dismiss the sheet back to the quick-log sheet")
+        app.buttons["Close"].tap()
 
-        // Profile → Weight trend and measurements (Trends).
-        app.tabBars.buttons["Profile"].tap()
+        // Today → Progress → Weight trend and measurements (Trends).
+        XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 5))
         let trendsRow = app.buttons["Weight trend and measurements"]
         var swipes = 0
-        while !trendsRow.exists && swipes < 6 {
+        while !(trendsRow.exists && trendsRow.isHittable) && swipes < 10 {
             app.swipeUp()
             swipes += 1
         }
         XCTAssertTrue(trendsRow.waitForExistence(timeout: 5),
-                      "Profile must offer the weight trend")
+                      "Today must offer the weight trend")
         trendsRow.tap()
 
         XCTAssertTrue(app.staticTexts["Weight trend (7-day smoothed)"].waitForExistence(timeout: 5),
@@ -117,7 +120,7 @@ final class WeightFlowUITests: XCTestCase {
         XCTAssertTrue(discard.waitForExistence(timeout: 5),
                       "leaving with the rejected input present must ask before discarding")
         discard.tap()
-        XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
-                      "discarding must return to the Log tab with nothing saved")
+        XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 5),
+                      "discarding must return to the quick-log sheet with nothing saved")
     }
 }

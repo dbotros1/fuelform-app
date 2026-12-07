@@ -101,9 +101,6 @@ struct ProfileView: View {
                         NavigationLink { GoalsEditorView(profile: profile) } label: {
                             Label("Goal and targets", systemImage: "target")
                         }
-                        ProNavRow(title: "Weekly report",
-                                  systemImage: "chart.bar.doc.horizontal.fill",
-                                  feature: .weeklyReport) { WeeklyReportView() }
                     }
                     Section("Reminders") {
                         NavigationLink { RemindersView(profile: profile) } label: {
@@ -147,14 +144,9 @@ struct ProfileView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("profile.appleHealthRow")
                     }
-                    Section("Body") {
-                        NavigationLink { TrendsView() } label: {
-                            Label("Weight trend and measurements", systemImage: "chart.line.uptrend.xyaxis")
-                        }
-                        NavigationLink { ProgressPhotosView() } label: {
-                            Label("Progress photos (private)", systemImage: "photo.on.rectangle.angled")
-                        }
-                    }
+                    // The weekly report, weight trend, and progress
+                    // photos live on Today (Progress card): Profile
+                    // is settings only.
                     Section("Data") {
                         ProNavRow(title: "Export CSV",
                                   systemImage: "square.and.arrow.up.fill",
@@ -349,7 +341,6 @@ struct GoalsEditorView: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
-    @State private var heightFeet = ""
     @State private var suggestion: (target: Double, explanation: String)? = nil
     /// Numeric entry field widths; they scale with Dynamic Type
     /// (A29) so digits never clip at large text sizes.
@@ -358,6 +349,16 @@ struct GoalsEditorView: View {
     @ScaledMetric(relativeTo: .body) private var overrideFieldWidth: CGFloat = 90
 
     private var currentWeightKg: Double { weights.first?.weightKg ?? 80 }
+
+    /// Height in whole inches for the feet-and-inches picker,
+    /// clamped to the picker's 4 ft to 8 ft range.
+    private var heightInchesBinding: Binding<Int> {
+        Binding(
+            get: { min(96, max(48, Int((profile.heightCm / 2.54).rounded()))) },
+            set: { profile.heightCm = Double($0) * 2.54 }
+        )
+    }
+
     private var targets: AppState.Targets {
         appState.targets(profile: profile, currentWeightKg: currentWeightKg)
     }
@@ -370,13 +371,24 @@ struct GoalsEditorView: View {
                     Text("Male").tag(SexType.male.rawValue)
                     Text("Female").tag(SexType.female.rawValue)
                 }
-                HStack {
-                    Text("Height (cm)")
-                    Spacer()
-                    TextField("178", value: $profile.heightCm, format: .number)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: heightFieldWidth)
+                // Height follows the unit preference like weight:
+                // feet and inches for a pounds user, centimeters
+                // for a kilograms user. Stored in cm either way.
+                if profile.unit == .lb {
+                    Picker("Height", selection: heightInchesBinding) {
+                        ForEach(48...96, id: \.self) { inches in
+                            Text("\(inches / 12) ft \(inches % 12) in").tag(inches)
+                        }
+                    }
+                } else {
+                    HStack {
+                        Text("Height (cm)")
+                        Spacer()
+                        TextField("178", value: $profile.heightCm, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: heightFieldWidth)
+                    }
                 }
                 Picker("Activity", selection: $profile.activityRaw) {
                     ForEach(ActivityLevel.allCases, id: \.rawValue) { level in

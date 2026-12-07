@@ -75,14 +75,15 @@ final class NavigationUITests: XCTestCase {
     /// no confirmation dialog in the way.
     func testLogWeightCancelDismissesCleanSheetWithoutDialog() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.buttons["Quick log"].waitForExistence(timeout: 10))
+        app.buttons["Quick log"].tap()
+        XCTAssertTrue(app.staticTexts["Quick log"].waitForExistence(timeout: 5))
         app.buttons["Log weight"].tap()
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         cancel.tap()
-        XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
-                      "Clean Cancel should return straight to the Log tab")
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5),
+                      "Clean Cancel should return straight to the quick-log sheet")
         XCTAssertFalse(app.buttons["Discard entry"].exists,
                        "No discard dialog should appear for an empty sheet")
     }

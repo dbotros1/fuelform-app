@@ -52,8 +52,8 @@ final class PhotoLogUITests: XCTestCase {
     /// section, below the fold — same reach pattern PaywallUITests
     /// uses).
     private func openPhotoLog(_ app: XCUIApplication) {
-        XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Nutrition"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Food"].tap()
         let photoRow = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "Log by photo")).firstMatch
         var attempts = 0

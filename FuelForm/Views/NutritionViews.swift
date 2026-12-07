@@ -10,6 +10,8 @@ struct NutritionView: View {
     @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
     @State private var day: Date = Calendar.current.startOfDay(for: Date())
     @State private var showSearch = false
+    @State private var showScanner = false
+    @State private var showQuickAdd = false
     @State private var showPhotoLog = false
 
     private var entries: [FoodEntry] {
@@ -51,6 +53,23 @@ struct NutritionView: View {
                     }
                     .font(.ff(.subheadline))
                 }
+                // Every way to log food, at the top of the Food tab
+                // (these were the old Log tab's food rows).
+                Section("Add food") {
+                    FFActionRow("Search foods", "USDA and Open Food Facts", "magnifyingglass") {
+                        showSearch = true
+                    }
+                    FFActionRow("Scan barcode", "Packaged foods", "barcode.viewfinder") {
+                        showScanner = true
+                    }
+                    FFActionRow("Quick add", "Type calories and macros", "square.and.pencil") {
+                        showQuickAdd = true
+                    }
+                    FFActionRow("Log by photo", "Describe a meal for an estimate", "camera.fill") {
+                        showPhotoLog = true
+                    }
+                }
+                OneTapMealsSection()
                 ForEach(MealType.allCases, id: \.self) { meal in
                     Section(meal.displayName) {
                         let mealEntries = entries.filter { $0.meal == meal && !$0.isWaterOnly }
@@ -86,25 +105,12 @@ struct NutritionView: View {
                     } label: {
                         Label("Copy yesterday's meals", systemImage: "doc.on.doc.fill")
                     }
-                    Button {
-                        showPhotoLog = true
-                    } label: {
-                        Label("Log by photo", systemImage: "camera.fill")
-                    }
                 }
             }
-            .navigationTitle("Nutrition")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSearch = true
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
-                    .accessibilityLabel("Search foods")
-                }
-            }
+            .navigationTitle("Food")
             .sheet(isPresented: $showSearch) { FoodSearchView() }
+            .sheet(isPresented: $showScanner) { BarcodeScannerView() }
+            .sheet(isPresented: $showQuickAdd) { QuickAddView() }
             .sheet(isPresented: $showPhotoLog) { PhotoLogView() }
         }
     }

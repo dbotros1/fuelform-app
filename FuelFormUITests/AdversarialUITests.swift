@@ -25,7 +25,7 @@ final class AdversarialUITests: XCTestCase {
     /// can pass or fail on timing alone.
     func testTabsAllWaitForExistence() {
         let app = launch(["-seedHistory"])
-        for tab in ["Today", "Log", "Workouts", "Nutrition", "Profile"] {
+        for tab in ["Today", "Food", "Workouts", "Profile"] {
             XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 10),
                           "Tab \(tab) never appeared")
         }

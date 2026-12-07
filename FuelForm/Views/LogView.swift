@@ -1,86 +1,54 @@
 import SwiftUI
 import SwiftData
 
-/// The Log tab: every fast way to record food, workouts, water, weight.
-struct LogView: View {
-    /// Icon column in the log rows; scales with Dynamic Type (A29)
-    /// so the row symbols grow with the text beside them.
-    @ScaledMetric(relativeTo: .body) private var iconColumnWidth: CGFloat = 28
+/// The one-tap meals and recipes section of the Food tab: a saved
+/// meal or a recipe logs for today with a single tap. (This was a
+/// section of the old Log tab, which was folded into Food.)
+struct OneTapMealsSection: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \SavedMeal.createdAt, order: .reverse) private var savedMeals: [SavedMeal]
     @Query(sort: \Recipe.name) private var recipes: [Recipe]
-    @State private var showSearch = false
-    @State private var showScanner = false
-    @State private var showWeight = false
-    @State private var showQuickAdd = false
     /// Confirmation line for the one-tap meal section, cleared a
     /// few seconds after each log.
     @State private var addedMessage: String? = nil
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Food") {
-                    logRow("Search foods", "USDA and Open Food Facts", "magnifyingglass") {
-                        showSearch = true
+        if !savedMeals.isEmpty || !recipes.isEmpty {
+            Section("Meals and recipes") {
+                if let addedMessage {
+                    // Accent checkmark, primary text: the whole line
+                    // in the accent lime could not be read on the
+                    // light row in light mode (owner's contrast rule,
+                    // Dec 6, 2026).
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color.ffAccent)
+                        Text(addedMessage)
+                            .foregroundStyle(Color.ffTextPrimary)
                     }
-                    logRow("Scan barcode", "Packaged foods", "barcode.viewfinder") {
-                        showScanner = true
-                    }
-                    logRow("Quick add", "Type calories and macros", "square.and.pencil") {
-                        showQuickAdd = true
+                    .accessibilityElement(children: .combine)
+                }
+                ForEach(savedMeals, id: \.id) { m in
+                    mealRow(name: m.name,
+                            detail: "\(m.items.count) items",
+                            kcal: m.totalNutrients.calories) {
+                        logSavedMeal(m)
                     }
                 }
-                if !savedMeals.isEmpty || !recipes.isEmpty {
-                    Section("Meals and recipes") {
-                        if let addedMessage {
-                            // Accent checkmark, primary text: the
-                            // whole line in the accent lime could
-                            // not be read on the light row in light
-                            // mode (owner's contrast rule, Dec 6,
-                            // 2026) — the same split the rows in
-                            // this view already use.
-                            HStack(spacing: 8) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(Color.ffAccent)
-                                Text(addedMessage)
-                                    .foregroundStyle(Color.ffTextPrimary)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                        ForEach(savedMeals, id: \.id) { m in
-                            mealRow(name: m.name,
-                                    detail: "\(m.items.count) items",
-                                    kcal: m.totalNutrients.calories) {
-                                logSavedMeal(m)
-                            }
-                        }
-                        ForEach(recipes, id: \.id) { r in
-                            mealRow(name: r.name,
-                                    detail: "1 serving",
-                                    kcal: r.perServing.calories) {
-                                logRecipe(r)
-                            }
-                        }
-                    }
-                }
-                Section("Body") {
-                    logRow("Log weight", "Syncs to Apple Health", "scalemass.fill") {
-                        showWeight = true
+                ForEach(recipes, id: \.id) { r in
+                    mealRow(name: r.name,
+                            detail: "1 serving",
+                            kcal: r.perServing.calories) {
+                        logRecipe(r)
                     }
                 }
             }
-            .navigationTitle("Log")
-            .sheet(isPresented: $showSearch) { FoodSearchView() }
-            .sheet(isPresented: $showScanner) { BarcodeScannerView() }
-            .sheet(isPresented: $showWeight) { LogWeightView() }
-            .sheet(isPresented: $showQuickAdd) { QuickAddView() }
         }
     }
 
     /// One tap logs the meal or recipe for today — no editor, no
     /// detour. The confirmation line in the section says what was
-    /// added; a wrong tap can be deleted from the Nutrition tab.
+    /// added; a wrong tap can be deleted from the Food tab.
     private func mealRow(name: String, detail: String, kcal: Double,
                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -145,12 +113,30 @@ struct LogView: View {
             if addedMessage == message { addedMessage = nil }
         }
     }
+}
 
-    private func logRow(_ title: String, _ subtitle: String, _ symbol: String,
-                        action: @escaping () -> Void) -> some View {
+/// A logging action row: accent icon, title, subtitle, chevron;
+/// the whole row is the tap target. Primary text, not tint, so it
+/// reads in light and dark mode (owner's contrast rule).
+struct FFActionRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var iconColumnWidth: CGFloat = 28
+
+    init(_ title: String, _ subtitle: String, _ systemImage: String,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.subtitle = subtitle
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
+                Image(systemName: systemImage)
                     .foregroundStyle(Color.ffAccent)
                     .frame(width: iconColumnWidth)
                 VStack(alignment: .leading, spacing: 2) {
@@ -163,13 +149,37 @@ struct LogView: View {
                 Image(systemName: "chevron.right")
                     .foregroundStyle(Color.ffTextSecondary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
     }
 }
 
-/// The floating "+" sheet — same actions, reachable from every tab.
+/// Asks the Workouts tab to open an empty workout, from anywhere
+/// (the Today quick-log sheet). `pending` covers a Workouts tab that
+/// has not been created yet: it consumes the request when it first
+/// appears. The notification also switches the tab bar to Workouts.
+/// Touched only from the main thread (view actions and callbacks).
+enum WorkoutStartRequest {
+    static let notification = Notification.Name("ff.startEmptyWorkout")
+    static var pending = false
+
+    static func post() {
+        pending = true
+        NotificationCenter.default.post(name: notification, object: nil)
+    }
+
+    /// True once per request.
+    static func consume() -> Bool {
+        guard pending else { return false }
+        pending = false
+        return true
+    }
+}
+
+/// The Today tab's quick-log (+) sheet: the fastest way to log
+/// anything, grouped by kind — food, a workout, water, weight.
 struct QuickLogSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var target: QuickTarget? = nil
@@ -182,11 +192,24 @@ struct QuickLogSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Button("Search foods") { target = .search }
-                Button("Scan barcode") { target = .scanner }
-                Button("Quick add") { target = .quickAdd }
-                Button("Add water (250 ml)") { target = .water }
-                Button("Log weight") { target = .weight }
+                Section("Food") {
+                    Button("Search foods") { target = .search }
+                    Button("Scan barcode") { target = .scanner }
+                    Button("Quick add") { target = .quickAdd }
+                }
+                Section("Workout") {
+                    // Opens an empty workout on the Workouts tab. The
+                    // request is posted only after this sheet is
+                    // gone, so the workout sheet never stacks on it.
+                    Button("Start a workout") {
+                        WorkoutStartRequest.pending = true
+                        dismiss()
+                    }
+                }
+                Section("Body") {
+                    Button("Add water (250 ml)") { target = .water }
+                    Button("Log weight") { target = .weight }
+                }
             }
             .navigationTitle("Quick log")
             .toolbar {

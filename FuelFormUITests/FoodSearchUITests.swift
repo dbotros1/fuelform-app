@@ -63,8 +63,8 @@ final class FoodSearchUITests: XCTestCase {
     }
 
     private func openSearch(_ app: XCUIApplication) {
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Food"].tap()
         let searchRow = app.buttons["Search foods"]
         XCTAssertTrue(searchRow.waitForExistence(timeout: 5))
         searchRow.tap()
@@ -72,7 +72,7 @@ final class FoodSearchUITests: XCTestCase {
                       "the search sheet must present its search field")
     }
 
-    /// Leaves the search sheet, back to the Log tab.
+    /// Leaves the search sheet, back to the Food tab.
     /// Build 42's failure hierarchy is decisive about how this
     /// sheet dismisses on this OS: there is NO "Cancel" button
     /// anywhere in the tree (zero occurrences in the build 41,
@@ -166,13 +166,13 @@ final class FoodSearchUITests: XCTestCase {
     /// day the save actually landed on.
     func testSearchAddAndSeeEntry() {
         let app = launchSeeded()
-        XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
-        // The Nutrition view is created by this tap and keeps
+        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
+        // The Food view is created by this tap and keeps
         // displaying this day for the rest of the test.
         let launchDay = Date()
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Food"].tap()
         let before = settledTotalKcal(app)
-        XCTAssertNotNil(before, "Nutrition must show a day total before searching")
+        XCTAssertNotNil(before, "Food must show a day total before searching")
         // Baseline for the next day too: if the save lands
         // there (midnight crossed mid-test), that is the total
         // the entry must rise from — read live, so any entries
@@ -181,7 +181,7 @@ final class FoodSearchUITests: XCTestCase {
         XCTAssertTrue(nextDayButton.waitForExistence(timeout: 5))
         nextDayButton.tap()
         let nextDayBefore = settledTotalKcal(app)
-        XCTAssertNotNil(nextDayBefore, "Nutrition must show a day total for the next day")
+        XCTAssertNotNil(nextDayBefore, "Food must show a day total for the next day")
         let previousDayButton = app.buttons["Previous day"]
         XCTAssertTrue(previousDayButton.waitForExistence(timeout: 5))
         previousDayButton.tap()
@@ -273,7 +273,7 @@ final class FoodSearchUITests: XCTestCase {
         addButton.tap()
 
         // Adding dismisses only the Add sheet; the search sheet is
-        // still up. Cancel out of it, back to the Log tab.
+        // still up. Cancel out of it, back to the Food tab.
         // Build 41: do NOT check for a "Search foods" navigation
         // bar — the sheet has none in the accessibility tree on
         // this OS (its failure hierarchy contains only the 'Log'
@@ -292,9 +292,9 @@ final class FoodSearchUITests: XCTestCase {
                       "adding must return to the search sheet")
         dismissSearch(app)
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
-                      "cancelling search must return to the Log tab")
+                      "cancelling search must return to the Food tab")
 
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Food"].tap()
         if crossedMidnight {
             // The entry landed on the next day; the tab is still
             // showing the launch day. Move it to the save day.
@@ -344,6 +344,6 @@ final class FoodSearchUITests: XCTestCase {
                        "a nonsense query must produce no result rows")
         dismissSearch(app)
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5),
-                      "cancelling search must return to the Log tab")
+                      "cancelling search must return to the Food tab")
     }
 }

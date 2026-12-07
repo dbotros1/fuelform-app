@@ -109,10 +109,10 @@ final class PaywallUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(zone.waitForExistence(timeout: 5),
                       "Free Today must still show the basic deficit")
-        for tab in ["Today", "Log", "Workouts", "Nutrition", "Profile"] {
+        for tab in ["Today", "Food", "Workouts", "Profile"] {
             XCTAssertTrue(app.tabBars.buttons[tab].exists, "Missing tab \(tab)")
         }
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Food"].tap()
         let photoRow = row(app, containing: "Log by photo")
         var attempts = 0
         while !photoRow.exists && attempts < 8 {

@@ -68,8 +68,8 @@ final class FirstRunUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No workout logged yet today."].exists)
         screenshot(app, "FirstRun-Today")
 
-        // Log: the logging actions are all present.
-        app.tabBars.buttons["Log"].tap()
+        // Food: the logging actions are all present.
+        app.tabBars.buttons["Food"].tap()
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Scan barcode"].exists)
 
@@ -79,7 +79,7 @@ final class FirstRunUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No workouts yet. Start one above."].exists)
 
         // Nutrition: meal sections with the designed empty rows.
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Food"].tap()
         XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Nothing logged"].exists)
 

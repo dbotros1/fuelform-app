@@ -35,7 +35,7 @@ final class PerformanceUITests: XCTestCase {
             app.launch()
             XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 20))
             app.tabBars.buttons["Workouts"].tap()
-            app.tabBars.buttons["Nutrition"].tap()
+            app.tabBars.buttons["Food"].tap()
             app.tabBars.buttons["Today"].tap()
             app.terminate()
         }

@@ -53,7 +53,7 @@ final class FuelFormUITests: XCTestCase {
 
     func testTabsExistAndQuickLogOpens() {
         let app = launch(["-seedHistory"])
-        for tab in ["Today", "Log", "Workouts", "Nutrition", "Profile"] {
+        for tab in ["Today", "Food", "Workouts", "Profile"] {
             XCTAssertTrue(app.tabBars.buttons[tab].exists, "Missing tab \(tab)")
         }
         app.buttons["Quick log"].tap()
@@ -70,7 +70,7 @@ final class FuelFormUITests: XCTestCase {
 
     func testNutritionTabShowsMeals() {
         let app = launch(["-seedHistory"])
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Food"].tap()
         XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
         screenshot(app, "Nutrition-Day")
     }

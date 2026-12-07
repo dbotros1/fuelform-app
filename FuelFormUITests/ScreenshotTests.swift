@@ -81,8 +81,8 @@ final class ScreenshotTests: XCTestCase {
     /// on the photo log's estimate screen.
     func testCaptureFoodParsing() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Nutrition"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Food"].tap()
         let photoRow = row(app, containing: "Log by photo")
         var attempts = 0
         while !photoRow.exists && attempts < 8 {
@@ -100,13 +100,18 @@ final class ScreenshotTests: XCTestCase {
         capture(app, "AppStore-02-FoodParse")
     }
 
-    /// Listing shots 4 and 5: the weekly report (via Profile) and
+    /// Listing shots 4 and 5: the weekly report (via Today's
+    /// Progress card) and
     /// the Workouts tab with templates and personal records.
     func testCaptureWeeklyReportAndWorkouts() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 15))
         let reportRow = row(app, containing: "Weekly report")
+        var swipes = 0
+        while !(reportRow.exists && reportRow.isHittable) && swipes < 10 {
+            app.swipeUp()
+            swipes += 1
+        }
         XCTAssertTrue(reportRow.waitForExistence(timeout: 5))
         reportRow.tap()
         XCTAssertTrue(app.staticTexts["Last 7 days"].waitForExistence(timeout: 5))
@@ -136,13 +141,11 @@ final class ScreenshotTests: XCTestCase {
     /// extra slots and for the launch report.
     func testCaptureRemainingTabs() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Log"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Food"].tap()
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5))
-        capture(app, "AppStore-Extra-Log")
-        app.tabBars.buttons["Nutrition"].tap()
         XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
-        capture(app, "AppStore-Extra-Nutrition")
+        capture(app, "AppStore-Extra-Food")
         app.tabBars.buttons["Profile"].tap()
         XCTAssertTrue(app.staticTexts["FuelForm Pro"].waitForExistence(timeout: 5))
         capture(app, "AppStore-Extra-Profile")

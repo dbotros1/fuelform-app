@@ -143,7 +143,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appState: AppState
     @State private var selectedTab = 0
-    @State private var showQuickLog = false
     @State private var showHealthPrompt = false
 
     private var profile: UserProfile? { profiles.first }
@@ -198,45 +197,30 @@ struct RootView: View {
     }
 
     private func mainTabs(profile: UserProfile) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            TabView(selection: $selectedTab) {
-                TodayView()
-                    .tabItem { Label("Today", systemImage: "flame.fill") }
-                    .tag(0)
-                LogView()
-                    .tabItem { Label("Log", systemImage: "plus.circle.fill") }
-                    .tag(1)
-                WorkoutsView()
-                    .tabItem { Label("Workouts", systemImage: "dumbbell.fill") }
-                    .tag(2)
-                NutritionView()
-                    .tabItem { Label("Nutrition", systemImage: "fork.knife") }
-                    .tag(3)
-                ProfileView()
-                    .tabItem { Label("Profile", systemImage: "person.crop.circle.fill") }
-                    .tag(4)
-            }
-            .tint(Color.ffAccent)
-
-            Button {
-                Haptics.tap()
-                showQuickLog = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.ff(.title2, weight: .bold))
-                    .foregroundStyle(Color.black)
-                    .frame(width: 56, height: 56)
-                    .background(Color.ffAccent)
-                    .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-            }
-            .padding(.trailing, 20)
-            .padding(.bottom, 76)
-            .accessibilityLabel("Quick log")
+        // Four tabs, one job each: Today is the day at a glance and
+        // the one place with the quick-log (+) button; Food holds
+        // every way to log food and the day's meals; Workouts holds
+        // every way to train; Profile is settings. The + used to
+        // float over every tab and offered only food, even on
+        // workout screens (owner's report, Dec 6, 2026); the
+        // separate Log tab repeated the Food actions.
+        TabView(selection: $selectedTab) {
+            TodayView()
+                .tabItem { Label("Today", systemImage: "flame.fill") }
+                .tag(0)
+            NutritionView()
+                .tabItem { Label("Food", systemImage: "fork.knife") }
+                .tag(1)
+            WorkoutsView()
+                .tabItem { Label("Workouts", systemImage: "dumbbell.fill") }
+                .tag(2)
+            ProfileView()
+                .tabItem { Label("Profile", systemImage: "person.crop.circle.fill") }
+                .tag(3)
         }
-        .sheet(isPresented: $showQuickLog) {
-            QuickLogSheet()
-                .presentationDetents([.medium, .large])
+        .tint(Color.ffAccent)
+        .onReceive(NotificationCenter.default.publisher(for: WorkoutStartRequest.notification)) { _ in
+            selectedTab = 2
         }
     }
 }
