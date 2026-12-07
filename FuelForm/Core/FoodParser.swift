@@ -250,12 +250,14 @@ public enum FoodParser {
             .joined(separator: " ")
         let candidates = (cleaned == singular) ? [cleaned] : [cleaned, singular]
         let longestFirst = foods.sorted { $0.key.count > $1.key.count }
-        for candidate in candidates {
-            for food in longestFirst {
-                if containsWords(candidate, food.key) {
-                    return food
-                }
+        // Longest key first across both spellings, so "egg whites"
+        // (singular "egg white") finds Egg Whites before plain Egg.
+        for food in longestFirst {
+            if candidates.contains(where: { containsWords($0, food.key) }) {
+                return food
             }
+        }
+        for candidate in candidates {
             if let key = synonyms[candidate], let food = food(forKey: key) {
                 return food
             }
