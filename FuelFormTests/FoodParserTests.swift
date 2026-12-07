@@ -206,4 +206,17 @@ final class FoodParserTests: XCTestCase {
         XCTAssertEqual(FoodParser.parse("eggplant").first?.confidence, 0)
         XCTAssertEqual(FoodParser.parse("pb").first?.name, "Peanut Butter")
     }
+
+    func testBarcodeVariantsCoverUPCAndEAN() {
+        XCTAssertEqual(FoodAPI.barcodeVariants("049000028911"), ["049000028911", "0049000028911"])
+        XCTAssertEqual(FoodAPI.barcodeVariants("0049000028911"), ["0049000028911", "049000028911"])
+        XCTAssertEqual(FoodAPI.barcodeVariants("5000112548167"), ["5000112548167"])
+    }
+
+    func testSameBarcodeIgnoresLeadingZerosOnly() {
+        XCTAssertTrue(FoodAPI.sameBarcode("00049000028911", "049000028911"))
+        XCTAssertFalse(FoodAPI.sameBarcode("049000028911", "049000028912"))
+        XCTAssertFalse(FoodAPI.sameBarcode(nil, "049000028911"))
+        XCTAssertFalse(FoodAPI.sameBarcode("000", "0"))
+    }
 }

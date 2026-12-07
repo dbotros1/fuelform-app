@@ -134,16 +134,43 @@ public enum FoodAPI {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw FoodAPIError.notFound }
 
-        if let result = try? await fetchOFFProduct(code: trimmed) {
-            return result
+        // The camera can read one package as UPC-A (12 digits) or
+        // EAN-13 (the same code with a leading 0); try both forms.
+        for variant in barcodeVariants(trimmed) {
+            if let result = try? await fetchOFFProduct(code: variant) {
+                return result
+            }
         }
 
         // Fallback: USDA search using the barcode as the GTIN/UPC query.
+        // Only a result whose own barcode is this code counts; the
+        // search is a text search, so its first hit can be an
+        // unrelated food and must never be shown as a match.
         let candidates = (try? await fetchUSDASearch(query: trimmed)) ?? []
-        if let match = candidates.first(where: { $0.barcode == trimmed }) ?? candidates.first {
+        if let match = candidates.first(where: { sameBarcode($0.barcode, trimmed) }) {
             return match
         }
         throw FoodAPIError.notFound
+    }
+
+    /// The code as scanned, plus its UPC-A or EAN-13 twin.
+    public static func barcodeVariants(_ code: String) -> [String] {
+        guard code.allSatisfy(\.isNumber) else { return [code] }
+        if code.count == 12 { return [code, "0" + code] }
+        if code.count == 13, code.hasPrefix("0") { return [code, String(code.dropFirst())] }
+        return [code]
+    }
+
+    /// True when two barcodes name the same product, ignoring the
+    /// leading zeros that separate UPC-A, EAN-13 and GTIN-14.
+    public static func sameBarcode(_ a: String?, _ b: String?) -> Bool {
+        func core(_ s: String?) -> String {
+            let t = (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let stripped = String(t.drop(while: { $0 == "0" }))
+            return stripped
+        }
+        let ca = core(a), cb = core(b)
+        return !ca.isEmpty && ca == cb
     }
 
     // MARK: Pure nutrient helpers (used by tests)

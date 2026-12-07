@@ -817,11 +817,13 @@ struct BarcodeScannerView: View {
     }
 
     private func lookup(_ code: String) async {
-        guard !looking else { return }
+        // One lookup at a time, and none while a found food or the
+        // label photo sheet is open over the camera.
+        guard !looking, found == nil, !showLabelPhoto else { return }
         // A food saved on the device (quick add, label photo)
         // carries its barcode, so the next scan of the same
         // package finds it here without any network lookup.
-        if let custom = customFoods.first(where: { $0.barcode == code }) {
+        if let custom = customFoods.first(where: { FoodAPI.sameBarcode($0.barcode, code) }) {
             found = FoodSearchResult(customFood: custom)
             message = nil
             labelCode = ""
@@ -873,6 +875,14 @@ struct ScannerRepresentable: UIViewControllerRepresentable {
                     onCode(value)
                 }
             }
+        }
+
+        /// Once the code leaves the frame it may be scanned again,
+        /// so the same package works after a retry or a closed sheet.
+        func dataScanner(_ dataScanner: DataScannerViewController,
+                         didRemove removedItems: [RecognizedItem],
+                         allItems: [RecognizedItem]) {
+            if allItems.isEmpty { lastCode = nil }
         }
     }
 }
