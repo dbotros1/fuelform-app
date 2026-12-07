@@ -465,6 +465,11 @@ struct TodayView: View {
                     .buttonStyle(.plain)
                 }
                 Divider()
+                NavigationLink { MonthlyAveragesView() } label: {
+                    progressRow("Monthly averages", "calendar")
+                }
+                .buttonStyle(.plain)
+                Divider()
                 NavigationLink { TrendsView() } label: {
                     progressRow("Weight trend and measurements", "chart.line.uptrend.xyaxis")
                 }

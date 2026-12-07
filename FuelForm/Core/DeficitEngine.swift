@@ -192,3 +192,59 @@ public enum DeficitEngine {
         return .maintenance
     }
 }
+
+// MARK: - Monthly averages
+
+/// One calendar month of averages. Every average is per day that has
+/// real data: macros over days with food logged, net over days in the
+/// energy series (food logged, with measured or estimated burn).
+public struct MonthAverages: Equatable, Identifiable {
+    public var monthStart: Date
+    public var id: Date { monthStart }
+    public var foodDays: Int
+    public var energyDays: Int
+    /// burned − eaten per day. Positive = deficit. Nil without energy days.
+    public var averageDailyNet: Double?
+    public var averageCalories: Double
+    public var averageProtein: Double
+    public var averageCarbs: Double
+    public var averageFat: Double
+}
+
+public extension DeficitEngine {
+    /// Groups days by calendar month, newest month first. `food` is
+    /// one (day, calories, protein, carbs, fat) row per logged food
+    /// entry; days are bucketed by their day start.
+    static func monthlyAverages(
+        energy: [DayEnergy],
+        food: [(day: Date, calories: Double, protein: Double, carbs: Double, fat: Double)],
+        calendar: Calendar = .current) -> [MonthAverages] {
+        func month(_ d: Date) -> Date {
+            calendar.date(from: calendar.dateComponents([.year, .month], from: d)) ?? d
+        }
+        // Totals per day first, so a day with ten entries counts once.
+        var perDay: [Date: (c: Double, p: Double, cb: Double, f: Double)] = [:]
+        for row in food {
+            let d = calendar.startOfDay(for: row.day)
+            let cur = perDay[d] ?? (0, 0, 0, 0)
+            perDay[d] = (cur.c + row.calories, cur.p + row.protein, cur.cb + row.carbs, cur.f + row.fat)
+        }
+        let foodByMonth = Dictionary(grouping: perDay, by: { month($0.key) })
+        let energyByMonth = Dictionary(grouping: energy, by: { month($0.date) })
+        let months = Set(foodByMonth.keys).union(energyByMonth.keys)
+        return months.sorted(by: >).map { m in
+            let days = foodByMonth[m]?.map(\.value) ?? []
+            let n = Double(max(days.count, 1))
+            let e = energyByMonth[m] ?? []
+            return MonthAverages(
+                monthStart: m,
+                foodDays: days.count,
+                energyDays: e.count,
+                averageDailyNet: e.isEmpty ? nil : summarize(days: e).averageDailyNet,
+                averageCalories: days.reduce(0) { $0 + $1.c } / n,
+                averageProtein: days.reduce(0) { $0 + $1.p } / n,
+                averageCarbs: days.reduce(0) { $0 + $1.cb } / n,
+                averageFat: days.reduce(0) { $0 + $1.f } / n)
+        }
+    }
+}

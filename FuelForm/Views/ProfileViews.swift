@@ -1148,6 +1148,82 @@ struct WeeklyReportView: View {
     }
 }
 
+/// Monthly averages: for each calendar month, the average daily net
+/// calories and the average daily protein, carbs and fat. Averages
+/// count only days with food logged, so an untracked day never drags
+/// a month toward zero.
+struct MonthlyAveragesView: View {
+    @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
+    @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @EnvironmentObject private var appState: AppState
+    @State private var months: [MonthAverages] = []
+    @State private var loaded = false
+
+    var body: some View {
+        List {
+            if loaded && months.isEmpty {
+                Section {
+                    Text("Log food for a day and its month shows up here.")
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+            ForEach(months) { m in
+                Section {
+                    row("Daily net calories", netText(m.averageDailyNet))
+                    row("Daily calories eaten", "\(m.averageCalories.ffRounded) kcal")
+                    row("Daily protein", "\(m.averageProtein.ffRounded) g")
+                    row("Daily carbs", "\(m.averageCarbs.ffRounded) g")
+                    row("Daily fat", "\(m.averageFat.ffRounded) g")
+                    row("Days logged", "\(m.foodDays)")
+                } header: {
+                    Text(m.monthStart.formatted(.dateTime.month(.wide).year()))
+                }
+            }
+            if !months.isEmpty {
+                Section {
+                    EmptyView()
+                } footer: {
+                    Text("Averages per day with food logged. Net is calories burned minus calories eaten.")
+                }
+            }
+        }
+        .navigationTitle("Monthly averages")
+        .task { await load() }
+    }
+
+    private func netText(_ net: Double?) -> String {
+        guard let net else { return "—" }
+        if abs(net) < 0.5 { return "0 kcal" }
+        return net > 0 ? "\(net.ffRounded) kcal deficit" : "\(abs(net).ffRounded) kcal surplus"
+    }
+
+    private func load() async {
+        let food = allFood.filter { !$0.isWaterOnly }
+            .map { (day: $0.dayStart, calories: $0.calories, protein: $0.protein, carbs: $0.carbs, fat: $0.fat) }
+        var energy: [DayEnergy] = []
+        if let profile = profiles.first {
+            let kg = weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
+            let cal = Calendar.current
+            let oldest = allFood.first.map { cal.startOfDay(for: $0.dayStart) } ?? Date()
+            let span = (cal.dateComponents([.day], from: oldest, to: cal.startOfDay(for: Date())).day ?? 0) + 1
+            energy = appState.dayEnergySeries(days: max(span, 1), profile: profile, currentWeightKg: kg).map(\.day)
+            let today = cal.startOfDay(for: Date())
+            let eatenToday = food.filter { cal.isDate($0.day, inSameDayAs: today) }.reduce(0) { $0 + $1.calories }
+            if eatenToday > 0 {
+                let burn = await appState.todayBurn(profile: profile, currentWeightKg: kg)
+                energy.append(DayEnergy(date: today, burned: burn.totalKcal, eaten: eatenToday))
+            }
+        }
+        months = DeficitEngine.monthlyAverages(energy: energy, food: food)
+        loaded = true
+    }
+
+    private func row(_ l: String, _ v: String) -> some View {
+        HStack { Text(l); Spacer(); Text(v).foregroundStyle(Color.ffTextSecondary) }
+    }
+}
+
 /// Reminder settings. All reminders are off by default, the times
 /// are the user's, and notification permission is requested only
 /// when a toggle is turned on — never at first launch. The daily

@@ -299,4 +299,40 @@ final class DeficitEngineTests: XCTestCase {
         XCTAssertEqual(DeficitEngine.deficitColor(net: 100, goal: .gain), .maintenance)
         XCTAssertEqual(DeficitEngine.deficitColor(net: 0, goal: .gain), .maintenance)
     }
+
+    // MARK: - Monthly averages
+
+    func testMonthlyAveragesPerLoggedDay() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC") ?? TimeZone.current
+        func d(_ m: Int, _ day: Int) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: m, day: day)) ?? Date()
+        }
+        // January: day 1 has two entries (1,000 + 800 kcal; 100 + 50 g
+        // protein), day 2 one entry (2,200 kcal; 150 g). Per day:
+        // 1,800 and 2,200, so the average is 2,000 kcal and 150 g.
+        let food = [
+            (day: d(1, 1), calories: 1000.0, protein: 100.0, carbs: 100.0, fat: 30.0),
+            (day: d(1, 1), calories: 800.0, protein: 50.0, carbs: 60.0, fat: 20.0),
+            (day: d(1, 2), calories: 2200.0, protein: 150.0, carbs: 220.0, fat: 70.0),
+            (day: d(2, 3), calories: 1500.0, protein: 120.0, carbs: 150.0, fat: 50.0)
+        ]
+        // Net: Jan 2,500 − 1,800 = 700 and 2,500 − 2,200 = 300, average 500.
+        let energy = [
+            DayEnergy(date: d(1, 1), burned: 2500, eaten: 1800),
+            DayEnergy(date: d(1, 2), burned: 2500, eaten: 2200),
+            DayEnergy(date: d(2, 3), burned: 1300, eaten: 1500)
+        ]
+        let months = DeficitEngine.monthlyAverages(energy: energy, food: food, calendar: cal)
+        XCTAssertEqual(months.count, 2)
+        XCTAssertEqual(months[0].monthStart, d(2, 1), "Newest month first")
+        XCTAssertEqual(months[0].averageDailyNet ?? 0, -200, accuracy: 0.001)
+        let jan = months[1]
+        XCTAssertEqual(jan.foodDays, 2)
+        XCTAssertEqual(jan.averageCalories, 2000, accuracy: 0.001)
+        XCTAssertEqual(jan.averageProtein, 150, accuracy: 0.001)
+        XCTAssertEqual(jan.averageCarbs, 190, accuracy: 0.001)
+        XCTAssertEqual(jan.averageFat, 60, accuracy: 0.001)
+        XCTAssertEqual(jan.averageDailyNet ?? 0, 500, accuracy: 0.001)
+    }
 }
