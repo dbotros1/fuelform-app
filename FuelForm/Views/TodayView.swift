@@ -608,7 +608,7 @@ struct SourcesView: View {
                 }
                 if let today = whoopDays.first(where: { Calendar.current.isDateInToday($0.dayStart) }),
                    let kj = today.kilojoules {
-                    Section("WHOOP conversion (debug)") {
+                    Section("How WHOOP energy converts") {
                         Text("WHOOP reports energy in kilojoules.")
                         HStack { Text("Kilojoules"); Spacer(); Text("\(kj.ffRounded) kJ") }
                         HStack { Text("Conversion"); Spacer(); Text("÷ 4.184") }
