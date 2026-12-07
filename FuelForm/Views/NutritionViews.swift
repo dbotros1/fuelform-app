@@ -1435,6 +1435,10 @@ struct CameraImagePicker: UIViewControllerRepresentable {
 struct PhotoLogView: View {
     @Environment(\.ffLogDay) private var logDay
     @State private var photoItem: PhotosPickerItem? = nil
+    /// A photo taken in the app, so the user never has to leave
+    /// for the Camera app first.
+    @State private var cameraPhoto: Data? = nil
+    @State private var showCamera = false
     @State private var description = ""
     @FocusState private var descriptionFocused: Bool
     @State private var items: [ParsedFoodItem] = []
@@ -1455,13 +1459,28 @@ struct PhotoLogView: View {
     /// discard confirmation).
     private var hasUnsavedInput: Bool {
         !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !items.isEmpty || photoItem != nil
+            || !items.isEmpty || photoItem != nil || cameraPhoto != nil
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Photo (optional)") {
+                    if let cameraPhoto, let image = UIImage(data: cameraPhoto) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 220)
+                            .accessibilityLabel("Meal photo")
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button {
+                            showCamera = true
+                        } label: {
+                            Label(cameraPhoto == nil ? "Take a photo" : "Take a different photo",
+                                  systemImage: "camera")
+                        }
+                    }
                     PhotosPicker(selection: $photoItem, matching: .images) {
                         Label(photoItem == nil ? "Choose a photo" : "Photo attached",
                               systemImage: "photo")
@@ -1539,6 +1558,14 @@ struct PhotoLogView: View {
                 Text("Your description and edits will be lost.")
             }
             .interactiveDismissDisabled(hasUnsavedInput)
+            // After the shot, put the cursor in the description so the
+            // next step is typing what is on the plate.
+            .sheet(isPresented: $showCamera, onDismiss: {
+                if cameraPhoto != nil && description.isEmpty { descriptionFocused = true }
+            }) {
+                CameraImagePicker { data in cameraPhoto = data }
+                    .ignoresSafeArea()
+            }
         }
     }
 
