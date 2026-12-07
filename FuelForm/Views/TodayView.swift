@@ -172,15 +172,15 @@ struct TodayView: View {
                 if burn != nil {
                     let todayFat = DeficitEngine.fatEquivalent(netKcal: net)
                     Text(net >= 0
-                         ? "That is about \(String(format: "%.2f", abs(todayFat.pounds))) lb of fat today (\(abs(todayFat.grams).ffRounded) g)."
-                         : "That is about \(String(format: "%.2f", abs(todayFat.pounds))) lb over today (\(abs(todayFat.grams).ffRounded) g).")
+                         ? "That is about \(fatAmount(todayFat, unit: profile.unit)) of fat today."
+                         : "That is about \(fatAmount(todayFat, unit: profile.unit)) over today.")
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                     if let s = weekSummary, s.days > 0 {
                         let weekFat = DeficitEngine.fatEquivalent(netKcal: s.estimatedFatLossLb * 3500)
                         Text(s.estimatedFatLossLb >= 0
-                             ? "Last 7 days: about \(String(format: "%.2f", abs(weekFat.pounds))) lb of fat (\(abs(weekFat.grams).ffRounded) g)."
-                             : "Last 7 days: about \(String(format: "%.2f", abs(weekFat.pounds))) lb over (\(abs(weekFat.grams).ffRounded) g).")
+                             ? "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) of fat."
+                             : "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) over.")
                             .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }
@@ -297,6 +297,22 @@ struct TodayView: View {
         }
     }
 
+    /// A fat equivalent in the user's unit: pounds to two decimals,
+    /// or grams for a kilogram user (a day's fat change is a fraction
+    /// of a kilogram, so grams read plainly).
+    private func fatAmount(_ fat: (pounds: Double, grams: Double), unit: WeightUnit) -> String {
+        unit == .lb
+            ? "\(String(format: "%.2f", abs(fat.pounds))) lb"
+            : "\(abs(fat.grams).ffRounded) g"
+    }
+
+    /// A period's estimated fat change in the user's unit.
+    private func periodFatAmount(lb: Double) -> String {
+        let unit = profile?.unit ?? .lb
+        let kg = WeightUnit.kg(from: abs(lb), unit: .lb)
+        return "\(WeightUnit.display(fromKg: kg, unit: unit).ffOneDecimal) \(unit == .lb ? "lb" : "kg")"
+    }
+
     private func periodCard(title: String, summary: DeficitSummary?) -> some View {
         FFCard {
             HStack {
@@ -316,7 +332,7 @@ struct TodayView: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("Est. fat change")
                             .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
-                        Text("\(s.estimatedFatLossLb >= 0 ? "−" : "+")\(abs(s.estimatedFatLossLb).ffOneDecimal) lb")
+                        Text("\(s.estimatedFatLossLb >= 0 ? "−" : "+")\(periodFatAmount(lb: s.estimatedFatLossLb))")
                             .font(.ff(.headline))
                         Text("estimate").font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)

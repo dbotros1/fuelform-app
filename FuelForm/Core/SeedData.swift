@@ -125,8 +125,11 @@ public enum SeedData {
             // WHOOP days mirroring the mock service's persona ranges, so
             // the Today deficit hero, morning card, and Sources view run
             // on WHOOP data in simulator tests. Every 17th day is a
-            // not-worn gap (no row), like the mock's gap days.
-            if offset % 17 != 0 {
+            // not-worn gap (no row), like the mock's gap days. Today
+            // is never a gap: offset 0 is divisible by 17, which made
+            // the persona's today a not-worn day with blank recovery,
+            // sleep, and strain on the Today screen.
+            if offset == 0 || offset % 17 != 0 {
                 let wd = WhoopDay()
                 wd.dayStart = day
                 wd.strain = 8 + Double(rng.next() % 100) / 10.0

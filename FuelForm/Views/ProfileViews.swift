@@ -880,7 +880,10 @@ struct WeeklyReportView: View {
 
     private var reportBody: some View {
         let cal = Calendar.current
-        let weekAgo = cal.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+        // Today plus the six days before it: exactly seven calendar
+        // days. A rolling 7 x 24 h window also caught part of an
+        // eighth day and could read "8 of 7".
+        let weekAgo = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: Date())) ?? Date()
         let weekFood = allFood.filter { $0.date >= weekAgo }
         let daysLogged = Set(weekFood.map { cal.startOfDay(for: $0.date) }).count
         let avgCal = daysLogged > 0 ? weekFood.reduce(0) { $0 + $1.calories } / Double(daysLogged) : 0

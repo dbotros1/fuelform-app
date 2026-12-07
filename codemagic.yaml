@@ -277,6 +277,18 @@ workflows:
           fi
           . "$ENV_FILE"
           echo "Cell $CELL: $DEVICE_NAME ($DEVICE_UDID), iOS $IOS_VERSION, scope: $SCOPE"
+          # This cell takes the App Store screenshots: dark appearance
+          # (the design system's look) and a clean status bar. It also
+          # gives the full suite one dark-mode pass; the standard cell
+          # stays light.
+          xcrun simctl boot "$DEVICE_UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_UDID" -b || true
+          xcrun simctl ui "$DEVICE_UDID" appearance dark || echo "WARN: could not set dark appearance"
+          xcrun simctl status_bar "$DEVICE_UDID" override --time "9:41" \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100 || echo "WARN: could not override status bar"
+          echo "Appearance: $(xcrun simctl ui "$DEVICE_UDID" appearance 2>/dev/null)"
           if [ "$SCOPE" = "unit" ]; then
             xcodebuild test \
               -project "$XCODE_PROJECT" \

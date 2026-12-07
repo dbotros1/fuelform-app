@@ -24,7 +24,13 @@ final class ScreenshotTests: XCTestCase {
 
     private func launch(_ args: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = args
+        // Listing shots show the WHOOP source as Live, the way an App
+        // Store user sees it. Debug builds default to the mock source,
+        // which puts the "Sample WHOOP data" developer banner on Today
+        // and Sources. The seeded persona's WHOOP days are stored
+        // rows, so the screens still show WHOOP figures; with no
+        // account connected, nothing calls WHOOP.
+        app.launchArguments = args + ["-ff.whoop.dataSource", "live"]
         app.launch()
         return app
     }
