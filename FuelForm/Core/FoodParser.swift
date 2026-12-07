@@ -26,8 +26,24 @@ public enum FoodParser {
             chunks.append(contentsOf: parts)
         }
 
-        var items: [ParsedFoodItem] = []
+        // Dictation can put a comma inside a food name ("egg, whites").
+        // A chunk that is only "white" or "whites" joins the chunk before
+        // it when that one ends with "egg" or "eggs".
+        var merged: [String] = []
         for chunk in chunks {
+            let trimmed = chunk.trimmingCharacters(in: .whitespacesAndNewlines)
+            if (trimmed == "whites" || trimmed == "white"), let last = merged.last {
+                let lastTrimmed = last.trimmingCharacters(in: .whitespacesAndNewlines)
+                if lastTrimmed.hasSuffix("egg") || lastTrimmed.hasSuffix("eggs") {
+                    merged[merged.count - 1] = lastTrimmed + " " + trimmed
+                    continue
+                }
+            }
+            merged.append(chunk)
+        }
+
+        var items: [ParsedFoodItem] = []
+        for chunk in merged {
             if let item = parseChunk(chunk) {
                 items.append(item)
             }
@@ -159,6 +175,46 @@ public enum FoodParser {
                  gramsPerServing: 248,
                  nutrients: NutrientSet(calories: 110, protein: 2, carbs: 26, fat: 0, fiber: 0, sugar: 21, sodium: 2, waterML: 0),
                  portionNote: "1 cup"),
+        // 1 large egg white (33 g)
+        FoodInfo(key: "egg white", displayName: "Egg Whites", servingQuantity: 1, servingUnit: "white",
+                 gramsPerServing: 33,
+                 nutrients: NutrientSet(calories: 17, protein: 3.6, carbs: 0.2, fat: 0.1, fiber: 0, sugar: 0.2, sodium: 55, waterML: 0),
+                 portionNote: "1 large egg white"),
+        // 1 cup raspberries (123 g)
+        FoodInfo(key: "raspberry", displayName: "Raspberries", servingQuantity: 1, servingUnit: "cup",
+                 gramsPerServing: 123,
+                 nutrients: NutrientSet(calories: 64, protein: 1.5, carbs: 14.7, fat: 0.8, fiber: 8, sugar: 5.4, sodium: 1, waterML: 0),
+                 portionNote: "1 cup"),
+        // 1 cup blueberries (148 g)
+        FoodInfo(key: "blueberry", displayName: "Blueberries", servingQuantity: 1, servingUnit: "cup",
+                 gramsPerServing: 148,
+                 nutrients: NutrientSet(calories: 84, protein: 1.1, carbs: 21.4, fat: 0.5, fiber: 3.6, sugar: 14.7, sodium: 1, waterML: 0),
+                 portionNote: "1 cup"),
+        // 1 cup sliced strawberries (152 g)
+        FoodInfo(key: "strawberry", displayName: "Strawberries", servingQuantity: 1, servingUnit: "cup",
+                 gramsPerServing: 152,
+                 nutrients: NutrientSet(calories: 49, protein: 1, carbs: 11.7, fat: 0.5, fiber: 3, sugar: 7.4, sodium: 2, waterML: 0),
+                 portionNote: "1 cup sliced"),
+        // 1 cup raw spinach (30 g)
+        FoodInfo(key: "spinach", displayName: "Spinach", servingQuantity: 1, servingUnit: "cup",
+                 gramsPerServing: 30,
+                 nutrients: NutrientSet(calories: 7, protein: 0.9, carbs: 1.1, fat: 0.1, fiber: 0.7, sugar: 0.1, sodium: 24, waterML: 0),
+                 portionNote: "1 cup raw"),
+        // 1 medium tomato (123 g)
+        FoodInfo(key: "tomato", displayName: "Tomato", servingQuantity: 1, servingUnit: "tomato",
+                 gramsPerServing: 123,
+                 nutrients: NutrientSet(calories: 22, protein: 1.1, carbs: 4.8, fat: 0.2, fiber: 1.5, sugar: 3.2, sodium: 6, waterML: 0),
+                 portionNote: "1 medium"),
+        // 1 oz feta cheese (28 g)
+        FoodInfo(key: "feta", displayName: "Feta Cheese", servingQuantity: 1, servingUnit: "oz",
+                 gramsPerServing: 28,
+                 nutrients: NutrientSet(calories: 75, protein: 4, carbs: 1.2, fat: 6, fiber: 0, sugar: 1.4, sodium: 316, waterML: 0),
+                 portionNote: "1 oz"),
+        // 1 tsp hot sauce (5 g)
+        FoodInfo(key: "hot sauce", displayName: "Hot Sauce", servingQuantity: 1, servingUnit: "tsp",
+                 gramsPerServing: 5,
+                 nutrients: NutrientSet(calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, sodium: 124, waterML: 0),
+                 portionNote: "1 tsp"),
         // 1 cup water (240 ml)
         FoodInfo(key: "water", displayName: "Water", servingQuantity: 1, servingUnit: "cup",
                  gramsPerServing: 240,
@@ -176,6 +232,8 @@ public enum FoodParser {
         "oats": "oatmeal",
         "spaghetti": "pasta",
         "noodles": "pasta",
+        "white": "egg white",
+        "sriracha": "hot sauce",
     ]
 
     private static func food(forKey key: String) -> FoodInfo? {
@@ -194,7 +252,7 @@ public enum FoodParser {
         let longestFirst = foods.sorted { $0.key.count > $1.key.count }
         for candidate in candidates {
             for food in longestFirst {
-                if candidate == food.key || candidate.contains(food.key) {
+                if containsWords(candidate, food.key) {
                     return food
                 }
             }
@@ -202,7 +260,7 @@ public enum FoodParser {
                 return food
             }
             for (synonym, key) in synonyms {
-                if candidate.contains(synonym), let food = food(forKey: key) {
+                if containsWords(candidate, synonym), let food = food(forKey: key) {
                     return food
                 }
             }
@@ -210,7 +268,20 @@ public enum FoodParser {
         return nil
     }
 
+    /// True when `phrase` holds `words` as whole words, so "pb" never
+    /// matches inside "raspberries" and "egg" never inside "eggplant".
+    private static func containsWords(_ phrase: String, _ words: String) -> Bool {
+        let padded = " " + phrase.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ") + " "
+        return padded.contains(" " + words + " ")
+    }
+
     private static func singularize(_ word: String) -> String {
+        if word.hasSuffix("ies"), word.count > 4 {
+            return String(word.dropLast(3)) + "y"
+        }
+        if word.hasSuffix("oes"), word.count > 4 {
+            return String(word.dropLast(2))
+        }
         if word.hasSuffix("s"), !word.hasSuffix("ss"), word.count > 1 {
             return String(word.dropLast())
         }

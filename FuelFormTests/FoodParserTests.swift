@@ -189,4 +189,21 @@ final class FoodParserTests: XCTestCase {
             XCTAssertEqual(item.nutrients, NutrientSet())
         }
     }
+
+    /// Danny's breakfast as dictated: "pb" inside "raspberries" must not
+    /// become peanut butter, and "egg, whites" is one food.
+    func testDictatedBreakfastFindsEggWhitesEggsAndRaspberries() {
+        let items = FoodParser.parse("One cup of egg, whites, two eggs, raspberries berries")
+        XCTAssertEqual(items.map(\.name), ["Egg Whites", "Egg", "Raspberries"])
+        XCTAssertFalse(items.contains { $0.name == "Peanut Butter" })
+        XCTAssertEqual(items[0].nutrients.calories, 240.0 / 33.0 * 17.0, accuracy: 0.5)
+        XCTAssertEqual(items[1].nutrients.calories, 140, accuracy: 0.001)
+        XCTAssertEqual(items[2].nutrients.calories, 64, accuracy: 0.001)
+    }
+
+    func testFoodNamesMatchWholeWordsOnly() {
+        XCTAssertEqual(FoodParser.parse("raspberries").first?.name, "Raspberries")
+        XCTAssertEqual(FoodParser.parse("eggplant").first?.confidence, 0)
+        XCTAssertEqual(FoodParser.parse("pb").first?.name, "Peanut Butter")
+    }
 }
