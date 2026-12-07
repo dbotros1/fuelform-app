@@ -131,17 +131,62 @@ final class FoodSearchUITests: XCTestCase {
         }
     }
 
+    /// The day total, read until two consecutive reads agree.
+    /// A day shift or a just-saved entry updates the header
+    /// through the accessibility tree a beat after the tap, and
+    /// a single read can catch the stale value.
+    private func settledTotalKcal(_ app: XCUIApplication) -> Int? {
+        var last = nutritionTotalKcal(app)
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = nutritionTotalKcal(app)
+            if now == last { return now }
+            last = now
+        }
+        return last
+    }
+
     /// Search "greek yogurt", take the first result, set the
     /// amount to 150 g on the stepper, add it, and prove the entry
     /// landed: it is listed in Nutrition under the result's name
     /// with the calorie total the Add screen computed, and the
     /// day's Nutrition total rose by that amount.
+    ///
+    /// Midnight: the save files the entry under the day on the
+    /// clock when Add is tapped (AddFoodView.save stamps
+    /// Date()), while the Nutrition tab displays the day it was
+    /// first opened — its `day` is @State and survives tab
+    /// switches. This test takes ~90 s (live search plus ~25
+    /// stepper taps), so a run that starts in the last ~90 s
+    /// before midnight saves onto the next day and then reads
+    /// the total of the day still on screen: build 50 started
+    /// 23:59:31 UTC, saved at 00:00:41, and read the previous
+    /// day's unchanged 1,590. Baselines for both days are read
+    /// up front, and the final read uses the baseline of the
+    /// day the save actually landed on.
     func testSearchAddAndSeeEntry() {
         let app = launchSeeded()
         XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
+        // The Nutrition view is created by this tap and keeps
+        // displaying this day for the rest of the test.
+        let launchDay = Date()
         app.tabBars.buttons["Nutrition"].tap()
-        let before = nutritionTotalKcal(app)
+        let before = settledTotalKcal(app)
         XCTAssertNotNil(before, "Nutrition must show a day total before searching")
+        // Baseline for the next day too: if the save lands
+        // there (midnight crossed mid-test), that is the total
+        // the entry must rise from — read live, so any entries
+        // already on that day are accounted for.
+        let nextDayButton = app.buttons["Next day"]
+        XCTAssertTrue(nextDayButton.waitForExistence(timeout: 5))
+        nextDayButton.tap()
+        let nextDayBefore = settledTotalKcal(app)
+        XCTAssertNotNil(nextDayBefore, "Nutrition must show a day total for the next day")
+        let previousDayButton = app.buttons["Previous day"]
+        XCTAssertTrue(previousDayButton.waitForExistence(timeout: 5))
+        previousDayButton.tap()
+        XCTAssertEqual(settledTotalKcal(app), before,
+                       "returning to the launch day must show its total again")
 
         openSearch(app)
         runQuery(app, "greek yogurt")
@@ -222,6 +267,9 @@ final class FoodSearchUITests: XCTestCase {
             addSwipes += 1
         }
         XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        // Which day the save is about to land on. Checked at the
+        // last moment, immediately before the tap that saves.
+        let crossedMidnight = !Calendar.current.isDate(Date(), inSameDayAs: launchDay)
         addButton.tap()
 
         // Adding dismisses only the Add sheet; the search sheet is
@@ -247,14 +295,22 @@ final class FoodSearchUITests: XCTestCase {
                       "cancelling search must return to the Log tab")
 
         app.tabBars.buttons["Nutrition"].tap()
-        let after = nutritionTotalKcal(app)
+        if crossedMidnight {
+            // The entry landed on the next day; the tab is still
+            // showing the launch day. Move it to the save day.
+            let nextDayButton = app.buttons["Next day"]
+            XCTAssertTrue(nextDayButton.waitForExistence(timeout: 5))
+            nextDayButton.tap()
+        }
+        let baseline = crossedMidnight ? nextDayBefore : before
+        let after = settledTotalKcal(app)
         XCTAssertNotNil(after)
-        if let before, let after {
+        if let baseline, let after {
             // ±1: the header total is the rounded sum of every
             // entry's exact calories, so a rounded entry value can
             // move the rounded total by one less than itself.
-            XCTAssertLessThanOrEqual(abs(after - (before + entryKcal)), 1,
-                                     "the day total must rise by the added \(entryKcal) kcal (was \(before), now \(after))")
+            XCTAssertLessThanOrEqual(abs(after - (baseline + entryKcal)), 1,
+                                     "the day total must rise by the added \(entryKcal) kcal (was \(baseline), now \(after))")
         }
         // The entry itself, under its search name, with the exact
         // calorie total the Add screen computed.
