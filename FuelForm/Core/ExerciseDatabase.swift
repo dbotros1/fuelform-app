@@ -33,9 +33,15 @@ public final class ExerciseDatabase {
         // not consecutive in that name.
         let tokens = query.lowercased().split(whereSeparator: { $0.isWhitespace })
         guard !tokens.isEmpty else { return results }
+        // Shortest name first, so the plainest match ("Calf Raise")
+        // tops the list and longer variations follow; equal lengths
+        // stay alphabetical.
         return results.filter { info in
             let name = info.name.lowercased()
             return tokens.allSatisfy { name.contains($0) }
+        }
+        .sorted { a, b in
+            a.name.count != b.name.count ? a.name.count < b.name.count : a.name < b.name
         }
     }
 

@@ -401,4 +401,10 @@ final class NutritionMathTests: XCTestCase {
             XCTAssertFalse(day.exercises.isEmpty, "\(day.name) has no exercises")
         }
     }
+
+    func testExerciseSearchListsShortestNamesFirst() {
+        let names = ExerciseDatabase.shared.search("calf raise").map(\.name)
+        XCTAssertFalse(names.isEmpty)
+        XCTAssertEqual(names.map(\.count), names.map(\.count).sorted())
+    }
 }
