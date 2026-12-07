@@ -341,7 +341,9 @@ struct GoalsEditorView: View {
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
-    @State private var suggestion: (target: Double, explanation: String)? = nil
+    /// target is nil when there is not enough data to suggest one:
+    /// then only the explanation shows, with no button to set it.
+    @State private var suggestion: (target: Double?, explanation: String)? = nil
     /// Numeric entry field widths; they scale with Dynamic Type
     /// (A29) so digits never clip at large text sizes.
     @ScaledMetric(relativeTo: .body) private var heightFieldWidth: CGFloat = 80
@@ -498,18 +500,19 @@ struct GoalsEditorView: View {
             }
             Section("Adaptive targets") {
                 if entitlements.isUnlocked(.adaptiveTargets) {
-                    Toggle("Adjust weekly from my real trend", isOn: $profile.adaptiveEnabled)
-                    Text("FuelForm compares your actual weight trend with your intake and nudges the calorie target, like MacroFactor. It never changes anything without showing you.")
+                    Text("FuelForm compares your actual weight trend with what you logged and suggests a corrected calorie target. Check once a week. Nothing changes until you tap to set it.")
                         .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     Button("Check this week's adjustment") { computeSuggestion() }
                     if let s = suggestion {
                         Text(s.explanation).font(.ff(.subheadline))
-                        Button("Set my target to \(s.target.ffRounded) kcal") {
-                            profile.calorieTargetOverride = s.target
-                            try? context.save()
-                            suggestion = nil
+                        if let target = s.target {
+                            Button("Set my target to \(target.ffRounded) kcal") {
+                                profile.calorieTargetOverride = target
+                                try? context.save()
+                                suggestion = nil
+                            }
+                            .font(.ff(.callout, weight: .semibold))
                         }
-                        .font(.ff(.callout, weight: .semibold))
                     }
                 } else {
                     Text("Adaptive targets compare your real weight trend with your intake and suggest a corrected target each week. Part of FuelForm Pro.")
@@ -549,19 +552,24 @@ struct GoalsEditorView: View {
         let series = appState.dayEnergySeries(days: 7, profile: profile,
                                                currentWeightKg: currentWeightKg)
         guard series.count >= 5 else {
-            suggestion = (targets.calories, "Not enough logged days yet — log at least 5 days of food first.")
+            suggestion = (nil, "Not enough logged days yet. Log food on at least 5 of the last 7 days first.")
             return
         }
         let avgIntake = series.map(\.day.eaten).reduce(0, +) / Double(series.count)
         guard let change = appState.smoothedWeightChange(days: 7) else {
-            suggestion = (targets.calories, "Weigh in a few more times so FuelForm can see your trend.")
+            suggestion = (nil, "Weigh in a few more times so FuelForm can see your trend.")
             return
         }
         let weeklyChange = change // series window is 7 days
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: targets.calories, avgDailyIntake: avgIntake,
             observedWeightChangeKgPerWeek: weeklyChange,
-            goal: profile.goal, rateKgPerWeek: abs(profile.rateKgPerWeek),
+            // The same safe, capped pace the targets use, so the
+            // suggestion never chases a pace the plan refuses.
+            goal: profile.goal,
+            rateKgPerWeek: NutritionMath.safeRateKgPerWeek(goal: profile.goal,
+                                                           requested: profile.rateKgPerWeek,
+                                                           weightKg: currentWeightKg),
             unit: profile.unit,
             minimumCalories: NutritionMath.calorieFloor(sex: profile.sex))
         suggestion = (result.newTarget, result.explanation)
@@ -744,6 +752,7 @@ struct TrendsView: View {
     @State private var measureKind = "waist"
     @State private var measureValue = ""
     @State private var measureError = ""
+    @State private var editingWeight: WeightEntry? = nil
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     /// Free users see the last 14 days of trend, matching the free
@@ -833,7 +842,7 @@ struct TrendsView: View {
                     TextField(unit == .lb ? "Value in inches" : "Value in cm", text: $measureValue)
                         .keyboardType(.decimalPad)
                     Button("Add") {
-                        guard let typed = Double(measureValue), typed > 0 else {
+                        guard let typed = measureValue.ffNumber, typed > 0 else {
                             measureError = "Enter a measurement above 0 \(lengthUnitName)."
                             return
                         }
@@ -856,6 +865,39 @@ struct TrendsView: View {
                         .foregroundStyle(Color.ffWarning)
                 }
             }
+            // Every weigh-in, newest first: tap to correct a typo,
+            // swipe to delete. The latest weight drives targets, so
+            // a wrong entry must be fixable.
+            Section {
+                if weights.isEmpty {
+                    Text("No weigh-ins yet.").foregroundStyle(Color.ffTextSecondary)
+                }
+                ForEach(weightHistory, id: \.id) { w in
+                    Button { editingWeight = w } label: {
+                        HStack {
+                            Text("\(WeightUnit.display(fromKg: w.weightKg, unit: unit).ffOneDecimal) \(unit == .lb ? "lb" : "kg")")
+                                .foregroundStyle(Color.ffTextPrimary)
+                            if let bf = w.bodyFatPct {
+                                Text("\((bf * 100).ffOneDecimal)% fat")
+                                    .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+                            }
+                            Spacer()
+                            Text(w.date, format: .dateTime.month().day().year())
+                                .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Edit this weigh-in")
+                }
+                .onDelete { idx in
+                    idx.map { weightHistory[$0] }.forEach { context.delete($0) }
+                    try? context.save()
+                }
+            } header: {
+                Text("Weight history")
+            } footer: {
+                if !weights.isEmpty { Text("Tap to edit. Swipe left to delete.") }
+            }
             Section("Recent measurements") {
                 ForEach(measurements.prefix(12), id: \.id) { m in
                     HStack {
@@ -870,6 +912,115 @@ struct TrendsView: View {
             }
         }
         .navigationTitle("Trends")
+        .sheet(item: $editingWeight) { w in EditWeightView(entry: w, unit: unit) }
+    }
+
+    private var weightHistory: [WeightEntry] { Array(weights.reversed().prefix(60)) }
+}
+
+/// Corrects one weigh-in. Back with changes asks first.
+struct EditWeightView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    private let entry: WeightEntry
+    private let unit: WeightUnit
+    private let originalText: String
+    private let originalFat: String
+    @State private var weightText: String
+    @State private var bodyFatText: String
+    @State private var date: Date
+    @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+
+    init(entry: WeightEntry, unit: WeightUnit) {
+        self.entry = entry
+        self.unit = unit
+        let w = WeightUnit.display(fromKg: entry.weightKg, unit: unit).ffOneDecimal
+        let f = entry.bodyFatPct.map { ($0 * 100).ffOneDecimal } ?? ""
+        originalText = w
+        originalFat = f
+        _weightText = State(initialValue: w)
+        _bodyFatText = State(initialValue: f)
+        _date = State(initialValue: entry.date)
+    }
+
+    private var hasChanges: Bool {
+        weightText != originalText || bodyFatText != originalFat || date != entry.date
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Weight (\(unit == .lb ? "lb" : "kg"))") {
+                    TextField("Weight", text: $weightText)
+                        .keyboardType(.decimalPad)
+                        .accessibilityLabel("Weight")
+                }
+                Section("Body fat % (optional)") {
+                    TextField("Body fat", text: $bodyFatText)
+                        .keyboardType(.decimalPad)
+                }
+                Section {
+                    DatePicker("Date", selection: $date, in: ...Date())
+                }
+                if let saveError {
+                    Section { Text(saveError).foregroundStyle(Color.ffWarning) }
+                }
+                Section {
+                    FFPrimaryButton(title: "Save changes") { save() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    Button("Delete this weigh-in", role: .destructive) {
+                        context.delete(entry)
+                        try? context.save()
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("Edit weigh-in")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back") {
+                        if hasChanges { confirmDiscard = true } else { dismiss() }
+                    }
+                }
+            }
+            .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Keep editing") {}
+            }
+            .interactiveDismissDisabled(hasChanges)
+        }
+        .tint(Color.ffTextPrimary)
+    }
+
+    private func save() {
+        guard let value = weightText.ffNumber, value > 0 else {
+            saveError = "Enter a weight above 0."
+            return
+        }
+        let kg = WeightUnit.kg(from: value, unit: unit)
+        guard kg >= 20, kg <= 450 else {
+            saveError = "That weight looks off. Check the number."
+            return
+        }
+        var fat: Double? = nil
+        if !bodyFatText.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let bf = bodyFatText.ffNumber, bf > 0, bf < 80 else {
+                saveError = "Enter body fat as a percent between 1 and 79, or leave it empty."
+                return
+            }
+            fat = bf / 100
+        }
+        entry.weightKg = kg
+        entry.bodyFatPct = fat
+        entry.date = date
+        try? context.save()
+        Haptics.success()
+        dismiss()
     }
 }
 
@@ -944,7 +1095,8 @@ struct WeeklyReportView: View {
         // days. A rolling 7 x 24 h window also caught part of an
         // eighth day and could read "8 of 7".
         let weekAgo = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: Date())) ?? Date()
-        let weekFood = allFood.filter { $0.date >= weekAgo }
+        // Water alone does not make a day "logged".
+        let weekFood = allFood.filter { $0.date >= weekAgo && !$0.isWaterOnly }
         let daysLogged = Set(weekFood.map { cal.startOfDay(for: $0.date) }).count
         let avgCal = daysLogged > 0 ? weekFood.reduce(0) { $0 + $1.calories } / Double(daysLogged) : 0
         let weekWorkouts = workouts.filter { $0.startDate >= weekAgo }
@@ -957,14 +1109,22 @@ struct WeeklyReportView: View {
         let proteinHits = proteinByDay.values.filter { targets != nil && $0 >= (targets?.protein ?? 0) * 0.9 }.count
         let sleepAvg = appState.health.snapshot.sleepHours
         let weightChange: Double? = {
-            guard let first = weights.first(where: { $0.date >= weekAgo }) ?? weights.first,
-                  let last = weights.last, first.id != last.id else { return nil }
+            // First and last weigh-in inside this week only; with
+            // fewer than two this week there is no weekly change.
+            let week = weights.filter { $0.date >= weekAgo }
+            guard let first = week.first, let last = week.last,
+                  first.id != last.id else { return nil }
             return last.weightKg - first.weightKg
         }()
         let unit = profiles.first?.unit ?? .lb
         return List {
             Section("Last 7 days") {
                 row("Average calories", daysLogged > 0 ? "\(avgCal.ffRounded) kcal" : "—")
+                if let t = targets, daysLogged > 0 {
+                    row("Calorie target", "\(t.calories.ffRounded) kcal")
+                    row("Days within 10% of target",
+                        "\(caloriesByDay(weekFood).values.filter { abs($0 - t.calories) <= t.calories * 0.1 }.count) of \(daysLogged)")
+                }
                 row("Days logged", "\(daysLogged) of 7")
                 row("Protein target hit", "\(proteinHits) of \(max(proteinDays.count, proteinByDay.count)) days")
                 row("Workouts completed", "\(weekWorkouts.count)")
@@ -973,6 +1133,12 @@ struct WeeklyReportView: View {
             }
         }
         .navigationTitle("Weekly report")
+    }
+
+    private func caloriesByDay(_ food: [FoodEntry]) -> [Date: Double] {
+        let cal = Calendar.current
+        return Dictionary(grouping: food, by: { cal.startOfDay(for: $0.date) })
+            .mapValues { $0.reduce(0) { $0 + $1.calories } }
     }
 
     private func row(_ l: String, _ v: String) -> some View {

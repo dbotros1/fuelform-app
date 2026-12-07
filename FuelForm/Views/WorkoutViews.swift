@@ -14,6 +14,12 @@ struct WorkoutsView: View {
     @State private var pendingAdd: WorkoutAddChoice? = nil
     @ObservedObject private var entitlements = EntitlementManager.shared
 
+    /// The newest workout that has sets to repeat. An imported run
+    /// or Watch session with no sets would open an empty workout.
+    private var lastLiftingSession: WorkoutSession? {
+        sessions.first { !($0.sets ?? []).isEmpty }
+    }
+
     /// Free users browse the last 14 days of workouts; anything
     /// older stays stored and comes back with Pro.
     private var visibleSessions: [WorkoutSession] {
@@ -77,7 +83,7 @@ struct WorkoutsView: View {
                     startRow("Start empty workout", systemImage: "play.fill", headline: true) {
                         liveDraft = LiveDraft(title: "Workout", exercises: [])
                     }
-                    if let last = sessions.first {
+                    if let last = lastLiftingSession {
                         startRow("Repeat last workout", systemImage: "arrow.clockwise") {
                             liveDraft = LiveDraft.repeatLast(from: last)
                         }
@@ -205,7 +211,7 @@ struct WorkoutsView: View {
             }
             .navigationTitle("Workouts")
             .sheet(isPresented: $showAddWorkout, onDismiss: startPendingAdd) {
-                WorkoutAddSheet(lastSession: sessions.first, templates: templates) { choice in
+                WorkoutAddSheet(lastSession: lastLiftingSession, templates: templates) { choice in
                     pendingAdd = choice
                     showAddWorkout = false
                 }
@@ -1306,8 +1312,12 @@ struct PlanBuilderView: View {
     @EnvironmentObject private var appState: AppState
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
+    @Query private var existingTemplates: [WorkoutTemplate]
     @State private var goal: GoalType = .maintain
     @State private var daysPerWeek = 3
+    @State private var confirmDiscard = false
+    /// The prefilled target, so Cancel can tell typed from default.
+    @State private var prefilledTarget = ""
     @State private var experience: PlanExperience = .someExperience
     @State private var equipment: PlanEquipment = .fullGym
     @State private var didPrefillGoal = false
@@ -1510,9 +1520,18 @@ struct PlanBuilderView: View {
             .navigationTitle("Build a plan for you")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if targetTyped { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("Discard this plan?", isPresented: $confirmDiscard) {
+                Button("Discard plan", role: .destructive) { dismiss() }
+                Button("Keep editing") {}
+            } message: {
+                Text("The target you typed will be lost.")
+            }
+            .interactiveDismissDisabled(targetTyped)
             .onAppear {
                 if !didPrefillGoal {
                     didPrefillGoal = true
@@ -1523,6 +1542,7 @@ struct PlanBuilderView: View {
                 // never overwritten.
                 if targetAmountText.isEmpty {
                     targetAmountText = unit == .lb ? "10" : "5"
+                    prefilledTarget = targetAmountText
                 }
             }
         }
@@ -1533,9 +1553,19 @@ struct PlanBuilderView: View {
         .tint(Color.ffTextPrimary)
     }
 
+    private var targetTyped: Bool {
+        !targetAmountText.isEmpty && targetAmountText != prefilledTarget
+    }
+
     private func create() {
         let now = Date()
         for (index, day) in plan.enumerated() where !day.exercises.isEmpty {
+            // Creating the same plan twice must not stack duplicate
+            // templates: a day that already exists unchanged is kept.
+            let name = "Plan: \(day.name)"
+            if existingTemplates.contains(where: { $0.name == name && $0.exercises == day.exercises }) {
+                continue
+            }
             let t = WorkoutTemplate()
             t.name = "Plan: \(day.name)"
             t.exercises = day.exercises

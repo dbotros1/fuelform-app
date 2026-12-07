@@ -5,6 +5,7 @@ import SwiftData
 /// meal or a recipe logs for today with a single tap. (This was a
 /// section of the old Log tab, which was folded into Food.)
 struct OneTapMealsSection: View {
+    @Environment(\.ffLogDay) private var logDay
     @Environment(\.modelContext) private var context
     @Query(sort: \SavedMeal.createdAt, order: .reverse) private var savedMeals: [SavedMeal]
     @Query(sort: \Recipe.name) private var recipes: [Recipe]
@@ -67,11 +68,12 @@ struct OneTapMealsSection: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Add \(name) to today")
+        .accessibilityLabel(logDay.map { !Calendar.current.isDateInToday($0) } == true
+                            ? "Add \(name) to this day" : "Add \(name) to today")
     }
 
     private func logSavedMeal(_ m: SavedMeal) {
-        let now = Date()
+        let now = ffLogTimestamp(logDay)
         for item in m.items {
             let e = FoodEntry()
             e.date = now
@@ -87,13 +89,13 @@ struct OneTapMealsSection: View {
     }
 
     private func logRecipe(_ r: Recipe) {
-        let now = Date()
+        let now = ffLogTimestamp(logDay)
         let e = FoodEntry()
         e.date = now
         e.dayStart = Calendar.current.startOfDay(for: now)
-        // The recipe screen's own default meal, so a one-tap log
-        // files the recipe the same way a visit there would.
-        e.mealRaw = MealType.dinner.rawValue
+        // The same time-of-day meal the recipe screen defaults to,
+        // so a one-tap log files it the way a visit there would.
+        e.mealRaw = MealType.forTime().rawValue
         e.name = r.name
         e.servings = 1
         e.setNutrients(r.perServing)
@@ -297,6 +299,7 @@ struct QuickLogSheet: View {
 /// (one serving = the amount entered), so it can be logged again
 /// from Custom foods or the Recent list.
 struct QuickAddView: View {
+    @Environment(\.ffLogDay) private var logDay
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
@@ -306,7 +309,7 @@ struct QuickAddView: View {
     @State private var carbs = ""
     @State private var fat = ""
     @State private var fiber = ""
-    @State private var meal: MealType = .lunch
+    @State private var meal: MealType = .forTime()
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
     /// Double-tap guard: one tap, one entry.
@@ -426,13 +429,17 @@ struct QuickAddView: View {
         // Keep the food for next time: one custom-food serving is
         // exactly the amount entered here (stored per 100 g with a
         // 100 g serving, so the numbers carry over unchanged).
-        let custom = CustomFood()
+        // A food with the same name is updated, not duplicated, so
+        // logging "Protein shake" daily keeps one custom food.
+        let existing = ((try? context.fetch(FetchDescriptor<CustomFood>())) ?? [])
+            .first { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
+        let custom = existing ?? CustomFood()
         custom.name = trimmedName
         custom.servingDescription = "1 serving"
         custom.servingGrams = 100
         custom.setPer100g(nutrients)
-        context.insert(custom)
-        let now = Date()
+        if existing == nil { context.insert(custom) }
+        let now = ffLogTimestamp(logDay)
         let e = FoodEntry()
         e.date = now
         e.dayStart = Calendar.current.startOfDay(for: now)
@@ -577,9 +584,19 @@ struct LogWeightView: View {
 
     private func save() {
         guard !saved else { return }
-        guard let value = Double(weightText), value > 0, value < 1000 else {
+        guard let value = weightText.ffNumber, value > 0, value < 1000 else {
             saveError = "Enter a weight above 0 and below 1000."
             return
+        }
+        // Body fat is optional, but a typed value that is not a
+        // plausible percentage is reported, never dropped silently.
+        var bodyFat: Double? = nil
+        if !bodyFatText.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let bf = bodyFatText.ffNumber, bf > 0, bf < 80 else {
+                saveError = "Enter body fat as a percent between 1 and 79, or leave it empty."
+                return
+            }
+            bodyFat = bf / 100
         }
         saved = true
         saveError = nil
@@ -587,7 +604,7 @@ struct LogWeightView: View {
         let e = WeightEntry()
         e.date = Date()
         e.weightKg = kg
-        if let bf = Double(bodyFatText), bf > 0, bf < 80 { e.bodyFatPct = bf / 100 }
+        e.bodyFatPct = bodyFat
         context.insert(e)
         try? context.save()
         if Analytics.claimFirstLog(.weight) { Analytics.track(.firstLog(kind: .weight)) }

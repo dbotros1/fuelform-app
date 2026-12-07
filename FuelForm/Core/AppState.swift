@@ -36,14 +36,18 @@ public final class AppState: ObservableObject {
                                               weightKg: currentWeightKg,
                                               sex: profile.sex,
                                               heightCm: profile.heightCm)
-        return Targets(
-            // A typed custom target is honored, but never below
-            // the same safety floor as the calculated one.
-            calories: max(NutritionMath.calorieFloor(sex: profile.sex),
-                          profile.calorieTargetOverride ?? base.calories),
-            protein: profile.proteinTargetOverride ?? base.protein,
-            carbs: base.carbs,
-            fat: base.fat)
+        // A typed custom target is honored, but never below the
+        // same safety floor as the calculated one.
+        let calories = max(NutritionMath.calorieFloor(sex: profile.sex),
+                           profile.calorieTargetOverride ?? base.calories)
+        let protein = profile.proteinTargetOverride ?? base.protein
+        // Carbs and fat are split from the final calories and
+        // protein (the same 25 percent fat rule as dailyTargets), so
+        // the macros always add up to the calorie target shown, even
+        // with a custom target.
+        let fat = (0.25 * calories) / 9
+        let carbs = max(0, (calories - protein * 4 - fat * 9) / 4)
+        return Targets(calories: calories, protein: protein, carbs: carbs, fat: fat)
     }
 
     // MARK: - Watch ingest

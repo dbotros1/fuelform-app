@@ -171,3 +171,41 @@ public extension Double {
     var ffRounded: String { String(format: "%.0f", rounded()) }
     var ffOneDecimal: String { String(format: "%.1f", self) }
 }
+
+extension String {
+    /// A typed number, accepting a comma decimal separator as many
+    /// locales' keyboards type one ("72,5"). Nil when empty or not
+    /// a number.
+    var ffNumber: Double? {
+        let t = trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard !t.isEmpty else { return nil }
+        return Double(t)
+    }
+}
+
+// MARK: - Log day
+
+/// The day new food is logged to. The Food tab sets it to the day
+/// it is showing, so moving back to yesterday and adding a food
+/// files it on yesterday. Unset everywhere else, which means now.
+private struct FFLogDayKey: EnvironmentKey {
+    static let defaultValue: Date? = nil
+}
+
+extension EnvironmentValues {
+    var ffLogDay: Date? {
+        get { self[FFLogDayKey.self] }
+        set { self[FFLogDayKey.self] = newValue }
+    }
+}
+
+/// The timestamp for a new log: now when the log day is unset or
+/// today; otherwise the chosen day at the current time of day.
+func ffLogTimestamp(_ logDay: Date?) -> Date {
+    let cal = Calendar.current
+    let now = Date()
+    guard let logDay, !cal.isDate(logDay, inSameDayAs: now) else { return now }
+    let t = cal.dateComponents([.hour, .minute, .second], from: now)
+    return cal.date(bySettingHour: t.hour ?? 12, minute: t.minute ?? 0,
+                    second: t.second ?? 0, of: logDay) ?? logDay
+}

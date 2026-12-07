@@ -81,17 +81,18 @@ struct NutritionView: View {
                         ForEach(mealEntries, id: \.id) { e in
                             // Tap to fix a logged food: name, meal,
                             // amount, calories, and macros.
-                            Button { editing = e } label: {
-                                HStack {
-                                    Text(e.name)
-                                        .foregroundStyle(Color.ffTextPrimary)
-                                    Spacer()
-                                    Text("\(e.calories.ffRounded) kcal")
-                                        .foregroundStyle(Color.ffTextSecondary)
-                                }
-                                .contentShape(Rectangle())
+                            // A tap gesture, not a Button: the row's
+                            // name and calories stay separate texts
+                            // for VoiceOver and the UI tests.
+                            HStack {
+                                Text(e.name)
+                                Spacer()
+                                Text("\(e.calories.ffRounded) kcal")
+                                    .foregroundStyle(Color.ffTextSecondary)
                             }
-                            .accessibilityHint("Edit this food")
+                            .contentShape(Rectangle())
+                            .onTapGesture { editing = e }
+                            .accessibilityAction(named: "Edit") { editing = e }
                         }
                         .onDelete { idx in
                             idx.map { mealEntries[$0] }.forEach { context.delete($0) }
@@ -125,13 +126,17 @@ struct NutritionView: View {
             .navigationTitle("Food")
             .sheet(isPresented: $showAddFood) {
                 QuickLogSheet(scope: .food)
-                    .presentationDetents([.medium, .large])
+                    // Full height: every option is on screen at
+                    // once, nothing hides below a half-height fold.
             }
             .sheet(isPresented: $showSearch) { FoodSearchView() }
             .sheet(isPresented: $showScanner) { BarcodeScannerView() }
             .sheet(isPresented: $showQuickAdd) { QuickAddView() }
             .sheet(isPresented: $showPhotoLog) { PhotoLogView() }
             .sheet(item: $editing) { entry in EditFoodEntryView(entry: entry) }
+            // Every add on this tab files on the day shown, so
+            // stepping back to yesterday and adding fills yesterday.
+            .environment(\.ffLogDay, day)
         }
     }
 
@@ -503,14 +508,17 @@ struct FoodSearchView: View {
 }
 
 struct AddFoodView: View {
+    @Environment(\.ffLogDay) private var logDay
     let result: FoodSearchResult
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @State private var grams: Double
-    @State private var meal: MealType = .lunch
+    @State private var meal: MealType = .forTime()
     @State private var unit: AmountUnit = .grams
     @State private var amountText: String
+    @State private var confirmDiscard = false
+    private let initialGrams: Double
     @FocusState private var amountFocused: Bool
     /// Typeable amount field width; scales with Dynamic Type (A29)
     /// so digits never clip at large text sizes.
@@ -540,11 +548,25 @@ struct AddFoodView: View {
     init(result: FoodSearchResult) {
         self.result = result
         let initial = result.servingGrams ?? 100
+        initialGrams = initial
         _grams = State(initialValue: initial)
-        _amountText = State(initialValue: "\(Int(initial))")
+        // A Recent food carries its last logged serving, not a real
+        // gram weight: it opens in servings ("1"), the only unit
+        // that is true for it.
+        if Self.isServingOnly(result) {
+            _unit = State(initialValue: .servings)
+            _amountText = State(initialValue: "1")
+        } else {
+            _amountText = State(initialValue: "\(Int(initial))")
+        }
     }
 
     private var servingGrams: Double { result.servingGrams ?? 100 }
+
+    /// Built from a past log entry, which keeps no gram weight.
+    private static func isServingOnly(_ result: FoodSearchResult) -> Bool {
+        result.id.hasPrefix("recent:")
+    }
 
     /// Grams in one unit of the selected measure.
     private var gramsPerUnit: Double {
@@ -621,7 +643,8 @@ struct AddFoodView: View {
                 Section(result.name) {
                     if let brand = result.brand { Text(brand) }
                     Picker("Unit", selection: $unit) {
-                        ForEach(AmountUnit.allCases, id: \.self) { u in
+                        ForEach(Self.isServingOnly(result) ? [AmountUnit.servings] : AmountUnit.allCases,
+                                id: \.self) { u in
                             Text(u.displayName).tag(u)
                         }
                     }
@@ -681,18 +704,30 @@ struct AddFoodView: View {
             .navigationTitle("Add food")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if amountChanged { confirmDiscard = true } else { dismiss() }
+                    }
                 }
             }
+            // A changed amount is typed input: leaving asks first.
+            .confirmationDialog("Discard this food?", isPresented: $confirmDiscard) {
+                Button("Discard food", role: .destructive) { dismiss() }
+                Button("Keep editing") {}
+            } message: {
+                Text("The amount you set will be lost.")
+            }
+            .interactiveDismissDisabled(amountChanged)
         }
     }
+
+    private var amountChanged: Bool { abs(grams - initialGrams) > 0.01 }
 
     private func row(_ label: String, _ value: String) -> some View {
         HStack { Text(label); Spacer(); Text(value).foregroundStyle(Color.ffTextSecondary) }
     }
 
     private func save() {
-        let now = Date()
+        let now = ffLogTimestamp(logDay)
         let e = FoodEntry()
         e.date = now
         e.dayStart = Calendar.current.startOfDay(for: now)
@@ -1398,11 +1433,12 @@ struct CameraImagePicker: UIViewControllerRepresentable {
 // MARK: - Photo log (estimate by description — always editable)
 
 struct PhotoLogView: View {
+    @Environment(\.ffLogDay) private var logDay
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var description = ""
     @FocusState private var descriptionFocused: Bool
     @State private var items: [ParsedFoodItem] = []
-    @State private var meal: MealType = .lunch
+    @State private var meal: MealType = .forTime()
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
     @Environment(\.modelContext) private var context
@@ -1523,7 +1559,7 @@ struct PhotoLogView: View {
             return
         }
         saveError = nil
-        let now = Date()
+        let now = ffLogTimestamp(logDay)
         for item in items where item.confidence > 0 {
             let e = FoodEntry()
             e.date = now
@@ -1881,11 +1917,12 @@ struct RecipeEditor: View {
 }
 
 struct RecipeDetailView: View {
+    @Environment(\.ffLogDay) private var logDay
     let recipe: Recipe
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var servingsToLog: Double = 1
-    @State private var meal: MealType = .dinner
+    @State private var meal: MealType = .forTime()
 
     var body: some View {
         Form {
@@ -1919,7 +1956,7 @@ struct RecipeDetailView: View {
     }
 
     private func log() {
-        let now = Date()
+        let now = ffLogTimestamp(logDay)
         let e = FoodEntry()
         e.date = now
         e.dayStart = Calendar.current.startOfDay(for: now)
@@ -1939,6 +1976,7 @@ struct RecipeDetailView: View {
 // MARK: - Saved meals
 
 struct SavedMealsView: View {
+    @Environment(\.ffLogDay) private var logDay
     let day: Date
     @Query(sort: \SavedMeal.createdAt, order: .reverse) private var meals: [SavedMeal]
     @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
@@ -2012,7 +2050,7 @@ struct SavedMealsView: View {
     }
 
     private func logMeal(_ m: SavedMeal) {
-        let now = Date()
+        let now = ffLogTimestamp(logDay)
         for item in m.items {
             let e = FoodEntry()
             e.date = now

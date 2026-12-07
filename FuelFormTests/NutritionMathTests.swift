@@ -180,6 +180,19 @@ final class NutritionMathTests: XCTestCase {
                              "Recomp raises protein")
     }
 
+    /// A custom calorie target must carry its own macro split, so
+    /// protein, carbs, and fat always add up to the target shown.
+    @MainActor
+    func testCustomCalorieTargetMacrosAddUp() {
+        let profile = UserProfile()
+        profile.goalRaw = GoalType.maintain.rawValue
+        profile.calorieTargetOverride = 2000
+        let t = AppState.shared.targets(profile: profile, currentWeightKg: 80)
+        XCTAssertEqual(t.calories, 2000, accuracy: 0.01)
+        XCTAssertEqual(t.protein * 4 + t.carbs * 4 + t.fat * 9, 2000, accuracy: 1)
+        XCTAssertEqual(t.fat * 9, 500, accuracy: 0.01)
+    }
+
     func testDailyTargetsCalorieFloor() {
         // 1500 - 1.0*1100 = 400, clamped up to the 1200 floor.
         let targets = NutritionMath.dailyTargets(tdee: 1500, goal: .lose, rateKgPerWeek: 1.0, weightKg: 60)

@@ -5,6 +5,22 @@ import Foundation
 
 public enum MealType: String, CaseIterable, Codable {
     case breakfast, lunch, dinner, snack
+
+    /// The meal a log made at this time most likely belongs to:
+    /// breakfast before 10:30, lunch until 3, a snack until 5,
+    /// dinner until 9, and a snack late at night.
+    public static func forTime(_ date: Date = Date(), calendar: Calendar = .current) -> MealType {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        let minutes = (c.hour ?? 12) * 60 + (c.minute ?? 0)
+        switch minutes {
+        case 0..<(4 * 60): return .snack
+        case ..<(10 * 60 + 30): return .breakfast
+        case ..<(15 * 60): return .lunch
+        case ..<(17 * 60): return .snack
+        case ..<(21 * 60): return .dinner
+        default: return .snack
+        }
+    }
     public var displayName: String {
         switch self {
         case .breakfast: return "Breakfast"

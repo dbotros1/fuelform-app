@@ -124,7 +124,8 @@ struct TodayView: View {
                 if WorkoutStartRequest.pending { WorkoutStartRequest.post() }
             }) {
                 QuickLogSheet()
-                    .presentationDetents([.medium, .large])
+                    // Full height: every option is on screen at
+                    // once, nothing hides below a half-height fold.
             }
             .sheet(isPresented: $showSources) {
                 if let profile {
@@ -326,6 +327,12 @@ struct TodayView: View {
         return "\(WeightUnit.display(fromKg: kg, unit: unit).ffOneDecimal) \(unit == .lb ? "lb" : "kg")"
     }
 
+    /// Green when the period moved the way the goal wants: a
+    /// surplus for a gain goal, a deficit for every other goal.
+    private func periodOnTrack(_ netKcal: Double) -> Bool {
+        profile?.goal == .gain ? netKcal <= 0 : netKcal >= 0
+    }
+
     private func periodCard(title: String, summary: DeficitSummary?) -> some View {
         FFCard {
             HStack {
@@ -335,7 +342,7 @@ struct TodayView: View {
                     if let s = summary, s.days > 0 {
                         Text("\(s.netKcal >= 0 ? "+" : "")\(s.netKcal.ffRounded) kcal")
                             .font(.ff(.title2, weight: .bold))
-                            .foregroundStyle(s.netKcal >= 0 ? Color.ffAccent : Color.ffWarning)
+                            .foregroundStyle(periodOnTrack(s.netKcal) ? Color.ffAccent : Color.ffWarning)
                     } else {
                         Text("Not enough data yet").font(.ff(.subheadline))
                     }
@@ -712,7 +719,8 @@ struct SourcesView: View {
                 }
                 Section("Past days") {
                     ForEach(appState.dayEnergySeries(days: 14, profile: profile,
-                                                     currentWeightKg: currentWeightKg),
+                                                     currentWeightKg: currentWeightKg,
+                                                     requireFood: false),
                             id: \.day.date) { item in
                         HStack {
                             Text(item.day.date, format: .dateTime.month().day())

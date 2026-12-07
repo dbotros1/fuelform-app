@@ -177,8 +177,16 @@ extension AppState {
     /// uses for unmeasured days. Today is never emitted here:
     /// callers add the live reconciled today themselves, so it can
     /// never be double-counted.
+    ///
+    /// `requireFood` (the default, used by every deficit total):
+    /// a WHOOP day with nothing logged is left out too. Counting it
+    /// as 0 kcal eaten turned an untracked day into a full-burn
+    /// deficit, inflating the week and month totals, the reality
+    /// check, and the adaptive target's average intake. The Sources
+    /// screen passes false to list every measured burn.
     public func dayEnergySeries(days: Int, profile: UserProfile,
-                                currentWeightKg: Double) -> [(day: DayEnergy, source: String)] {
+                                currentWeightKg: Double,
+                                requireFood: Bool = true) -> [(day: DayEnergy, source: String)] {
         guard let context = modelContext else { return [] }
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
@@ -193,7 +201,7 @@ extension AppState {
             let eaten = foods.filter { cal.isDate($0.dayStart, inSameDayAs: day) }
                 .reduce(0) { $0 + $1.calories }
             if let wd = whoopDays.first(where: { cal.isDate($0.dayStart, inSameDayAs: day) }),
-               let kcal = wd.kcal {
+               let kcal = wd.kcal, eaten > 0 || !requireFood {
                 out.append((DayEnergy(date: day, burned: kcal, eaten: eaten), "WHOOP"))
             } else if eaten > 0 {
                 out.append((DayEnergy(date: day, burned: tdee, eaten: eaten), "Estimate"))
