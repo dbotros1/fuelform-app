@@ -715,7 +715,34 @@ struct ExercisePickerView: View {
                     .padding(.horizontal, 16)
                 }
                 .padding(.vertical, 8)
-                List(ExerciseDatabase.shared.search(query, muscleGroup: group), id: \.name) { info in
+                List {
+                    // Typing a name the list does not have is enough:
+                    // this row, always first, adds it as an exercise
+                    // (and the keyboard's Search key does the same
+                    // when nothing matches). It is saved for next time.
+                    if let typed = newExerciseName {
+                        Button {
+                            addTyped()
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Add \u{201C}\(typed)\u{201D}")
+                                        .font(.ff(.headline))
+                                        .foregroundStyle(Color.ffTextPrimary)
+                                    Text("Use it now and keep it for next time")
+                                        .font(.ff(.footnote))
+                                        .foregroundStyle(Color.ffTextSecondary)
+                                }
+                            } icon: {
+                                Image(systemName: "plus.circle.fill")
+                                    .foregroundStyle(Color.ffAccent)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add new exercise \(typed)")
+                    }
+                    ForEach(results, id: \.name) { info in
                     Button {
                         onPick(info)
                         dismiss()
@@ -742,10 +769,22 @@ struct ExercisePickerView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    }
                 }
             }
             .navigationTitle("Exercises")
-            .searchable(text: $query, prompt: "Search 500+ exercises")
+            .searchable(text: $query, prompt: "Search or type a new exercise")
+            .onSubmit(of: .search) {
+                // Search key: an exact name picks it, a name with no
+                // match at all is added; otherwise the list stays.
+                let typed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if let exact = results.first(where: { $0.name.lowercased() == typed }) {
+                    onPick(exact)
+                    dismiss()
+                } else if results.isEmpty, newExerciseName != nil {
+                    addTyped()
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -757,6 +796,25 @@ struct ExercisePickerView: View {
         // light navigation bar in light mode (owner's contrast
         // rule, Dec 6, 2026).
         .tint(Color.ffTextPrimary)
+    }
+
+    private var results: [ExerciseInfo] {
+        ExerciseDatabase.shared.search(query, muscleGroup: group)
+    }
+
+    /// The typed text, when it is not already an exercise's exact name.
+    private var newExerciseName: String? {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed.count >= 2 else { return nil }
+        let exists = ExerciseDatabase.shared.info(forExercise: typed) != nil
+        return exists ? nil : typed
+    }
+
+    private func addTyped() {
+        guard let typed = newExerciseName,
+              let info = ExerciseDatabase.shared.addCustom(name: typed, muscleGroup: group) else { return }
+        onPick(info)
+        dismiss()
     }
 
     private func chip(_ label: String, _ value: String?) -> some View {

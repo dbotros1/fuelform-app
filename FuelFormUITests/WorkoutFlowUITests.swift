@@ -122,7 +122,7 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(addExercise.waitForExistence(timeout: 5),
                       "the live logger must offer Add exercise", file: file, line: line)
         addExercise.tap()
-        let search = app.searchFields["Search 500+ exercises"]
+        let search = app.searchFields["Search or type a new exercise"]
         XCTAssertTrue(search.waitForExistence(timeout: 5),
                       "the exercise picker must present its search field",
                       file: file, line: line)
@@ -139,7 +139,7 @@ final class WorkoutFlowUITests: XCTestCase {
             search.typeText("\n")
         }
         let firstBench = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "bench")).firstMatch
+            NSPredicate(format: "label CONTAINS[c] %@ AND NOT (label BEGINSWITH %@)", "bench", "Add new exercise")).firstMatch
         XCTAssertTrue(firstBench.waitForExistence(timeout: 10),
                       "searching 'Bench' must list bench exercises", file: file, line: line)
         firstBench.tap()
