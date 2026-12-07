@@ -458,6 +458,18 @@ workflows:
       - name: Apply provisioning profiles to the project
         script: |
           xcode-project use-profiles
+      - name: Put the USDA key into the app (build-time secret)
+        script: |
+          # USDA_API_KEY is a secure Codemagic variable. It is written
+          # into this build machine's copy of Info.plist only; it is
+          # never committed and never printed. Absent: the app keeps
+          # the $(USDA_API_KEY) placeholder and falls back to DEMO_KEY.
+          if [ -n "${USDA_API_KEY:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :FDCAPIKey $USDA_API_KEY" FuelForm/Info.plist
+            echo "USDA key: present, written to Info.plist"
+          else
+            echo "USDA key: absent, app will use DEMO_KEY"
+          fi
       - name: Build the .ipa
         script: |
           xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"

@@ -209,3 +209,13 @@ func ffLogTimestamp(_ logDay: Date?) -> Date {
     return cal.date(bySettingHour: t.hour ?? 12, minute: t.minute ?? 0,
                     second: t.second ?? 0, of: logDay) ?? logDay
 }
+
+extension Double {
+    /// Up to two decimals with trailing zeros dropped: "60", "62.5".
+    var ffTrimmed: String {
+        var t = String(format: "%.2f", self)
+        while t.hasSuffix("0") { t.removeLast() }
+        if t.hasSuffix(".") { t.removeLast() }
+        return t
+    }
+}

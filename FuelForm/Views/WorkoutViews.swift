@@ -71,6 +71,13 @@ struct WorkoutsView: View {
         }
     }
 
+    /// An unfinished workout from before the app closed reopens
+    /// exactly as it was left.
+    private func restoreSavedWorkout() {
+        guard liveDraft == nil, let saved = LiveDraftStore.load() else { return }
+        liveDraft = saved
+    }
+
     private func startRequestedWorkout() {
         guard liveDraft == nil, WorkoutStartRequest.consume() else { return }
         liveDraft = LiveDraft(title: "Workout", exercises: [])
@@ -217,13 +224,19 @@ struct WorkoutsView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
-            .sheet(item: $liveDraft) { draft in
+            // Dismissal means finished or discarded: only then is the
+            // saved draft cleared. Closing the app is not a dismissal,
+            // so the draft survives it and reopens on next launch.
+            .sheet(item: $liveDraft, onDismiss: { LiveDraftStore.clear() }) { draft in
                 LiveWorkoutView(initialDraft: draft)
             }
             // "Start a workout" from the Today quick-log sheet. The
             // tab may be created by that very request (onAppear) or
             // already exist (the notification).
-            .onAppear(perform: startRequestedWorkout)
+            .onAppear {
+                restoreSavedWorkout()
+                startRequestedWorkout()
+            }
             .onReceive(NotificationCenter.default.publisher(for: WorkoutStartRequest.notification)) { _ in
                 Task { @MainActor in startRequestedWorkout() }
             }
@@ -236,11 +249,15 @@ struct WorkoutsView: View {
 
 // MARK: - Live structured logger
 
-public struct DraftSet: Identifiable, Equatable {
+public struct DraftSet: Identifiable, Equatable, Codable {
     public var id = UUID()
     public var reps: Int = 8
     public var weightKg: Double = 0
     public var rpe: Double? = nil
+    /// The weight exactly as typed, in the user's unit ("62.", "60,5").
+    /// Kept so a half-typed number survives a redraw or a relaunch;
+    /// nil until the user types, then the field shows weightKg.
+    public var weightEntry: String? = nil
     /// What this set was in the session the draft was repeated from.
     /// The entry fields start from those values and change as the
     /// user types, so the previous numbers are kept separately and
@@ -249,17 +266,20 @@ public struct DraftSet: Identifiable, Equatable {
     public var previousWeightKg: Double? = nil
 }
 
-public struct DraftExercise: Identifiable, Equatable {
+public struct DraftExercise: Identifiable, Equatable, Codable {
     public var id = UUID()
     public var name: String
     public var muscleGroup: String
     public var sets: [DraftSet]
 }
 
-public struct LiveDraft: Identifiable {
+public struct LiveDraft: Identifiable, Equatable, Codable {
     public var id = UUID()
     public var title: String
     public var exercises: [DraftExercise]
+    /// When the workout started; kept with the draft so a restored
+    /// workout keeps its real duration.
+    public var startedAt = Date()
 
     public static func fromTemplate(_ t: WorkoutTemplate) -> LiveDraft {
         LiveDraft(title: t.name, exercises: t.exercises.map { ex in
@@ -293,6 +313,27 @@ public struct LiveDraft: Identifiable {
     }
 }
 
+/// The in-progress workout, saved on every change so closing the
+/// app, a crash, or the system ending it never loses a set. Cleared
+/// only when the workout is finished or the user discards it.
+enum LiveDraftStore {
+    static let key = "ff.liveWorkoutDraft.v1"
+
+    static func save(_ draft: LiveDraft) {
+        guard let data = try? JSONEncoder().encode(draft) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    static func load() -> LiveDraft? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(LiveDraft.self, from: data)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
 struct LiveWorkoutView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -304,16 +345,26 @@ struct LiveWorkoutView: View {
     @Query(sort: \WorkoutSession.startDate, order: .reverse) private var pastSessions: [WorkoutSession]
     @State private var draft: LiveDraft
     @State private var showPicker = false
-    @State private var showRestTimer = false
     @State private var confirmDiscard = false
     @State private var confirmEmptyFinish = false
-    @State private var startedAt = Date()
+    /// The rest countdown runs inline after each added set, so
+    /// logging never stops for a sheet. nil when no rest is running.
+    @State private var restEndsAt: Date? = nil
+    @State private var restNow = Date()
+    private let originalTitle: String
+    private let restTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     /// Weight entry field width; scales with Dynamic Type (A29) so
     /// digits never clip at large text sizes.
     @ScaledMetric(relativeTo: .body) private var weightFieldWidth: CGFloat = 70
 
     init(initialDraft: LiveDraft) {
         _draft = State(initialValue: initialDraft)
+        originalTitle = initialDraft.title
+    }
+
+    /// Anything the user has put in: exercises, or a renamed workout.
+    private var hasInput: Bool {
+        !draft.exercises.isEmpty || draft.title != originalTitle
     }
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
@@ -351,10 +402,16 @@ struct LiveWorkoutView: View {
                                     // "0" — typing in front of that zero
                                     // appends to it, turning 60 into 600
                                     // (build 39's recording and readback).
-                                    TextField("Weight", value: Binding(
-                                        get: { set.weightKg == 0 ? nil : WeightUnit.display(fromKg: set.weightKg, unit: unit) },
-                                        set: { set.weightKg = $0.map { WeightUnit.kg(from: $0, unit: unit) } ?? 0 }),
-                                              format: .number)
+                                    // Text binding, updated on every key:
+                                    // the typed text is kept as typed and
+                                    // saved at once, so nothing is lost if
+                                    // the app closes mid-number.
+                                    TextField("Weight", text: Binding(
+                                        get: { set.weightEntry ?? (set.weightKg == 0 ? "" : WeightUnit.display(fromKg: set.weightKg, unit: unit).ffTrimmed) },
+                                        set: { text in
+                                            set.weightEntry = text
+                                            set.weightKg = text.ffNumber.map { WeightUnit.kg(from: $0, unit: unit) } ?? 0
+                                        }))
                                         .keyboardType(.decimalPad)
                                         .multilineTextAlignment(.trailing)
                                         .frame(width: weightFieldWidth)
@@ -365,11 +422,24 @@ struct LiveWorkoutView: View {
                                 // Last time's numbers stay visible
                                 // under the fields while the new ones
                                 // are typed over them.
+                                // One tap on it copies last time's
+                                // numbers into this set.
                                 if let idx = exercise.sets.firstIndex(where: { $0.id == set.id }),
                                    let caption = previousCaption(for: exercise, at: idx) {
-                                    Text(caption)
-                                        .font(.ff(.footnote))
-                                        .foregroundStyle(Color.ffTextSecondary)
+                                    Button {
+                                        let ref = referenceSets(for: exercise)
+                                        if idx < ref.count {
+                                            set.reps = ref[idx].reps
+                                            set.weightKg = ref[idx].weightKg
+                                            set.weightEntry = nil
+                                        }
+                                    } label: {
+                                        Text(caption)
+                                            .font(.ff(.footnote))
+                                            .foregroundStyle(Color.ffTextSecondary)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityHint("Copies last time's numbers into this set")
                                 }
                             }
                         }
@@ -384,10 +454,10 @@ struct LiveWorkoutView: View {
                             next.previousReps = nil
                             next.previousWeightKg = nil
                             exercise.sets.append(next)
-                            showRestTimer = true
+                            // Rest starts by itself, inline: no
+                            // sheet to dismiss before the next set.
+                            startRest(seconds: 90)
                         }
-                        Button("Rest timer") { showRestTimer = true }
-                            .foregroundStyle(Color.ffTextSecondary)
                     } header: {
                         Text(exercise.name)
                     }
@@ -406,16 +476,20 @@ struct LiveWorkoutView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        if draft.exercises.isEmpty {
-                            dismiss()
-                        } else {
+                        if hasInput {
                             confirmDiscard = true
+                        } else {
+                            LiveDraftStore.clear()
+                            dismiss()
                         }
                     }
                 }
             }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
-                Button("Discard workout", role: .destructive) { dismiss() }
+                Button("Discard workout", role: .destructive) {
+                    LiveDraftStore.clear()
+                    dismiss()
+                }
                 Button("Keep logging") {}
             } message: {
                 Text("The exercises and sets in this draft will be lost.")
@@ -433,14 +507,22 @@ struct LiveWorkoutView: View {
                         sets: [DraftSet()]))
                 }
             }
-            .sheet(isPresented: $showRestTimer) {
-                RestTimerView()
-                    .presentationDetents([.medium])
+            .safeAreaInset(edge: .bottom) { restBar }
+            .onReceive(restTick) { now in
+                restNow = now
+                if let end = restEndsAt, now >= end {
+                    restEndsAt = nil
+                    Haptics.success()
+                }
             }
+            // Saved on every change, and once on open so a repeated
+            // or template workout is safe from the first second.
+            .onAppear { LiveDraftStore.save(draft) }
+            .onChange(of: draft) { _, newValue in LiveDraftStore.save(newValue) }
             // A swipe down must not silently drop a draft either:
-            // with exercises present, leaving goes through Cancel
-            // and its discard confirmation above.
-            .interactiveDismissDisabled(!draft.exercises.isEmpty)
+            // with input present, leaving goes through Cancel and
+            // its discard confirmation above.
+            .interactiveDismissDisabled(hasInput)
         }
         // Everything in this sheet that takes the tint — the
         // Cancel button, Add set, Add exercise, the steppers, and
@@ -452,6 +534,33 @@ struct LiveWorkoutView: View {
         // the primary text color keeps every one of them readable
         // on its actual backing in both modes.
         .tint(Color.ffTextPrimary)
+    }
+
+    @ViewBuilder
+    private var restBar: some View {
+        if let end = restEndsAt {
+            let left = max(0, Int(end.timeIntervalSince(restNow).rounded()))
+            HStack(spacing: 12) {
+                Image(systemName: "timer").accessibilityHidden(true)
+                Text("Rest \(left / 60):\(String(format: "%02d", left % 60))")
+                    .font(.ff(.headline))
+                    .monospacedDigit()
+                    .accessibilityLabel("Rest, \(left) seconds left")
+                Spacer()
+                Button("+30s") { restEndsAt = end.addingTimeInterval(30) }
+                    .accessibilityLabel("Add 30 seconds of rest")
+                Button("Skip rest") { restEndsAt = nil }
+                    .font(.ff(.headline))
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(.bar)
+        }
+    }
+
+    private func startRest(seconds: Int) {
+        restNow = Date()
+        restEndsAt = restNow.addingTimeInterval(TimeInterval(seconds))
     }
 
     private func finish() {
@@ -466,7 +575,7 @@ struct LiveWorkoutView: View {
 
     private func performFinish() {
         let session = WorkoutSession()
-        session.startDate = startedAt
+        session.startDate = draft.startedAt
         session.endDate = Date()
         session.title = draft.title.isEmpty ? "Workout" : draft.title
         session.source = "manual"
@@ -488,6 +597,7 @@ struct LiveWorkoutView: View {
             }
         }
         try? context.save()
+        LiveDraftStore.clear()
         if Analytics.claimFirstLog(.workout) { Analytics.track(.firstLog(kind: .workout)) }
         Haptics.success()
         Task {

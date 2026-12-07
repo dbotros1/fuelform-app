@@ -296,7 +296,8 @@ final class WorkoutFlowUITests: XCTestCase {
         addBenchExercise(app)
 
         // Add a second set to the picked exercise. Adding a set
-        // also presents the rest timer; Done dismisses it.
+        // starts the rest countdown inline (no sheet in the way of
+        // the next set); Skip rest ends it.
         let addSet = app.buttons["Add set"]
         if !addSet.isHittable {
             app.swipeUp()
@@ -304,11 +305,14 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(addSet.waitForExistence(timeout: 5),
                       "the picked exercise must offer Add set")
         addSet.tap()
-        XCTAssertTrue(app.staticTexts["Rest"].waitForExistence(timeout: 5),
-                      "adding a set must present the rest timer")
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 5),
-                      "Done must return from the rest timer to the live logger")
+        let skipRest = app.buttons["Skip rest"]
+        XCTAssertTrue(skipRest.waitForExistence(timeout: 5),
+                      "adding a set must start the inline rest countdown")
+        skipRest.tap()
+        XCTAssertFalse(skipRest.waitForExistence(timeout: 2),
+                       "Skip rest must end the countdown")
+        XCTAssertTrue(app.buttons["Finish workout"].exists,
+                      "the live logger must stay up: rest is inline, not a sheet")
 
         // Cancel with a draft in progress must ask first.
         app.buttons["Cancel"].tap()
@@ -321,5 +325,50 @@ final class WorkoutFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["No workouts yet. Start one above."].waitForExistence(timeout: 5),
                       "discarding must leave history empty — nothing was saved")
+    }
+
+    /// An unfinished workout survives the app closing: start one,
+    /// add an exercise, type a weight, terminate the app, relaunch,
+    /// and the same workout is open with the same weight in it.
+    func testUnfinishedWorkoutIsRestoredAfterRelaunch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seedHistory"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Workouts"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Workouts"].tap()
+        let start = app.buttons["Start empty workout"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 5))
+        addBenchExercise(app)
+        let weight = app.textFields["Weight in pounds"].firstMatch
+        XCTAssertTrue(weight.waitForExistence(timeout: 5),
+                      "the picked exercise must have a weight field")
+        weight.tap()
+        weight.typeText("135")
+        app.terminate()
+
+        let relaunched = XCUIApplication()
+        relaunched.launchArguments = ["-seedHistory", "-keepWorkoutDraft"]
+        relaunched.launch()
+        XCTAssertTrue(relaunched.buttons["Finish workout"].waitForExistence(timeout: 10),
+                      "the unfinished workout must reopen on launch")
+        let restored = relaunched.textFields["Weight in pounds"].firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
+        XCTAssertEqual(restored.value as? String, "135",
+                       "the typed weight must be restored exactly")
+
+        // Discarding clears it: the next launch opens normally.
+        relaunched.buttons["Cancel"].tap()
+        let discard = relaunched.buttons["Discard workout"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        relaunched.terminate()
+        let third = XCUIApplication()
+        third.launchArguments = ["-seedHistory", "-keepWorkoutDraft"]
+        third.launch()
+        XCTAssertTrue(third.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertFalse(third.buttons["Finish workout"].waitForExistence(timeout: 3),
+                       "a discarded workout must not reopen")
     }
 }

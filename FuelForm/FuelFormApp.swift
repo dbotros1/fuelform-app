@@ -11,6 +11,12 @@ struct FuelFormApp: App {
         // MetricKit crash/hang payloads are persisted locally for
         // the Profile Diagnostics row (see CrashDiagnostics.swift).
         CrashDiagnosticsSubscriber.register()
+        // Tests start clean: an unfinished workout left by one test
+        // must not reopen in the next. The restore test relaunches
+        // with -keepWorkoutDraft to prove the real behavior.
+        if Self.isRunningTests && !ProcessInfo.processInfo.arguments.contains("-keepWorkoutDraft") {
+            LiveDraftStore.clear()
+        }
         let schema = Schema([
             UserProfile.self, FoodEntry.self, WorkoutSession.self,
             ExerciseSetEntry.self, WeightEntry.self, MeasurementEntry.self,
@@ -142,7 +148,9 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appState: AppState
-    @State private var selectedTab = 0
+    /// An unfinished workout from before the app closed opens the
+    /// Workouts tab on launch, where it reopens as it was left.
+    @State private var selectedTab = LiveDraftStore.load() != nil ? 2 : 0
     @State private var showHealthPrompt = false
 
     private var profile: UserProfile? { profiles.first }
