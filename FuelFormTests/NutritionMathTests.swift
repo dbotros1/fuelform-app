@@ -379,4 +379,26 @@ final class NutritionMathTests: XCTestCase {
         let grand = days.flatMap { $0 }.reduce(NutrientSet(), add)
         XCTAssertEqual(grand, n(18365, 1161, 1862, 765, 168, 354, 16625, 9800))
     }
+
+    func testPlanSplitsGiveTheChosenDays() {
+        let bodyPart = PlanBuilder.days(split: .bodyPart, daysPerWeek: 6).map(\.name)
+        XCTAssertEqual(bodyPart, ["Chest and Triceps", "Back and Biceps", "Legs",
+                                  "Shoulders and Core", "Arms", "Core"])
+        XCTAssertEqual(PlanBuilder.days(split: .pushPullLegs, daysPerWeek: 3).map(\.name),
+                       ["Push", "Pull", "Legs"])
+        XCTAssertEqual(PlanBuilder.days(split: .upperLower, daysPerWeek: 4).map(\.name),
+                       ["Upper Body", "Lower Body", "Upper Body B", "Lower Body B"])
+        // Body part days need at least three days.
+        XCTAssertEqual(PlanBuilder.days(split: .bodyPart, daysPerWeek: 2).count, 3)
+        let fullBody = PlanBuilder.days(split: .fullBody, daysPerWeek: 4).map(\.name)
+        XCTAssertEqual(Set(fullBody).count, 4, "every day needs its own name")
+    }
+
+    func testBodyPartPlanFindsExercisesWithDumbbellsOnly() {
+        let plan = PlanBuilder.build(goal: .maintain, daysPerWeek: 6, split: .bodyPart,
+                                     experience: .someExperience, equipment: .dumbbells)
+        for day in plan {
+            XCTAssertFalse(day.exercises.isEmpty, "\(day.name) has no exercises")
+        }
+    }
 }

@@ -1159,6 +1159,37 @@ enum PlanEquipment: String, CaseIterable {
     }
 }
 
+/// How the week's training days are divided. Recommended picks the
+/// split that trains each muscle about twice a week for the days
+/// chosen; the others are the user's own choice.
+enum PlanSplit: String, CaseIterable {
+    case recommended, fullBody, upperLower, pushPullLegs, bodyPart
+    var displayName: String {
+        switch self {
+        case .recommended: return "Recommended"
+        case .fullBody: return "Full body"
+        case .upperLower: return "Upper and lower"
+        case .pushPullLegs: return "Push, pull, legs"
+        case .bodyPart: return "Body part days"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .recommended: return "Best fit for your days per week"
+        case .fullBody: return "Whole body every session"
+        case .upperLower: return "Upper body one day, legs the next"
+        case .pushPullLegs: return "Chest, shoulders, triceps. Back, biceps. Legs."
+        case .bodyPart: return "Chest and triceps, back and biceps, legs, shoulders, arms, core"
+        }
+    }
+    var allowedDays: ClosedRange<Int> {
+        switch self {
+        case .pushPullLegs, .bodyPart: return 3...6
+        default: return 2...6
+        }
+    }
+}
+
 /// One meal's share of a day's nutrition plan.
 struct PlanMealSplit: Identifiable {
     let meal: MealType
@@ -1222,6 +1253,7 @@ enum PlanBuilder {
     }
 
     static func build(goal: GoalType, daysPerWeek: Int,
+                      split: PlanSplit = .recommended,
                       experience: PlanExperience,
                       equipment: PlanEquipment) -> [(name: String, exercises: [TemplateExercise])] {
         let db = ExerciseDatabase.shared.all
@@ -1240,7 +1272,7 @@ enum PlanBuilder {
                     && (allowed?.contains(info.equipment) ?? true)
             }
         }
-        return days(daysPerWeek: daysPerWeek).map { day in
+        return days(split: split, daysPerWeek: daysPerWeek).map { day in
             var used = Set<String>()
             var exercises: [TemplateExercise] = []
             for slot in day.slots.prefix(experience.maxExercises) {
@@ -1303,6 +1335,34 @@ enum PlanBuilder {
                                   carbs: t.carbs, fat: t.fat,
                                   meals: DailyPlanNutrition.split(calories: t.calories,
                                                                   protein: t.protein))
+    }
+
+    static func days(split: PlanSplit, daysPerWeek: Int) -> [Day] {
+        let n = min(max(daysPerWeek, split.allowedDays.lowerBound), split.allowedDays.upperBound)
+        func cycle(_ make: [(Int) -> Day]) -> [Day] {
+            (0..<n).map { i in make[i % make.count](i / make.count) }
+        }
+        switch split {
+        case .recommended:
+            return days(daysPerWeek: n)
+        case .fullBody:
+            return (0..<n).map { fullBody(variant: $0 % 3, round: $0 / 3) }
+        case .upperLower:
+            return cycle([{ PlanBuilder.upper(variant: $0) }, { PlanBuilder.lower(variant: $0) }])
+        case .pushPullLegs:
+            if n == 4 { return [push(variant: 0), pull(variant: 0), legs(variant: 0), upper(variant: 0)] }
+            if n == 5 { return days(daysPerWeek: 5) }
+            return cycle([{ PlanBuilder.push(variant: $0) }, { PlanBuilder.pull(variant: $0) }, { PlanBuilder.legs(variant: $0) }])
+        case .bodyPart:
+            let week: [Day] = [chestTriceps(), backBiceps(), legs(variant: 0),
+                               shouldersCore(), arms(), core()]
+            switch n {
+            case 3: return Array(week.prefix(3))
+            case 4: return Array(week.prefix(4))
+            case 5: return Array(week.prefix(5))
+            default: return week
+            }
+        }
     }
 
     static func days(daysPerWeek: Int) -> [Day] {
@@ -1402,6 +1462,98 @@ enum PlanBuilder {
         return Day(name: variant == 0 ? "Lower Body" : "Lower Body B", slots: base.slots)
     }
 
+    /// A full body day; a second round in the same week (four or
+    /// more full body days) is the same day under its own name.
+    private static func fullBody(variant: Int, round: Int) -> Day {
+        let day = fullBody(variant: variant)
+        return round == 0 ? day : Day(name: day.name + " 2", slots: day.slots)
+    }
+
+    private static func chestTriceps() -> Day {
+        Day(name: "Chest and Triceps", slots: [
+            Slot(group: "Chest", compound: true,
+                 preferred: ["Barbell Bench Press", "Dumbbell Bench Press", "Machine Chest Press", "Push Up"]),
+            Slot(group: "Chest", compound: true,
+                 preferred: ["Incline Dumbbell Bench Press", "Incline Barbell Bench Press", "Dumbbell Bench Press", "Push Up"]),
+            Slot(group: "Chest", compound: false,
+                 preferred: ["Cable Fly", "Dumbbell Fly", "Pec Deck Fly"]),
+            Slot(group: "Triceps", compound: false,
+                 preferred: ["Tricep Pushdown", "Rope Pushdown", "Band Pushdown", "Diamond Push Up"]),
+            Slot(group: "Triceps", compound: false,
+                 preferred: ["Overhead Cable Extension", "Dumbbell Overhead Extension", "Bench Dip", "Tricep Dip"]),
+            Slot(group: "Triceps", compound: false,
+                 preferred: ["EZ Bar Skull Crusher", "Dumbbell Skull Crusher", "Tricep Kickback", "Bodyweight Tricep Extension"]),
+        ])
+    }
+
+    private static func backBiceps() -> Day {
+        Day(name: "Back and Biceps", slots: [
+            Slot(group: "Back", compound: true,
+                 preferred: ["Pull Up", "Lat Pulldown", "Assisted Pull Up", "Dumbbell Row"]),
+            Slot(group: "Back", compound: true,
+                 preferred: ["Barbell Bent Over Row", "Seated Cable Row", "Dumbbell Row", "Machine Row"]),
+            Slot(group: "Back", compound: false,
+                 preferred: ["Straight Arm Pulldown", "Seated Cable Row", "Dumbbell Row"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Barbell Curl", "Dumbbell Curl", "Band Curl"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Hammer Curl", "Cable Hammer Curl", "Band Hammer Curl"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Incline Dumbbell Curl", "Preacher Curl", "Cable Curl", "Concentration Curl"]),
+        ])
+    }
+
+    private static func shouldersCore() -> Day {
+        Day(name: "Shoulders and Core", slots: [
+            Slot(group: "Shoulders", compound: true,
+                 preferred: ["Barbell Overhead Press", "Dumbbell Shoulder Press", "Machine Shoulder Press", "Pike Push Up"]),
+            Slot(group: "Shoulders", compound: false,
+                 preferred: ["Lateral Raise", "Cable Lateral Raise", "Band Lateral Raise"]),
+            Slot(group: "Shoulders", compound: false,
+                 preferred: ["Face Pull", "Rear Delt Fly", "Band Face Pull", "Reverse Pec Deck"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Cable Crunch", "Hanging Knee Raise", "Crunch"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Plank", "Dead Bug"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Pallof Press", "Band Pallof Press", "Side Plank"]),
+        ])
+    }
+
+    private static func arms() -> Day {
+        Day(name: "Arms", slots: [
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["EZ Bar Curl", "Barbell Curl", "Dumbbell Curl", "Band Curl"]),
+            Slot(group: "Triceps", compound: true,
+                 preferred: ["Close Grip Bench Press", "Tricep Dip", "Diamond Push Up"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Hammer Curl", "Cable Hammer Curl", "Band Hammer Curl"]),
+            Slot(group: "Triceps", compound: false,
+                 preferred: ["Rope Pushdown", "Tricep Pushdown", "Band Pushdown"]),
+            Slot(group: "Forearms", compound: false,
+                 preferred: ["Farmers Carry", "Dumbbell Wrist Curl", "Dead Hang"]),
+            Slot(group: "Biceps", compound: false,
+                 preferred: ["Preacher Curl", "Concentration Curl", "Cable Curl"]),
+        ])
+    }
+
+    private static func core() -> Day {
+        Day(name: "Core", slots: [
+            Slot(group: "Core", compound: false,
+                 preferred: ["Hanging Leg Raise", "Captain Chair Leg Raise", "Lying Leg Raise"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Cable Crunch", "Machine Crunch", "Crunch"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Ab Wheel Rollout", "Plank", "Hollow Hold"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Pallof Press", "Woodchopper", "Band Pallof Press", "Side Plank"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Dead Bug", "Bird Dog"]),
+            Slot(group: "Core", compound: false,
+                 preferred: ["Dumbbell Russian Twist", "Bicycle Crunch"]),
+        ])
+    }
+
     private static func fullBody(variant: Int) -> Day {
         if variant == 0 {
             return Day(name: "Full Body A", slots: [
@@ -1453,6 +1605,7 @@ struct PlanBuilderView: View {
     @Query private var existingTemplates: [WorkoutTemplate]
     @State private var goal: GoalType = .maintain
     @State private var daysPerWeek = 3
+    @State private var split: PlanSplit = .recommended
     @State private var confirmDiscard = false
     /// The prefilled target, so Cancel can tell typed from default.
     @State private var prefilledTarget = ""
@@ -1469,7 +1622,7 @@ struct PlanBuilderView: View {
     @ScaledMetric(relativeTo: .body) private var amountFieldWidth: CGFloat = 90
 
     private var plan: [(name: String, exercises: [TemplateExercise])] {
-        PlanBuilder.build(goal: goal, daysPerWeek: daysPerWeek,
+        PlanBuilder.build(goal: goal, daysPerWeek: daysPerWeek, split: split,
                           experience: experience, equipment: equipment)
     }
 
@@ -1589,9 +1742,32 @@ struct PlanBuilderView: View {
                     }
                 }
                 Section("Schedule") {
-                    Stepper(value: $daysPerWeek, in: 2...6) {
+                    Stepper(value: $daysPerWeek, in: split.allowedDays) {
                         Text("\(daysPerWeek) days per week")
                     }
+                }
+                Section {
+                    Picker("Split", selection: $split) {
+                        ForEach(PlanSplit.allCases, id: \.self) { option in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.displayName)
+                                Text(option.detail)
+                                    .font(.ff(.footnote))
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                            .tag(option)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    .onChange(of: split) { _, new in
+                        daysPerWeek = min(max(daysPerWeek, new.allowedDays.lowerBound),
+                                          new.allowedDays.upperBound)
+                    }
+                } header: {
+                    Text("How to split your week")
+                } footer: {
+                    Text("Tap a training day below to see its exercises.")
                 }
                 Section("Experience") {
                     Picker("Experience", selection: $experience) {
@@ -1619,12 +1795,24 @@ struct PlanBuilderView: View {
                     }
                     Text("Training days")
                         .font(.ff(.headline))
-                    ForEach(plan, id: \.name) { day in
-                        HStack {
-                            Text(day.name)
-                            Spacer()
-                            Text("\(day.exercises.count) exercises")
-                                .foregroundStyle(Color.ffTextSecondary)
+                    ForEach(Array(plan.enumerated()), id: \.offset) { _, day in
+                        DisclosureGroup {
+                            ForEach(Array(day.exercises.enumerated()), id: \.offset) { _, ex in
+                                HStack {
+                                    Text(ex.name)
+                                    Spacer()
+                                    Text("\(ex.sets.count) × \(ex.sets.first?.reps ?? 0)")
+                                        .foregroundStyle(Color.ffTextSecondary)
+                                }
+                                .font(.ff(.subheadline))
+                            }
+                        } label: {
+                            HStack {
+                                Text(day.name)
+                                Spacer()
+                                Text("\(day.exercises.count) exercises")
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
                         }
                     }
                     Text("Eating")
