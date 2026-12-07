@@ -343,6 +343,7 @@ struct LiveWorkoutView: View {
     /// reference values and tips when the draft did not come from
     /// repeating a session (template starts, picked exercises).
     @Query(sort: \WorkoutSession.startDate, order: .reverse) private var pastSessions: [WorkoutSession]
+    @Query private var savedTemplates: [WorkoutTemplate]
     @State private var draft: LiveDraft
     @State private var showPicker = false
     @State private var confirmDiscard = false
@@ -376,6 +377,8 @@ struct LiveWorkoutView: View {
                     TextField("Workout name", text: $draft.title)
                         .font(.ff(.headline))
                         .accessibilityLabel("Workout name")
+                } footer: {
+                    Text("A named workout is saved as a template when you finish, so you can start it again any day from Templates.")
                 }
                 ForEach($draft.exercises) { $exercise in
                     Section {
@@ -596,6 +599,7 @@ struct LiveWorkoutView: View {
                 session.sets?.append(e)
             }
         }
+        saveAsTemplate()
         try? context.save()
         LiveDraftStore.clear()
         if Analytics.claimFirstLog(.workout) { Analytics.track(.firstLog(kind: .workout)) }
@@ -609,6 +613,30 @@ struct LiveWorkoutView: View {
             }
         }
         dismiss()
+    }
+
+    /// A finished workout with a name of its own becomes a template
+    /// automatically: a new one, or the template of the same name
+    /// updated to what was just done (so its weights stay current).
+    private func saveAsTemplate() {
+        let name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.lowercased() != "workout" else { return }
+        let exercises: [TemplateExercise] = draft.exercises.compactMap { ex in
+            let sets = ex.sets.filter { $0.reps > 0 || $0.weightKg > 0 }
+                .map { TemplateSet(reps: $0.reps, weightKg: $0.weightKg > 0 ? $0.weightKg : nil, rpe: $0.rpe) }
+            return sets.isEmpty ? nil : TemplateExercise(name: ex.name, muscleGroup: ex.muscleGroup, sets: sets)
+        }
+        guard !exercises.isEmpty else { return }
+        if let existing = savedTemplates.first(where: { $0.name.lowercased() == name.lowercased() }) {
+            existing.exercises = exercises
+            existing.lastUsedAt = Date()
+        } else {
+            let t = WorkoutTemplate()
+            t.name = name
+            t.exercises = exercises
+            t.lastUsedAt = Date()
+            context.insert(t)
+        }
     }
 
     // MARK: - Last time, beside this time

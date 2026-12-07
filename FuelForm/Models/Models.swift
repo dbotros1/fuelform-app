@@ -204,6 +204,10 @@ public final class SavedMeal {
     /// lunch. Defaults to lunch — the historical re-log behavior —
     /// for meals saved before this was recorded.
     public var mealRaw: String = MealType.lunch.rawValue
+    /// The day this meal was named on in the Food tab. While set,
+    /// the saved meal follows that day's meal: adding, editing or
+    /// removing a food there updates it automatically.
+    public var sourceDayStart: Date? = nil
 
     public init() {}
 

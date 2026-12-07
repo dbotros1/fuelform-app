@@ -15,6 +15,10 @@ struct NutritionView: View {
     @State private var showPhotoLog = false
     @State private var showAddFood = false
     @State private var editing: FoodEntry? = nil
+    @Query(sort: \SavedMeal.createdAt) private var savedMeals: [SavedMeal]
+    /// The meal being named, and the name as typed.
+    @State private var namingMeal: MealType? = nil
+    @State private var mealName = ""
 
     private var entries: [FoodEntry] {
         allFood.filter { Calendar.current.isDate($0.dayStart, inSameDayAs: day) }
@@ -98,6 +102,21 @@ struct NutritionView: View {
                             idx.map { mealEntries[$0] }.forEach { context.delete($0) }
                             try? context.save()
                         }
+                        // Name the meal to keep it as a saved meal
+                        // for any other day; it stays in step with
+                        // this day's foods on its own.
+                        if !mealEntries.isEmpty {
+                            let linked = linkedMeal(meal)
+                            Button {
+                                mealName = linked?.name ?? ""
+                                namingMeal = meal
+                            } label: {
+                                Label(linked.map { "Saved as \($0.name)" } ?? "Name this meal",
+                                      systemImage: linked == nil ? "bookmark" : "bookmark.fill")
+                                    .font(.ff(.subheadline))
+                            }
+                            .accessibilityHint("Saves this meal so you can add it on another day")
+                        }
                     }
                 }
                 Section("Library") {
@@ -137,7 +156,81 @@ struct NutritionView: View {
             // Every add on this tab files on the day shown, so
             // stepping back to yesterday and adding fills yesterday.
             .environment(\.ffLogDay, day)
+            .alert("Name this meal", isPresented: Binding(
+                get: { namingMeal != nil },
+                set: { if !$0 { namingMeal = nil } })) {
+                TextField("Usual breakfast", text: $mealName)
+                Button("Save") {
+                    if let meal = namingMeal { nameMeal(meal, mealName) }
+                    namingMeal = nil
+                }
+                Button("Cancel", role: .cancel) { namingMeal = nil }
+            } message: {
+                Text("It is kept in Saved meals, so you can add it on any day. Changes to these foods today update it automatically.")
+            }
+            .onAppear { syncNamedMeals() }
+            .onChange(of: entrySignature) { _, _ in syncNamedMeals() }
         }
+    }
+
+    /// Changes whenever a food on the shown day is added, edited,
+    /// moved to another meal, or removed.
+    private var entrySignature: [String] {
+        entries.map { "\($0.id)|\($0.mealRaw)|\($0.name)|\($0.calories)|\($0.protein)|\($0.carbs)|\($0.fat)" }
+    }
+
+    private func linkedMeal(_ meal: MealType) -> SavedMeal? {
+        savedMeals.first {
+            $0.mealRaw == meal.rawValue
+                && $0.sourceDayStart.map { Calendar.current.isDate($0, inSameDayAs: day) } == true
+        }
+    }
+
+    private func items(for meal: MealType) -> [SavedMealItem] {
+        // Entry nutrients are already totals, so servings = 1 keeps
+        // re-logging exact (same as SavedMealsView.saveMeal).
+        entries.filter { $0.meal == meal && !$0.isWaterOnly }
+            .map { SavedMealItem(name: $0.name, servings: 1, nutrients: $0.nutrients) }
+    }
+
+    /// Names a meal of the shown day. A saved meal already linked to
+    /// it, or one with the same name, is updated instead of adding a
+    /// second copy.
+    private func nameMeal(_ meal: MealType, _ typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = items(for: meal)
+        guard !name.isEmpty, !current.isEmpty else { return }
+        let target = linkedMeal(meal)
+            ?? savedMeals.first { $0.name.lowercased() == name.lowercased() }
+        let m: SavedMeal
+        if let target {
+            m = target
+        } else {
+            m = SavedMeal()
+            context.insert(m)
+        }
+        m.name = name
+        m.mealRaw = meal.rawValue
+        m.sourceDayStart = day
+        m.items = current
+        try? context.save()
+        Haptics.success()
+    }
+
+    /// Keeps every saved meal named on the shown day equal to that
+    /// day's foods. A meal emptied out keeps its last items, so a
+    /// saved meal is never lost by clearing the day.
+    private func syncNamedMeals() {
+        var changed = false
+        for meal in MealType.allCases {
+            guard let m = linkedMeal(meal) else { continue }
+            let current = items(for: meal)
+            if !current.isEmpty && m.items != current {
+                m.items = current
+                changed = true
+            }
+        }
+        if changed { try? context.save() }
     }
 
     private func shiftDay(_ n: Int) {
