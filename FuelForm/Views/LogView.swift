@@ -178,14 +178,53 @@ enum WorkoutStartRequest {
     }
 }
 
-/// The Today tab's quick-log (+) sheet: the fastest way to log
-/// anything, grouped by kind — food, a workout, water, weight.
+/// The floating add (+) button. Each tab root that has one gives
+/// it the label of what it adds; it never appears on pushed
+/// screens, so it always matches the screen it sits on.
+struct FFFloatingAddButton: View {
+    let label: String
+    let action: () -> Void
+
+    init(_ label: String, action: @escaping () -> Void) {
+        self.label = label
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            Image(systemName: "plus")
+                .font(.ff(.title2, weight: .bold))
+                .foregroundStyle(Color.black)
+                .frame(width: 56, height: 56)
+                .background(Color.ffAccent)
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        }
+        .padding(.trailing, 20)
+        .padding(.bottom, 16)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The add (+) sheet for Today and for the Food tab. Today's
+/// "Quick log" offers the common actions across kinds (food, a
+/// workout, water, weight); the Food tab's "Add food" offers only
+/// food and drink. A food sheet never shows workout actions.
 struct QuickLogSheet: View {
+    enum Scope { case today, food }
+    let scope: Scope
     @Environment(\.dismiss) private var dismiss
     @State private var target: QuickTarget? = nil
 
+    init(scope: Scope = .today) {
+        self.scope = scope
+    }
+
     private enum QuickTarget: Identifiable {
-        case search, scanner, weight, water, quickAdd
+        case search, scanner, weight, water, quickAdd, photo
         var id: Int { hashValue }
     }
 
@@ -196,22 +235,32 @@ struct QuickLogSheet: View {
                     Button("Search foods") { target = .search }
                     Button("Scan barcode") { target = .scanner }
                     Button("Quick add") { target = .quickAdd }
-                }
-                Section("Workout") {
-                    // Opens an empty workout on the Workouts tab. The
-                    // request is posted only after this sheet is
-                    // gone, so the workout sheet never stacks on it.
-                    Button("Start a workout") {
-                        WorkoutStartRequest.pending = true
-                        dismiss()
+                    if scope == .food {
+                        Button("Log by photo") { target = .photo }
                     }
                 }
-                Section("Body") {
-                    Button("Add water (250 ml)") { target = .water }
-                    Button("Log weight") { target = .weight }
+                if scope == .food {
+                    Section("Drinks") {
+                        Button("Add water (250 ml)") { target = .water }
+                    }
+                } else {
+                    Section("Workout") {
+                        // Opens an empty workout on the Workouts tab.
+                        // The request is posted only after this sheet
+                        // is gone, so the workout sheet never stacks
+                        // on it.
+                        Button("Start a workout") {
+                            WorkoutStartRequest.pending = true
+                            dismiss()
+                        }
+                    }
+                    Section("Body") {
+                        Button("Add water (250 ml)") { target = .water }
+                        Button("Log weight") { target = .weight }
+                    }
                 }
             }
-            .navigationTitle("Quick log")
+            .navigationTitle(scope == .food ? "Add food" : "Quick log")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
@@ -224,6 +273,7 @@ struct QuickLogSheet: View {
                 case .weight: LogWeightView()
                 case .water: WaterLogView()
                 case .quickAdd: QuickAddView()
+                case .photo: PhotoLogView()
                 }
             }
         }

@@ -33,9 +33,14 @@ public final class AppState: ObservableObject {
         let tdee = NutritionMath.tdee(bmr: bmr, level: profile.activity)
         let base = NutritionMath.dailyTargets(tdee: tdee, goal: profile.goal,
                                               rateKgPerWeek: abs(profile.rateKgPerWeek),
-                                              weightKg: currentWeightKg)
+                                              weightKg: currentWeightKg,
+                                              sex: profile.sex,
+                                              heightCm: profile.heightCm)
         return Targets(
-            calories: profile.calorieTargetOverride ?? base.calories,
+            // A typed custom target is honored, but never below
+            // the same safety floor as the calculated one.
+            calories: max(NutritionMath.calorieFloor(sex: profile.sex),
+                          profile.calorieTargetOverride ?? base.calories),
             protein: profile.proteinTargetOverride ?? base.protein,
             carbs: base.carbs,
             fat: base.fat)

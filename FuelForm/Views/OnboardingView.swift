@@ -165,7 +165,13 @@ struct OnboardingView: View {
                 let unit = profile.unit
                 let paceStep = unit == .lb ? 0.25 : 0.05
                 let paceDisplay = (WeightUnit.display(fromKg: abs(profile.rateKgPerWeek), unit: unit) / paceStep).rounded() * paceStep
-                let paceRange = unit == .lb ? 0.25...2.25 : 0.1...1.0
+                // Gaining tops out lower than losing: a lean gain
+                // is up to about half a percent of body weight a
+                // week, a muscle-sparing loss up to about 1 percent.
+                let maxKg = selected == .gain ? 0.5 : 1.0
+                let paceRange = unit == .lb
+                    ? 0.25...(selected == .gain ? 1.0 : 2.25)
+                    : 0.1...maxKg
                 Section("How fast?") {
                     HStack {
                         Text("\(paceText(paceDisplay)) \(unit == .lb ? "lb" : "kg") per week")
@@ -177,7 +183,7 @@ struct OnboardingView: View {
                                 // kg exactly, clamped to the allowed
                                 // range, so what he sees is what is
                                 // stored.
-                                let kg = min(1.0, max(0.1, WeightUnit.kg(from: $0, unit: unit)))
+                                let kg = min(maxKg, max(0.1, WeightUnit.kg(from: $0, unit: unit)))
                                 profile.rateKgPerWeek = selected == .lose ? -kg : kg
                                 // Same write-through rule as the goal
                                 // tap above: commit the rate now, not
@@ -187,7 +193,7 @@ struct OnboardingView: View {
                                 in: paceRange, step: paceStep)
                         .labelsHidden()
                     }
-                    Text(paceCaption(displayPace: paceDisplay, unit: unit))
+                    Text(paceCaption(displayPace: paceDisplay, unit: unit, goal: selected))
                         .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                 }
             }
@@ -212,8 +218,14 @@ struct OnboardingView: View {
     /// actually selected, tiered by its size. Tiers are judged on
     /// the kg pace the display value converts back to, so both
     /// units land in the same tiers.
-    private func paceCaption(displayPace: Double, unit: WeightUnit) -> String {
+    private func paceCaption(displayPace: Double, unit: WeightUnit, goal: GoalType) -> String {
         let kg = WeightUnit.kg(from: displayPace, unit: unit)
+        if goal == .gain {
+            switch kg {
+            case ...0.25: return "A lean pace that keeps fat gain small."
+            default: return "The upper end of a lean gain. Faster than this adds mostly fat."
+            }
+        }
         switch kg {
         case ...0.25: return "A gentle pace that is easy to keep up."
         case ...0.5: return "A steady pace most people can keep up."

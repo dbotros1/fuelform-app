@@ -13,6 +13,7 @@ struct NutritionView: View {
     @State private var showScanner = false
     @State private var showQuickAdd = false
     @State private var showPhotoLog = false
+    @State private var showAddFood = false
 
     private var entries: [FoodEntry] {
         allFood.filter { Calendar.current.isDate($0.dayStart, inSameDayAs: day) }
@@ -107,7 +108,17 @@ struct NutritionView: View {
                     }
                 }
             }
+            // Room below the last row so it can scroll clear of
+            // the add (+) button.
+            .contentMargins(.bottom, 80, for: .scrollContent)
+            .overlay(alignment: .bottomTrailing) {
+                FFFloatingAddButton("Add food") { showAddFood = true }
+            }
             .navigationTitle("Food")
+            .sheet(isPresented: $showAddFood) {
+                QuickLogSheet(scope: .food)
+                    .presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $showSearch) { FoodSearchView() }
             .sheet(isPresented: $showScanner) { BarcodeScannerView() }
             .sheet(isPresented: $showQuickAdd) { QuickAddView() }

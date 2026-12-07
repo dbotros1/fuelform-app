@@ -359,6 +359,34 @@ struct GoalsEditorView: View {
         )
     }
 
+    /// Set when the typed pace is faster than the safe maximum for
+    /// this body weight: says which pace the targets use instead.
+    private var cappedPaceText: String? {
+        let requested = abs(profile.rateKgPerWeek)
+        let maxKg = NutritionMath.maxRateKgPerWeek(goal: profile.goal, weightKg: currentWeightKg)
+        guard requested > maxKg + 0.001 else { return nil }
+        let shown = WeightUnit.display(fromKg: maxKg, unit: profile.unit).ffOneDecimal
+        let unitName = profile.unit == .lb ? "lb" : "kg"
+        let share = profile.goal == .lose ? "1 percent" : "half a percent"
+        return "Targets use \(shown) \(unitName) per week, about \(share) of your body weight, the upper end of a pace that protects muscle."
+    }
+
+    /// One plain line on how each goal's targets are set. General
+    /// guidance, not medical advice.
+    private var goalGuidance: String {
+        let floor = NutritionMath.calorieFloor(sex: profile.sex).ffRounded
+        switch profile.goal {
+        case .lose:
+            return "Losing up to 1 percent of body weight a week, with high protein and regular strength training, helps keep muscle while fat comes off. Calories never go below \(floor)."
+        case .gain:
+            return "A small surplus, gaining up to half a percent of body weight a week, builds muscle while keeping fat gain small. Pair it with strength training that gets gradually harder."
+        case .recomp:
+            return "Recomposition eats about 10 percent below maintenance with high protein and strength training that gets gradually harder, to lose fat and build muscle slowly at the same time. Calories never go below \(floor)."
+        case .maintain:
+            return "Eating at maintenance with steady protein holds your weight while strength training keeps or builds muscle."
+        }
+    }
+
     private var targets: AppState.Targets {
         appState.targets(profile: profile, currentWeightKg: currentWeightKg)
     }
@@ -404,7 +432,9 @@ struct GoalsEditorView: View {
                         Text(g.displayName).tag(g.rawValue)
                     }
                 }
-                if profile.goal != .maintain {
+                // Only losing and gaining have a pace; maintain and
+                // recomp targets do not move with one.
+                if profile.goal == .lose || profile.goal == .gain {
                     HStack {
                         // The rate is stored in kg per week but
                         // shown and typed in the user's own unit,
@@ -428,7 +458,15 @@ struct GoalsEditorView: View {
                             .multilineTextAlignment(.trailing)
                             .frame(width: rateFieldWidth)
                     }
+                    if let capped = cappedPaceText {
+                        Text(capped)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
                 }
+                Text(goalGuidance)
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffTextSecondary)
                 Picker("Weight unit", selection: $profile.unitRaw) {
                     Text("lb").tag(WeightUnit.lb.rawValue)
                     Text("kg").tag(WeightUnit.kg.rawValue)
@@ -524,7 +562,8 @@ struct GoalsEditorView: View {
             currentTarget: targets.calories, avgDailyIntake: avgIntake,
             observedWeightChangeKgPerWeek: weeklyChange,
             goal: profile.goal, rateKgPerWeek: abs(profile.rateKgPerWeek),
-            unit: profile.unit)
+            unit: profile.unit,
+            minimumCalories: NutritionMath.calorieFloor(sex: profile.sex))
         suggestion = (result.newTarget, result.explanation)
     }
 }
@@ -714,6 +753,7 @@ struct TrendsView: View {
     }
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
+    private var lengthUnitName: String { unit == .lb ? "in" : "cm" }
 
     private var smoothed: [(date: Date, kg: Double)] {
         let cutoff = Calendar.current.date(byAdding: .day, value: -effectiveRange, to: Date()) ?? Date()
@@ -780,18 +820,26 @@ struct TrendsView: View {
                         .foregroundStyle(Color.ffTextSecondary)
                 }
             }
-            Section("Add measurement (cm)") {
+            // Body measurements follow the unit preference like
+            // weight and height: inches for a pounds user,
+            // centimeters for a kilograms user. Stored in cm.
+            Section("Add measurement (\(lengthUnitName))") {
                 Picker("Kind", selection: $measureKind) {
                     ForEach(["waist", "chest", "arm", "thigh", "hip", "neck"], id: \.self) {
                         Text($0.capitalized).tag($0)
                     }
                 }
                 HStack {
-                    TextField("Value in cm", text: $measureValue)
+                    TextField(unit == .lb ? "Value in inches" : "Value in cm", text: $measureValue)
                         .keyboardType(.decimalPad)
                     Button("Add") {
-                        guard let v = Double(measureValue), v > 0, v < 500 else {
-                            measureError = "Enter a measurement above 0 cm."
+                        guard let typed = Double(measureValue), typed > 0 else {
+                            measureError = "Enter a measurement above 0 \(lengthUnitName)."
+                            return
+                        }
+                        let v = unit == .lb ? typed * 2.54 : typed
+                        guard v < 500 else {
+                            measureError = "Enter a measurement above 0 \(lengthUnitName)."
                             return
                         }
                         measureError = ""
@@ -813,7 +861,7 @@ struct TrendsView: View {
                     HStack {
                         Text(m.kind.capitalized)
                         Spacer()
-                        Text("\(m.valueCm.ffOneDecimal) cm")
+                        Text("\((unit == .lb ? m.valueCm / 2.54 : m.valueCm).ffOneDecimal) \(lengthUnitName)")
                             .foregroundStyle(Color.ffTextSecondary)
                         Text(m.date, format: .dateTime.month().day())
                             .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)

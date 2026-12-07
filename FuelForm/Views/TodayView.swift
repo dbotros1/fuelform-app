@@ -429,25 +429,10 @@ struct TodayView: View {
         }
     }
 
-    /// The quick-log (+) button. It lives on Today only, the one
-    /// screen where "log anything" is the natural next step; the
-    /// Food and Workouts tabs lead with their own add actions.
+    /// Today's add (+) button: the common quick actions across
+    /// kinds. Food and Workouts have their own, matching their tab.
     private var quickLogButton: some View {
-        Button {
-            Haptics.tap()
-            showQuickLog = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.ff(.title2, weight: .bold))
-                .foregroundStyle(Color.black)
-                .frame(width: 56, height: 56)
-                .background(Color.ffAccent)
-                .clipShape(Circle())
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-        }
-        .padding(.trailing, 20)
-        .padding(.bottom, 16)
-        .accessibilityLabel("Quick log")
+        FFFloatingAddButton("Quick log") { showQuickLog = true }
     }
 
     /// Where the user's progress lives: the weekly report, the

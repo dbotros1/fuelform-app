@@ -62,10 +62,67 @@ final class NutritionMathTests: XCTestCase {
     }
 
     func testDailyTargetsRecomp() {
-        // Recomp eats at TDEE with high protein: 2.2 * 80 = 176 g
+        // Recomp eats 10% below TDEE with high protein, and ignores
+        // any pace: 2600 * 0.9 = 2340; protein 2.2 * 80 = 176 g.
         let targets = NutritionMath.dailyTargets(tdee: 2600, goal: .recomp, rateKgPerWeek: 0.5, weightKg: 80)
-        XCTAssertEqual(targets.calories, 2600, accuracy: 0.01)
+        XCTAssertEqual(targets.calories, 2340, accuracy: 0.01)
         XCTAssertEqual(targets.protein, 176, accuracy: 0.01)
+    }
+
+    // MARK: - Goal limits (Docs/GOAL-SCIENCE.md)
+
+    func testLossPaceIsCappedAtOnePercentOfBodyWeight() {
+        // 70 kg: cap 0.7 kg/week. Asking for 1.0 uses 0.7:
+        // 0.7 * 1100 = 770 below TDEE.
+        let t = NutritionMath.dailyTargets(tdee: 2800, goal: .lose, rateKgPerWeek: 1.0, weightKg: 70)
+        XCTAssertEqual(t.calories, 2800 - 770, accuracy: 0.01)
+        XCTAssertEqual(NutritionMath.maxRateKgPerWeek(goal: .lose, weightKg: 70), 0.7, accuracy: 0.0001)
+    }
+
+    func testGainPaceIsCappedAtHalfAPercentOfBodyWeight() {
+        // 80 kg: cap 0.4 kg/week. Asking for 1.0 uses 0.4:
+        // 0.4 * 1100 = 440 above TDEE.
+        let t = NutritionMath.dailyTargets(tdee: 2600, goal: .gain, rateKgPerWeek: 1.0, weightKg: 80)
+        XCTAssertEqual(t.calories, 2600 + 440, accuracy: 0.01)
+        XCTAssertEqual(NutritionMath.maxRateKgPerWeek(goal: .gain, weightKg: 80), 0.4, accuracy: 0.0001)
+    }
+
+    func testPaceCapsWithoutAWeightUseTheGeneralCaps() {
+        XCTAssertEqual(NutritionMath.maxRateKgPerWeek(goal: .lose, weightKg: nil), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.maxRateKgPerWeek(goal: .gain, weightKg: nil), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.maxRateKgPerWeek(goal: .recomp, weightKg: 80), 0, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.maxRateKgPerWeek(goal: .maintain, weightKg: 80), 0, accuracy: 0.0001)
+    }
+
+    func testCalorieFloorIsHigherForMen() {
+        XCTAssertEqual(NutritionMath.calorieFloor(sex: .male), 1500, accuracy: 0.01)
+        XCTAssertEqual(NutritionMath.calorieFloor(sex: .female), 1200, accuracy: 0.01)
+        XCTAssertEqual(NutritionMath.calorieFloor(sex: nil), 1200, accuracy: 0.01)
+        let man = NutritionMath.dailyTargets(tdee: 1900, goal: .lose, rateKgPerWeek: 1.0,
+                                             weightKg: 100, sex: .male, heightCm: 180)
+        XCTAssertEqual(man.calories, 1500, accuracy: 0.01)
+        let woman = NutritionMath.dailyTargets(tdee: 1700, goal: .lose, rateKgPerWeek: 1.0,
+                                               weightKg: 90, sex: .female, heightCm: 165)
+        XCTAssertEqual(woman.calories, 1200, accuracy: 0.01)
+    }
+
+    func testProteinUsesTheWeightAtBMI30AboveIt() {
+        // 180 cm: BMI 30 weight = 30 * 1.8^2 = 97.2 kg. A 130 kg
+        // user losing fat gets 2.2 * 97.2 = 213.84 g, not 286 g.
+        let heavy = NutritionMath.dailyTargets(tdee: 3200, goal: .lose, rateKgPerWeek: 0.5,
+                                               weightKg: 130, sex: .male, heightCm: 180)
+        XCTAssertEqual(heavy.protein, 213.84, accuracy: 0.01)
+        // Below BMI 30 the body weight itself is used.
+        XCTAssertEqual(NutritionMath.proteinReferenceWeightKg(weightKg: 80, heightCm: 180), 80, accuracy: 0.0001)
+        XCTAssertEqual(NutritionMath.proteinReferenceWeightKg(weightKg: 80, heightCm: nil), 80, accuracy: 0.0001)
+    }
+
+    func testAdaptiveTargetRespectsTheCallersFloor() {
+        let r = NutritionMath.adaptiveAdjustment(
+            currentTarget: 1550, avgDailyIntake: 1400,
+            observedWeightChangeKgPerWeek: 0.2, goal: .lose, rateKgPerWeek: 0.5,
+            unit: .kg, minimumCalories: 1500)
+        XCTAssertGreaterThanOrEqual(r.newTarget, 1500)
     }
 
     // MARK: - Profile goal storage (Dec 5, 2026 tester report)
@@ -90,7 +147,7 @@ final class NutritionMathTests: XCTestCase {
     /// option (goal plus signed rate), fed through
     /// AppState.targets — the function Today and Profile actually
     /// use. Gain must land above the Maintain target, Lose below
-    /// it, and Recomp on it with higher protein.
+    /// it, and Recomp 10% below it with higher protein.
     @MainActor
     func testTargetsFollowTheStoredGoalForEveryOption() {
         let profile = UserProfile()   // male, 30, 178 cm, moderate
@@ -117,9 +174,10 @@ final class NutritionMathTests: XCTestCase {
         profile.goalRaw = GoalType.recomp.rawValue
         profile.rateKgPerWeek = 0
         let recomp = AppState.shared.targets(profile: profile, currentWeightKg: weightKg)
-        XCTAssertEqual(recomp.calories, maintain.calories, accuracy: 0.01)
+        XCTAssertEqual(recomp.calories, maintain.calories * 0.9, accuracy: 0.01,
+                       "Recomp eats a modest 10% below maintenance")
         XCTAssertGreaterThan(recomp.protein, maintain.protein,
-                             "Recomp keeps calories but raises protein")
+                             "Recomp raises protein")
     }
 
     func testDailyTargetsCalorieFloor() {

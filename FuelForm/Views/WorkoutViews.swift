@@ -8,6 +8,10 @@ struct WorkoutsView: View {
     @Query(sort: \WorkoutTemplate.createdAt) private var templates: [WorkoutTemplate]
     @State private var liveDraft: LiveDraft? = nil
     @State private var showPlanBuilder = false
+    @State private var showAddWorkout = false
+    /// What the add (+) sheet chose, started once the sheet is gone
+    /// so the workout sheet never stacks on it.
+    @State private var pendingAdd: WorkoutAddChoice? = nil
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     /// Free users browse the last 14 days of workouts; anything
@@ -44,6 +48,21 @@ struct WorkoutsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+
+    private func startPendingAdd() {
+        guard let choice = pendingAdd else { return }
+        pendingAdd = nil
+        switch choice {
+        case .empty:
+            liveDraft = LiveDraft(title: "Workout", exercises: [])
+        case .repeatLast(let s):
+            liveDraft = LiveDraft.repeatLast(from: s)
+        case .template(let t):
+            liveDraft = LiveDraft.fromTemplate(t)
+        case .plan:
+            showPlanBuilder = true
+        }
     }
 
     private func startRequestedWorkout() {
@@ -180,7 +199,18 @@ struct WorkoutsView: View {
                     }
                 }
             }
+            .contentMargins(.bottom, 80, for: .scrollContent)
+            .overlay(alignment: .bottomTrailing) {
+                FFFloatingAddButton("Add workout") { showAddWorkout = true }
+            }
             .navigationTitle("Workouts")
+            .sheet(isPresented: $showAddWorkout, onDismiss: startPendingAdd) {
+                WorkoutAddSheet(lastSession: sessions.first, templates: templates) { choice in
+                    pendingAdd = choice
+                    showAddWorkout = false
+                }
+                .presentationDetents([.medium, .large])
+            }
             .sheet(item: $liveDraft) { draft in
                 LiveWorkoutView(initialDraft: draft)
             }
@@ -506,7 +536,10 @@ struct LiveWorkoutView: View {
         }
         let topText = "\(weightText(top.weightKg)) × \(top.reps)"
         if top.reps >= 12 {
-            return "Last time your top set was \(topText). If that feels manageable today, you could try \(weightText(top.weightKg + 2.5))."
+            // The next step in the user's own unit: 5 lb or 2.5 kg,
+            // so a pounds user sees 140 after 135, not 141.
+            let step = unit == .lb ? WeightUnit.kg(from: 5, unit: .lb) : 2.5
+            return "Last time your top set was \(topText). If that feels manageable today, you could try \(weightText(top.weightKg + step))."
         }
         if top.reps <= 5 {
             return "Last time your top set was \(topText). Aim to match it today, or add a rep, before adding weight."
@@ -1079,13 +1112,32 @@ enum PlanBuilder {
         }
     }
 
+    /// Rep targets per goal. Muscle grows across a wide rep range
+    /// when sets are taken close to failure; heavier compound work
+    /// favors strength. Losing fat keeps the same heavy loading as
+    /// the other goals: in a deficit, the training stimulus is what
+    /// keeps muscle, so it is not lightened (Docs/GOAL-SCIENCE.md).
     static func reps(goal: GoalType, compound: Bool) -> Int {
         switch (goal, compound) {
         case (.gain, true): return 6
         case (.gain, false): return 10
-        case (.lose, true): return 10
-        case (.lose, false): return 12
         default: return compound ? 8 : 12
+        }
+    }
+
+    /// How to progress the plan, shown with it: progressive
+    /// overload, in plain words.
+    static func progressionNote(goal: GoalType) -> String {
+        let base = "Each exercise has a rep target. Stop each set with one to three reps left in the tank. When you reach the target on every set, add the smallest weight step next time."
+        switch goal {
+        case .lose:
+            return base + " Keep the weights heavy while you eat less: lifting is what tells your body to keep its muscle."
+        case .gain:
+            return base + " Steady added weight over the weeks is what turns the extra food into muscle."
+        case .recomp:
+            return base + " Recomposition depends on this steady progress plus high protein."
+        case .maintain:
+            return base
         }
     }
 
@@ -1101,7 +1153,8 @@ enum PlanBuilder {
         let tdee = NutritionMath.tdee(bmr: bmr, level: activity)
         let t = NutritionMath.dailyTargets(tdee: tdee, goal: goal,
                                            rateKgPerWeek: rateMagnitude,
-                                           weightKg: weightKg)
+                                           weightKg: weightKg,
+                                           sex: sex, heightCm: heightCm)
         return DailyPlanNutrition(calories: t.calories, protein: t.protein,
                                   carbs: t.carbs, fat: t.fat,
                                   meals: DailyPlanNutrition.split(calories: t.calories,
@@ -1121,7 +1174,11 @@ enum PlanBuilder {
             return [push(variant: 0), pull(variant: 0), legs(variant: 0),
                     push(variant: 1), pull(variant: 1), legs(variant: 1)]
         default:
-            return [push(variant: 0), pull(variant: 0), legs(variant: 0)]
+            // Three days: full body each day, so every muscle is
+            // trained about three times a week instead of once
+            // (a push, pull, legs split hits each muscle once at
+            // three days, the least effective weekly frequency).
+            return [fullBody(variant: 0), fullBody(variant: 1), fullBody(variant: 2)]
         }
     }
 
@@ -1215,6 +1272,20 @@ enum PlanBuilder {
                 Slot(group: "Core", compound: false, preferred: ["Crunch", "Dead Bug", "Plank"]),
             ])
         }
+        if variant == 2 {
+            return Day(name: "Full Body C", slots: [
+                Slot(group: "Quadriceps", compound: true,
+                     preferred: ["Leg Press", "Barbell Back Squat", "Dumbbell Goblet Squat", "Bodyweight Squat"]),
+                Slot(group: "Chest", compound: true,
+                     preferred: ["Incline Dumbbell Bench Press", "Incline Barbell Bench Press", "Dumbbell Bench Press", "Push Up"]),
+                Slot(group: "Back", compound: false,
+                     preferred: ["Dumbbell Row", "Seated Cable Row", "Lat Pulldown"]),
+                Slot(group: "Hamstrings", compound: false,
+                     preferred: ["Lying Leg Curl", "Seated Leg Curl", "Glute Bridge", "Dumbbell Romanian Deadlift"]),
+                Slot(group: "Shoulders", compound: false,
+                     preferred: ["Lateral Raise", "Cable Lateral Raise", "Machine Lateral Raise"]),
+            ])
+        }
         return Day(name: "Full Body B", slots: [
             Slot(group: "Hamstrings", compound: true,
                  preferred: ["Deadlift", "Romanian Deadlift", "Dumbbell Romanian Deadlift"]),
@@ -1264,18 +1335,25 @@ struct PlanBuilderView: View {
         weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
     }
 
+    /// The fastest pace this plan may use for the goal at the
+    /// user's weight: about 1% of body weight a week to lose, half
+    /// a percent to gain (NutritionMath, Docs/GOAL-SCIENCE.md).
+    private var maxPace: Double {
+        NutritionMath.maxRateKgPerWeek(goal: goal, weightKg: currentWeightKg)
+    }
+
     /// The typed target worked out as a weekly pace. `raw` is the
     /// pace the typed amount and timeframe ask for; `rate` is that
-    /// pace clamped to the range onboarding allows, 0.1 to 1.0 kg
-    /// per week — the pace the plan is actually built at. Nil when
-    /// no usable target is typed (or the goal has no target).
+    /// pace clamped to 0.1 kg per week up to `maxPace`, the pace
+    /// the plan is actually built at. Nil when no usable target is
+    /// typed (or the goal has no target).
     private var target: (amountKg: Double, raw: Double, rate: Double)? {
         guard goal == .lose || goal == .gain,
               let amount = Double(targetAmountText), amount > 0, targetWeeks > 0
         else { return nil }
         let amountKg = WeightUnit.kg(from: amount, unit: unit)
         let raw = amountKg / Double(targetWeeks)
-        return (amountKg, raw, min(1.0, max(0.1, raw)))
+        return (amountKg, raw, min(maxPace, max(0.1, raw)))
     }
 
     /// The pace the plan is built at, as an unsigned kg per week:
@@ -1287,9 +1365,9 @@ struct PlanBuilderView: View {
         if let target { return target.rate }
         guard goal == .lose || goal == .gain else { return 0 }
         if let p = profiles.first, p.goal == goal, abs(p.rateKgPerWeek) > 0 {
-            return min(1.0, max(0.1, abs(p.rateKgPerWeek)))
+            return min(maxPace, max(0.1, abs(p.rateKgPerWeek)))
         }
-        return goal == .lose ? 0.5 : 0.25
+        return min(maxPace, goal == .lose ? 0.5 : 0.25)
     }
 
     /// The date the target lands on at the pace the plan uses.
@@ -1307,8 +1385,9 @@ struct PlanBuilderView: View {
         let weeksWord = targetWeeks == 1 ? "week" : "weeks"
         let dateText = date.formatted(date: .abbreviated, time: .omitted)
         let verb = goal == .lose ? "Losing" : "Gaining"
-        if target.raw > 1.0 {
-            return "\(verb) \(amount) in \(targetWeeks) \(weeksWord) is faster than the fastest pace FuelForm uses, about \(rateString(1.0)) a week. At that pace you would reach \(amount) around \(dateText)."
+        if target.raw > maxPace {
+            let share = goal == .lose ? "1 percent" : "half a percent"
+            return "\(verb) \(amount) in \(targetWeeks) \(weeksWord) is faster than a pace that protects muscle. FuelForm uses about \(rateString(maxPace)) a week, roughly \(share) of your body weight. At that pace you would reach \(amount) around \(dateText)."
         }
         if target.raw < 0.1 {
             return "\(verb) \(amount) in \(targetWeeks) \(weeksWord) is slower than the slowest pace FuelForm uses, about \(rateString(0.1)) a week. At that pace you would reach \(amount) around \(dateText)."
@@ -1414,6 +1493,9 @@ struct PlanBuilderView: View {
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
                     }
+                    Text(PlanBuilder.progressionNote(goal: goal))
+                        .font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
                 } header: {
                     Text("Your plan")
                 } footer: {
@@ -1481,5 +1563,62 @@ struct PlanBuilderView: View {
         try? context.save()
         Haptics.success()
         dismiss()
+    }
+}
+
+/// What the Workouts add (+) sheet can start.
+enum WorkoutAddChoice {
+    case empty
+    case repeatLast(WorkoutSession)
+    case template(WorkoutTemplate)
+    case plan
+}
+
+/// The Workouts tab's add (+) sheet: only ways to train. It never
+/// offers food.
+struct WorkoutAddSheet: View {
+    let lastSession: WorkoutSession?
+    let templates: [WorkoutTemplate]
+    let onChoose: (WorkoutAddChoice) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(lastSession: WorkoutSession?, templates: [WorkoutTemplate],
+         onChoose: @escaping (WorkoutAddChoice) -> Void) {
+        self.lastSession = lastSession
+        self.templates = templates
+        self.onChoose = onChoose
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Start") {
+                    Button("Start empty workout") { onChoose(.empty) }
+                    if let lastSession {
+                        Button("Repeat last workout") { onChoose(.repeatLast(lastSession)) }
+                    }
+                }
+                if !templates.isEmpty {
+                    Section("From a template") {
+                        ForEach(templates, id: \.id) { t in
+                            Button(t.name) { onChoose(.template(t)) }
+                        }
+                    }
+                }
+                Section("Plan") {
+                    Button("Build a plan for you") { onChoose(.plan) }
+                }
+            }
+            .navigationTitle("Add workout")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+        // Primary text color for the rows and Close, so nothing
+        // renders as green text on a light backing in light mode
+        // (owner's contrast rule).
+        .tint(Color.ffTextPrimary)
     }
 }
