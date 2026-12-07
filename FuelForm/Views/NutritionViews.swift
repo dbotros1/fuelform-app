@@ -14,6 +14,7 @@ struct NutritionView: View {
     @State private var showQuickAdd = false
     @State private var showPhotoLog = false
     @State private var showAddFood = false
+    @State private var editing: FoodEntry? = nil
 
     private var entries: [FoodEntry] {
         allFood.filter { Calendar.current.isDate($0.dayStart, inSameDayAs: day) }
@@ -78,12 +79,19 @@ struct NutritionView: View {
                             Text("Nothing logged").foregroundStyle(Color.ffTextSecondary)
                         }
                         ForEach(mealEntries, id: \.id) { e in
-                            HStack {
-                                Text(e.name)
-                                Spacer()
-                                Text("\(e.calories.ffRounded) kcal")
-                                    .foregroundStyle(Color.ffTextSecondary)
+                            // Tap to fix a logged food: name, meal,
+                            // amount, calories, and macros.
+                            Button { editing = e } label: {
+                                HStack {
+                                    Text(e.name)
+                                        .foregroundStyle(Color.ffTextPrimary)
+                                    Spacer()
+                                    Text("\(e.calories.ffRounded) kcal")
+                                        .foregroundStyle(Color.ffTextSecondary)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .accessibilityHint("Edit this food")
                         }
                         .onDelete { idx in
                             idx.map { mealEntries[$0] }.forEach { context.delete($0) }
@@ -123,6 +131,7 @@ struct NutritionView: View {
             .sheet(isPresented: $showScanner) { BarcodeScannerView() }
             .sheet(isPresented: $showQuickAdd) { QuickAddView() }
             .sheet(isPresented: $showPhotoLog) { PhotoLogView() }
+            .sheet(item: $editing) { entry in EditFoodEntryView(entry: entry) }
         }
     }
 
@@ -166,6 +175,184 @@ extension FoodSearchResult {
 }
 
 // MARK: - Search + add
+
+/// Edits one logged food. Changing the amount rescales calories
+/// and every macro from the values the entry had when the editor
+/// opened; any number can also be corrected by hand. Leaving with
+/// changes asks first, so an edit is never lost silently.
+struct EditFoodEntryView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    private let entry: FoodEntry
+    private let baseServings: Double
+    private let baseNutrients: NutrientSet
+    @State private var name: String
+    @State private var meal: MealType
+    @State private var servings: Double
+    @State private var calories: String
+    @State private var protein: String
+    @State private var carbs: String
+    @State private var fat: String
+    @State private var saveError: String? = nil
+    @State private var confirmDiscard = false
+    @State private var confirmDelete = false
+    @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
+
+    init(entry: FoodEntry) {
+        self.entry = entry
+        self.baseServings = entry.servings > 0 ? entry.servings : 1
+        self.baseNutrients = entry.nutrients
+        _name = State(initialValue: entry.name)
+        _meal = State(initialValue: entry.meal)
+        _servings = State(initialValue: entry.servings > 0 ? entry.servings : 1)
+        _calories = State(initialValue: Self.text(entry.calories))
+        _protein = State(initialValue: Self.text(entry.protein))
+        _carbs = State(initialValue: Self.text(entry.carbs))
+        _fat = State(initialValue: Self.text(entry.fat))
+    }
+
+    private static func text(_ v: Double) -> String {
+        let r = (v * 10).rounded() / 10
+        return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
+    }
+
+    private var hasChanges: Bool {
+        name != entry.name || meal != entry.meal || abs(servings - baseServings) > 0.001
+            || calories != Self.text(entry.calories) || protein != Self.text(entry.protein)
+            || carbs != Self.text(entry.carbs) || fat != Self.text(entry.fat)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("Food name", text: $name)
+                }
+                Section {
+                    Stepper(value: $servings, in: 0.25...50, step: 0.25) {
+                        Text("Servings \(Self.text(servings))")
+                    }
+                    .onChange(of: servings) { _, newValue in rescale(to: newValue) }
+                } header: {
+                    Text("Amount")
+                } footer: {
+                    Text("Changing servings rescales calories and macros.")
+                }
+                Section("For the amount you ate") {
+                    numField("Calories (kcal)", $calories)
+                    numField("Protein (g)", $protein)
+                    numField("Carbs (g)", $carbs)
+                    numField("Fat (g)", $fat)
+                }
+                Section {
+                    Picker("Meal", selection: $meal) {
+                        ForEach(MealType.allCases, id: \.self) { m in
+                            Text(m.displayName).tag(m)
+                        }
+                    }
+                }
+                if let saveError {
+                    Section {
+                        Text(saveError).foregroundStyle(Color.ffWarning)
+                    }
+                }
+                Section {
+                    FFPrimaryButton(title: "Save changes") { save() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    Button("Delete this food", role: .destructive) { confirmDelete = true }
+                }
+            }
+            .navigationTitle("Edit food")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back") {
+                        if hasChanges { confirmDiscard = true } else { dismiss() }
+                    }
+                }
+            }
+            .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Keep editing") {}
+            } message: {
+                Text("The food stays as it was logged.")
+            }
+            .confirmationDialog("Delete this food?", isPresented: $confirmDelete) {
+                Button("Delete food", role: .destructive) {
+                    context.delete(entry)
+                    try? context.save()
+                    dismiss()
+                }
+                Button("Keep it") {}
+            }
+            .interactiveDismissDisabled(hasChanges)
+        }
+        .tint(Color.ffTextPrimary)
+    }
+
+    private func numField(_ label: String, _ binding: Binding<String>) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField("0", text: binding)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: numFieldWidth)
+                .accessibilityLabel(label)
+        }
+    }
+
+    private func rescale(to newServings: Double) {
+        let f = newServings / baseServings
+        calories = Self.text(baseNutrients.calories * f)
+        protein = Self.text(baseNutrients.protein * f)
+        carbs = Self.text(baseNutrients.carbs * f)
+        fat = Self.text(baseNutrients.fat * f)
+    }
+
+    private func parse(_ text: String) -> Double? {
+        let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if t.isEmpty { return 0 }
+        guard let v = Double(t), v >= 0 else { return nil }
+        return v
+    }
+
+    private func save() {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else {
+            saveError = "Give the food a name first."
+            return
+        }
+        guard let cal = parse(calories), let pro = parse(protein),
+              let carb = parse(carbs), let fatV = parse(fat) else {
+            saveError = "Check the numbers. Every field must be a number, or left empty for 0."
+            return
+        }
+        guard cal > 0 || pro > 0 || carb > 0 || fatV > 0 else {
+            saveError = "Enter at least the calories, or one macro."
+            return
+        }
+        // Fiber, sugar, sodium, and water follow the amount.
+        let f = servings / baseServings
+        entry.name = trimmed
+        entry.mealRaw = meal.rawValue
+        entry.servings = servings
+        entry.calories = cal
+        entry.protein = pro
+        entry.carbs = carb
+        entry.fat = fatV
+        entry.fiber = baseNutrients.fiber * f
+        entry.sugar = baseNutrients.sugar * f
+        entry.sodium = baseNutrients.sodium * f
+        entry.waterML = baseNutrients.waterML * f
+        try? context.save()
+        Haptics.success()
+        dismiss()
+    }
+}
 
 struct FoodSearchView: View {
     @Environment(\.dismiss) private var dismiss

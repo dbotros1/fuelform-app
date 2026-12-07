@@ -41,10 +41,16 @@ public enum FoodAPIError: Error {
 
 public enum FoodAPI {
 
-    /// USDA FoodData Central API key.
-    /// "DEMO_KEY" is rate-limited and shared — Danny will replace it with a
-    /// free personal key from https://fdc.nal.usda.gov/api-key-signup.html
-    public static let usdaAPIKey = "DEMO_KEY"
+    /// USDA FoodData Central API key. The real key is a build-time
+    /// secret: the Codemagic variable USDA_API_KEY expands into the
+    /// FDCAPIKey Info.plist entry at build time and never lives in
+    /// the repo. With no key set (local and CI test builds), the
+    /// shared, rate-limited "DEMO_KEY" is used.
+    public static let usdaAPIKey: String = {
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "FDCAPIKey") as? String) ?? ""
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (key.isEmpty || key.hasPrefix("$(")) ? "DEMO_KEY" : key
+    }()
 
     private static let usdaSearchEndpoint = "https://api.nal.usda.gov/fdc/v1/foods/search"
     private static let offSearchEndpoint = "https://world.openfoodfacts.org/cgi/search.pl"

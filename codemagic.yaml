@@ -430,7 +430,10 @@ workflows:
     environment:
       groups:
         # APPLE_ID and APP_SPECIFIC_PASSWORD (same values as the other
-        # apps' Codemagic variable group).
+        # apps' Codemagic variable group). Also holds USDA_API_KEY
+        # (secure): the USDA FoodData Central key, which the build
+        # expands into Info.plist (FDCAPIKey). Without it the app
+        # falls back to the shared DEMO_KEY.
         - app_store_credentials
       vars:
         # Numeric App Store Connect app ID for FuelForm Tracker.

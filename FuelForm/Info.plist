@@ -14,6 +14,8 @@
 	     simpler): the app uses only standard HTTPS/TLS, which is
 	     exempt, so the answer is false and App Store Connect stops
 	     asking on every upload. -->
+	<key>FDCAPIKey</key>
+	<string>$(USDA_API_KEY)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSFaceIDUsageDescription</key>

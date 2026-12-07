@@ -7,10 +7,12 @@ import HealthKit
 /// one-line reason under each ask, and every screen skippable — a
 /// new user can be logging their first meal in well under a minute.
 ///
-/// What is deliberately not asked here: age, sex, height, and
-/// activity level. The profile carries sensible defaults for those
-/// and they are editable any time in Profile → Goals; asking them
-/// up front cost more drop-off than the extra precision was worth.
+/// The weight step also asks sex, age, and height: calorie and
+/// protein targets depend on all three (Mifflin St Jeor, the sex
+/// specific calorie floor, the BMI capped protein weight). They are
+/// pickers prefilled with typical values, so Continue still works
+/// with no typing, and each change writes straight to the profile,
+/// so Back never loses one. Activity stays in Profile → Goals.
 /// Weight is asked because targets are calculated from it — and it
 /// is still skippable: Today works without it (it falls back until
 /// the first weight is logged) and the Log tab takes a weight in two
@@ -278,12 +280,66 @@ struct OnboardingView: View {
                 }
             }
             Section {
-                Text("Height, age, and activity can be fine-tuned later in Profile. They start from typical values so your targets work from day one.")
+                Picker("Sex", selection: aboutBinding(profile, \.sexRaw)) {
+                    Text("Male").tag(SexType.male.rawValue)
+                    Text("Female").tag(SexType.female.rawValue)
+                }
+                .accessibilityIdentifier("onboarding.sex")
+                Picker("Age", selection: aboutBinding(profile, \.age)) {
+                    ForEach(13...100, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .accessibilityIdentifier("onboarding.age")
+                // Feet and inches for a pounds user, centimeters for
+                // a kilograms user; stored in cm either way.
+                if profile.unit == .lb {
+                    Picker("Height", selection: Binding(
+                        get: { min(96, max(48, Int((profile.heightCm / 2.54).rounded()))) },
+                        set: {
+                            profile.heightCm = Double($0) * 2.54
+                            try? context.save()
+                        })) {
+                        ForEach(48...96, id: \.self) { inches in
+                            Text("\(inches / 12) ft \(inches % 12) in").tag(inches)
+                        }
+                    }
+                    .accessibilityIdentifier("onboarding.height")
+                } else {
+                    Picker("Height", selection: Binding(
+                        get: { min(245, max(120, Int(profile.heightCm.rounded()))) },
+                        set: {
+                            profile.heightCm = Double($0)
+                            try? context.save()
+                        })) {
+                        ForEach(120...245, id: \.self) { Text("\($0) cm").tag($0) }
+                    }
+                    .accessibilityIdentifier("onboarding.height")
+                }
+            } header: {
+                Text("About you")
+            } footer: {
+                Text("Used for your calorie and protein targets. Activity level can be set later in Profile.")
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            Section {
+                Text("Everything here can be changed later in Profile.")
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
         }
         .scrollContentBackground(.hidden)
+    }
+
+    /// A binding to one profile field that saves on every change,
+    /// the same write-through the goal step uses.
+    private func aboutBinding<T>(_ profile: UserProfile,
+                                 _ keyPath: ReferenceWritableKeyPath<UserProfile, T>) -> Binding<T> {
+        Binding(
+            get: { profile[keyPath: keyPath] },
+            set: {
+                profile[keyPath: keyPath] = $0
+                try? context.save()
+            })
     }
 
     /// The parsed weight in kg, or nil when the field is empty or
