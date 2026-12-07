@@ -458,7 +458,8 @@ struct FoodSearchView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(r.name).foregroundStyle(Color.ffTextPrimary)
-                                Text(r.brand ?? r.servingDescription ?? "")
+                                Text([r.preparation, r.brand ?? r.servingDescription]
+                                        .compactMap { $0 }.joined(separator: " · "))
                                     .font(.ff(.footnote))
                                     .foregroundStyle(Color.ffTextSecondary)
                             }

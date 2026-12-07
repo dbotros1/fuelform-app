@@ -219,4 +219,20 @@ final class FoodParserTests: XCTestCase {
         XCTAssertFalse(FoodAPI.sameBarcode(nil, "049000028911"))
         XCTAssertFalse(FoodAPI.sameBarcode("000", "0"))
     }
+
+    private func result(_ name: String) -> FoodSearchResult {
+        FoodSearchResult(id: name, name: name, brand: nil, barcode: nil,
+                         per100g: NutrientSet(), servingDescription: nil, servingGrams: nil)
+    }
+
+    func testSearchResultSaysCookedOrRaw() {
+        XCTAssertEqual(result("Chicken, broilers or fryers, breast, meat only, cooked, roasted").preparation, "Cooked")
+        XCTAssertEqual(result("Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw").preparation, "Raw")
+        XCTAssertNil(result("CHICKEN BREAST").preparation)
+    }
+
+    func testSameFoodNameCollapsesAcrossBrandsAndCase() {
+        XCTAssertEqual(FoodAPI.nameKey("CHICKEN BREAST"), FoodAPI.nameKey("Chicken  breast."))
+        XCTAssertNotEqual(FoodAPI.nameKey("Chicken breast"), FoodAPI.nameKey("Chicken thigh"))
+    }
 }

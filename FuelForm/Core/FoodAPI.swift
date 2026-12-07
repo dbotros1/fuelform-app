@@ -30,6 +30,21 @@ public struct FoodSearchResult: Identifiable, Equatable {
     }
 }
 
+extension FoodSearchResult {
+    /// "Cooked" or "Raw" when the food's name says so (USDA generic
+    /// foods do: "Chicken, breast, meat only, cooked, roasted"),
+    /// otherwise nil. Shown in search so the right one gets picked.
+    public var preparation: String? {
+        let words = Set(name.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        let cooked: Set<String> = ["cooked", "roasted", "grilled", "braised", "boiled", "baked",
+                                   "fried", "broiled", "stewed", "steamed", "poached", "sauteed",
+                                   "rotisserie", "smoked"]
+        if !words.isDisjoint(with: cooked) { return "Cooked" }
+        if words.contains("raw") || words.contains("uncooked") || words.contains("dry") { return "Raw" }
+        return nil
+    }
+}
+
 public enum FoodAPIError: Error {
     case network
     case decoding
@@ -98,27 +113,34 @@ public enum FoodAPI {
     }
 
     /// One concurrent round against both sources.
+    ///
+    /// Generic USDA foods (Foundation and SR Legacy) come first: they
+    /// are the ones that say "cooked" or "raw", which changes calories
+    /// a lot for meat, rice and pasta. Then one result per food name:
+    /// twenty brands of "CHICKEN BREAST" collapse to the first one.
     private static func searchOnce(query trimmed: String) async throws -> [FoodSearchResult] {
+        async let genericResults = fetchUSDASearch(query: trimmed, dataTypes: ["Foundation", "SR Legacy"], pageSize: 8)
         async let usdaResults = fetchUSDASearch(query: trimmed)
         async let offResults = fetchOFFSearch(query: trimmed)
 
+        var generic: [FoodSearchResult] = []
         var usda: [FoodSearchResult] = []
         var off: [FoodSearchResult] = []
         var usdaError: Error?
         var offError: Error?
 
+        generic = (try? await genericResults) ?? []
         do { usda = try await usdaResults } catch { usdaError = error }
         do { off = try await offResults } catch { offError = error }
 
-        if usdaError != nil && offError != nil {
+        if usdaError != nil && offError != nil && generic.isEmpty {
             throw usdaError ?? FoodAPIError.network
         }
 
         var seen = Set<String>()
         var merged: [FoodSearchResult] = []
-        for result in usda + off {
-            let key = result.name.lowercased() + "|" + (result.brand?.lowercased() ?? "")
-            if seen.insert(key).inserted {
+        for result in generic + usda + off {
+            if seen.insert(nameKey(result.name)).inserted {
                 merged.append(result)
             }
         }
@@ -199,18 +221,27 @@ public enum FoodAPI {
 
     // MARK: - USDA
 
-    private static func fetchUSDASearch(query: String) async throws -> [FoodSearchResult] {
+    /// Lowercased letters and digits only, so "CHICKEN BREAST",
+    /// "Chicken breast" and "Chicken  Breast." are one food.
+    static func nameKey(_ name: String) -> String {
+        name.lowercased()
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .joined(separator: " ")
+    }
+
+    private static func fetchUSDASearch(
+        query: String,
+        dataTypes: [String] = ["Branded", "Foundation", "SR Legacy"],
+        pageSize: Int = 15
+    ) async throws -> [FoodSearchResult] {
         guard var components = URLComponents(string: usdaSearchEndpoint) else {
             throw FoodAPIError.network
         }
         components.queryItems = [
             URLQueryItem(name: "query", value: query),
             URLQueryItem(name: "api_key", value: usdaAPIKey),
-            URLQueryItem(name: "pageSize", value: "15"),
-            URLQueryItem(name: "dataType", value: "Branded"),
-            URLQueryItem(name: "dataType", value: "Foundation"),
-            URLQueryItem(name: "dataType", value: "SR Legacy"),
-        ]
+            URLQueryItem(name: "pageSize", value: String(pageSize)),
+        ] + dataTypes.map { URLQueryItem(name: "dataType", value: $0) }
         guard let url = components.url else { throw FoodAPIError.network }
 
         let response: USDASearchResponse = try await fetchJSON(url: url)
