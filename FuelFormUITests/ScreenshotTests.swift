@@ -147,7 +147,11 @@ final class ScreenshotTests: XCTestCase {
             let r = row(app, containing: label)
             for _ in 0..<3 where !shown {
                 guard r.waitForExistence(timeout: 5) else { break }
-                r.tap()
+                // Tap the row's label: the plain-style row has no
+                // content shape, so its blank middle (where a bare
+                // element tap lands) does not respond.
+                let text = r.staticTexts[label].firstMatch
+                (text.exists ? text : r).tap()
                 shown = paywallShown(app, timeout: 6)
             }
         }
