@@ -950,10 +950,20 @@ struct SessionDetailView: View {
     /// session, with its weights and reps carried over.
     var onRepeat: (() -> Void)? = nil
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+    @Environment(\.modelContext) private var context
+    @State private var name = ""
+    @FocusState private var nameFocused: Bool
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
     var body: some View {
         List {
+            Section("Name") {
+                TextField("Workout name", text: $name)
+                    .focused($nameFocused)
+                    .submitLabel(.done)
+                    .onSubmit { saveName() }
+                    .accessibilityIdentifier("Workout name")
+            }
             if let onRepeat, !session.sortedSets.isEmpty {
                 Section {
                     Button {
@@ -998,6 +1008,18 @@ struct SessionDetailView: View {
             }
         }
         .navigationTitle(session.title)
+        .onAppear { name = session.title }
+        // Saved as you type, so leaving the screen never loses it.
+        .onChange(of: name) { _, _ in saveName() }
+        .onDisappear { saveName() }
+    }
+
+    /// An empty name is not saved: the last real name stays.
+    private func saveName() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != session.title else { return }
+        session.title = trimmed
+        try? context.save()
     }
 
     private func detail(_ set: ExerciseSetEntry) -> String {
