@@ -30,7 +30,9 @@ final class ScreenshotTests: XCTestCase {
         // and Sources. The seeded persona's WHOOP days are stored
         // rows, so the screens still show WHOOP figures; with no
         // account connected, nothing calls WHOOP.
-        app.launchArguments = args + ["-ff.whoop.dataSource", "live"]
+        // -ffScreenshotMode fixes the persona's today to a typical
+        // deficit day (see FuelFormApp.bootstrap).
+        app.launchArguments = args + ["-ff.whoop.dataSource", "live", "-ffScreenshotMode"]
         app.launch()
         return app
     }
@@ -41,6 +43,14 @@ final class ScreenshotTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// A main tab. iPhone shows a bottom tab bar; iPad can show the
+    /// tabs as buttons outside a tab bar, so fall back to those.
+    private func tab(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        let inBar = app.tabBars.buttons[name]
+        if inBar.waitForExistence(timeout: 10) { return inBar }
+        return app.buttons[name].firstMatch
     }
 
     private func row(_ app: XCUIApplication, containing text: String) -> XCUIElement {
@@ -62,7 +72,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5))
         capture(app, "Onboarding-3-Permissions")
         app.buttons["Start using FuelForm"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10),
+        XCTAssertTrue(tab(app, "Today").waitForExistence(timeout: 10),
                       "Finishing onboarding must land on the main tabs")
     }
 
@@ -81,8 +91,8 @@ final class ScreenshotTests: XCTestCase {
     /// on the photo log's estimate screen.
     func testCaptureFoodParsing() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Food"].tap()
+        XCTAssertTrue(tab(app, "Food").waitForExistence(timeout: 10))
+        tab(app, "Food").tap()
         let photoRow = row(app, containing: "Log by photo")
         var attempts = 0
         while !photoRow.exists && attempts < 8 {
@@ -117,7 +127,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Last 7 days"].waitForExistence(timeout: 5))
         capture(app, "AppStore-04-WeeklyReport")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.tabBars.buttons["Workouts"].tap()
+        tab(app, "Workouts").tap()
         XCTAssertTrue(app.staticTexts["Push"].waitForExistence(timeout: 5))
         capture(app, "AppStore-05-Workouts")
     }
@@ -127,8 +137,8 @@ final class ScreenshotTests: XCTestCase {
     /// configuration.
     func testCapturePaywall() {
         let app = launch(["-seedHistory", "-ffFreeTier"])
-        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(tab(app, "Profile").waitForExistence(timeout: 10))
+        tab(app, "Profile").tap()
         let whoopRow = row(app, containing: "WHOOP")
         XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
         whoopRow.tap()
@@ -141,12 +151,12 @@ final class ScreenshotTests: XCTestCase {
     /// extra slots and for the launch report.
     func testCaptureRemainingTabs() {
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(app.tabBars.buttons["Food"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Food"].tap()
+        XCTAssertTrue(tab(app, "Food").waitForExistence(timeout: 10))
+        tab(app, "Food").tap()
         XCTAssertTrue(app.buttons["Search foods"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
         capture(app, "AppStore-Extra-Food")
-        app.tabBars.buttons["Profile"].tap()
+        tab(app, "Profile").tap()
         XCTAssertTrue(app.staticTexts["FuelForm Pro"].waitForExistence(timeout: 5))
         capture(app, "AppStore-Extra-Profile")
     }

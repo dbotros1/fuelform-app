@@ -116,6 +116,17 @@ struct FuelFormApp: App {
         SeedData.seedTemplatesIfNeeded(context: context)
         if ProcessInfo.processInfo.arguments.contains("-seedHistory") {
             SeedData.seedHistory(context: context)
+            // Screenshot mode (App Store listing captures only): the
+            // seeded persona's today gets a fixed, typical WHOOP burn
+            // of about 3,100 kcal, so the Today shot always shows a
+            // deficit instead of whatever the seeded random day gives.
+            if ProcessInfo.processInfo.arguments.contains("-ffScreenshotMode") {
+                let today = Calendar.current.startOfDay(for: Date())
+                let days = (try? context.fetch(FetchDescriptor<WhoopDay>())) ?? []
+                days.first { Calendar.current.isDate($0.dayStart, inSameDayAs: today) }?
+                    .kilojoules = 12_970
+                try? context.save()
+            }
             if let p = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first {
                 p.onboardingComplete = true
                 p.healthPromptShown = true

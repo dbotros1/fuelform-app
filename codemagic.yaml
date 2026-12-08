@@ -423,6 +423,175 @@ workflows:
       - build/device-matrix.txt
       - /tmp/xcodebuild_logs/*.log
 
+  ios-screenshots:
+    # App Store screenshot set: runs ScreenshotTests on iPhone 17 Pro
+    # Max and iPad Pro 13 inch, captures the watch app home screen,
+    # and exports every PNG under its listing name into
+    # build/screenshots (kept as artifacts). Run on demand only.
+    name: FuelForm App Store screenshots
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      vars:
+        XCODE_PROJECT: "FuelForm.xcodeproj"
+        XCODE_SCHEME: "FuelForm"
+      xcode: latest
+    scripts:
+      - name: Pick the screenshot devices
+        script: |
+          set -e
+          mkdir -p build/screenshots
+          python3 - <<'PYEOF'
+          import json, re, subprocess
+          data = json.loads(subprocess.run(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"],
+              capture_output=True, text=True, check=True).stdout)
+          def ver(key):
+              m = re.search(r"(iOS|watchOS)-(\d+)(?:-(\d+))?", key)
+              return (m.group(1), int(m.group(2)), int(m.group(3) or 0)) if m else None
+          found = {}
+          lines = []
+          for key, devs in data["devices"].items():
+              v = ver(key)
+              if not v:
+                  continue
+              for d in devs:
+                  lines.append("%s %d.%d  %s  %s" % (v[0], v[1], v[2], d["name"], d["udid"]))
+                  found.setdefault(v[0], []).append(((v[1], v[2]), d["name"], d["udid"]))
+          open("build/screenshots/simulators.txt", "w").write("\n".join(sorted(lines)) + "\n")
+          def pick(os_name, pattern):
+              cands = [c for c in found.get(os_name, []) if re.search(pattern, c[1])]
+              cands.sort(key=lambda c: (c[0], c[1]))
+              return cands[-1] if cands else None
+          wanted = {
+              "IPHONE": ("iOS", r"^iPhone 17 Pro Max$"),
+              "IPAD": ("iOS", r"^iPad Pro 13-inch"),
+              "WATCH46": ("watchOS", r"^Apple Watch Series \d+ \(46mm\)$"),
+              "WATCHULTRA": ("watchOS", r"^Apple Watch Ultra"),
+          }
+          out = []
+          for var, (os_name, pat) in wanted.items():
+              c = pick(os_name, pat)
+              if c:
+                  print("%s: %s (%s %d.%d) %s" % (var, c[1], os_name, c[0][0], c[0][1], c[2]))
+                  out.append("%s_UDID=%s" % (var, c[2]))
+                  out.append("%s_NAME='%s'" % (var, c[1]))
+              else:
+                  print("%s: MISSING (%s)" % (var, pat))
+          open("build/screenshots/devices.env", "w").write("\n".join(out) + "\n")
+          PYEOF
+          cat build/screenshots/devices.env
+      - name: Capture iPhone and iPad screens
+        script: |
+          set +e
+          . build/screenshots/devices.env
+          capture() {
+            UDID="$1"; LABEL="$2"
+            if [ -z "$UDID" ]; then echo "SKIP $LABEL: no device"; return; fi
+            xcrun simctl boot "$UDID" 2>/dev/null
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl ui "$UDID" appearance dark
+            xcrun simctl status_bar "$UDID" override --time "9:41" \
+              --dataNetwork wifi --wifiMode active --wifiBars 3 \
+              --cellularMode active --cellularBars 4 \
+              --batteryState charged --batteryLevel 100
+            xcodebuild test \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -derivedDataPath build/dd \
+              -resultBundlePath "build/Screens-$LABEL.xcresult" \
+              -only-testing:FuelFormUITests/ScreenshotTests/testCaptureTodayAndSources \
+              -only-testing:FuelFormUITests/ScreenshotTests/testCaptureFoodParsing \
+              -only-testing:FuelFormUITests/ScreenshotTests/testCaptureWeeklyReportAndWorkouts \
+              -only-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
+              -parallel-testing-enabled NO \
+              CODE_SIGNING_ALLOWED=NO
+            echo "xcodebuild $LABEL exit: $?"
+            mkdir -p "build/attach-$LABEL"
+            xcrun xcresulttool export attachments \
+              --path "build/Screens-$LABEL.xcresult" \
+              --output-path "build/attach-$LABEL"
+            echo "export $LABEL exit: $?"
+            xcrun simctl shutdown "$UDID"
+          }
+          capture "$IPHONE_UDID" iphone
+          capture "$IPAD_UDID" ipad
+          exit 0
+      - name: Capture the watch home screen
+        script: |
+          set +e
+          . build/screenshots/devices.env
+          xcodebuild build \
+            -project "$XCODE_PROJECT" \
+            -target FuelFormWatch \
+            -sdk watchsimulator \
+            -configuration Debug \
+            SYMROOT="$PWD/build/watchsym" \
+            CODE_SIGNING_ALLOWED=NO
+          APP=$(ls -d build/watchsym/Debug-watchsimulator/FuelFormWatch.app 2>/dev/null)
+          echo "Watch app: $APP"
+          shoot() {
+            UDID="$1"; LABEL="$2"
+            if [ -z "$UDID" ] || [ -z "$APP" ]; then echo "SKIP $LABEL"; return; fi
+            xcrun simctl boot "$UDID" 2>/dev/null
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl status_bar "$UDID" override --time "9:41"
+            xcrun simctl install "$UDID" "$APP"
+            xcrun simctl launch "$UDID" com.fuelformapp.app.watchkitapp -ffScreenshotMode
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "build/screenshots/raw-$LABEL.png"
+            xcrun simctl shutdown "$UDID"
+          }
+          shoot "$WATCH46_UDID" watch46
+          shoot "$WATCHULTRA_UDID" watchultra
+          exit 0
+      - name: Name, size-check and collect the PNGs
+        script: |
+          python3 - <<'PYEOF'
+          import json, os, shutil, subprocess
+          names = ["AppStore-01-Today", "AppStore-02-FoodParse", "AppStore-03-Sources",
+                   "AppStore-04-WeeklyReport", "AppStore-05-Workouts", "AppStore-06-Paywall"]
+          out = "build/screenshots"
+          report = []
+          def size(path):
+              r = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path],
+                                 capture_output=True, text=True).stdout
+              w = h = "?"
+              for line in r.splitlines():
+                  if "pixelWidth" in line: w = line.split()[-1]
+                  if "pixelHeight" in line: h = line.split()[-1]
+              return "%sx%s" % (w, h)
+          for label in ["iphone", "ipad"]:
+              d = "build/attach-" + label
+              mpath = os.path.join(d, "manifest.json")
+              if not os.path.exists(mpath):
+                  report.append("%s: no manifest" % label)
+                  continue
+              manifest = json.load(open(mpath))
+              for test in manifest:
+                  for a in test.get("attachments", []):
+                      human = a.get("suggestedHumanReadableName", "")
+                      for n in names:
+                          if human == n or human.startswith(n + "_") or human.startswith(n + "."):
+                              dst = os.path.join(out, "%s-%s.png" % (n, label))
+                              shutil.copy(os.path.join(d, a["exportedFileName"]), dst)
+          for label, src in [("watch46", "raw-watch46.png"), ("watchultra", "raw-watchultra.png")]:
+              p = os.path.join(out, src)
+              if os.path.exists(p):
+                  report.append("%s raw: %s" % (label, size(p)))
+          for f in sorted(os.listdir(out)):
+              if f.endswith(".png"):
+                  report.append("%s %s" % (f, size(os.path.join(out, f))))
+          text = "\n".join(report) + "\n"
+          open(os.path.join(out, "sizes.txt"), "w").write(text)
+          print(text)
+          PYEOF
+    artifacts:
+      - build/screenshots/*
+      - build/Screens-*.xcresult
+      - /tmp/xcodebuild_logs/*.log
+
   ios-testflight:
     name: FuelForm iOS to TestFlight
     instance_type: mac_mini_m2

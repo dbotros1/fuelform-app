@@ -48,6 +48,16 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
 
     override init() {
         super.init()
+        // Screenshot mode (App Store listing captures only): fixed,
+        // typical numbers with no phone paired. Nothing is stored
+        // and the session is never activated.
+        if ProcessInfo.processInfo.arguments.contains("-ffScreenshotMode") {
+            caloriesLeft = 640
+            proteinLeft = 38
+            caloriesGoal = 2250
+            proteinGoal = 175
+            return
+        }
         loadStoredNutrition()
         activateSession()
     }
