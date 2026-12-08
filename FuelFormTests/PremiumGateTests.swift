@@ -191,13 +191,13 @@ final class PremiumGateTests: XCTestCase {
     // MARK: - Renewal copy
 
     func testRenewalTextWithTrial() {
-        let text = ProTerms.renewalText(price: "$9.99", periodLabel: "month", trialDays: 7)
-        XCTAssertEqual(text, "Free for 7 days, then $9.99 per month. Renews automatically until cancelled. Cancel anytime in Settings.")
+        let text = ProTerms.renewalText(price: "$2.99", periodLabel: "month", trialDays: 7)
+        XCTAssertEqual(text, "Free for 7 days, then $2.99 per month. Renews automatically until cancelled. Cancel anytime in Settings.")
     }
 
     func testRenewalTextWithoutTrial() {
-        let text = ProTerms.renewalText(price: "$59.99", periodLabel: "year", trialDays: nil)
-        XCTAssertEqual(text, "$59.99 per year. Renews automatically until cancelled. Cancel anytime in Settings.")
+        let text = ProTerms.renewalText(price: "$29.99", periodLabel: "year", trialDays: nil)
+        XCTAssertEqual(text, "$29.99 per year. Renews automatically until cancelled. Cancel anytime in Settings.")
     }
 
     func testPeriodLabels() {

@@ -30,12 +30,12 @@ final class StoreKitConfigTests: XCTestCase {
         XCTAssertEqual(products.count, 2)
 
         let monthly = try XCTUnwrap(products.first { $0.id == EntitlementResolver.monthlyProductID })
-        XCTAssertEqual(monthly.displayPrice, "$9.99")
+        XCTAssertEqual(monthly.displayPrice, "$2.99")
         XCTAssertEqual(monthly.subscription?.subscriptionPeriod.unit, .month)
         XCTAssertEqual(monthly.subscription?.subscriptionPeriod.value, 1)
 
         let yearly = try XCTUnwrap(products.first { $0.id == EntitlementResolver.yearlyProductID })
-        XCTAssertEqual(yearly.displayPrice, "$59.99")
+        XCTAssertEqual(yearly.displayPrice, "$29.99")
         XCTAssertEqual(yearly.subscription?.subscriptionPeriod.unit, .year)
         XCTAssertEqual(yearly.subscription?.subscriptionPeriod.value, 1)
     }

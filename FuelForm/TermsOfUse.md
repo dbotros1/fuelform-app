@@ -12,7 +12,7 @@ FuelForm is not a medical device and does not provide medical advice.
 Talk to a qualified professional about health decisions.
 
 ## FuelForm Pro subscription
-- Plans: monthly at $9.99 per month, yearly at $59.99 per year.
+- Plans: monthly at $2.99 per month, yearly at $29.99 per year.
   Prices are in US dollars for the US storefront and may vary by
   region; the price shown in the app at purchase is the price charged.
 - Free trial: both plans include a 14-day free trial for new

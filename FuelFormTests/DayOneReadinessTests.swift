@@ -645,7 +645,7 @@ final class LegalDocumentTests: XCTestCase {
     func testTermsShipInTheBundle() {
         let text = LegalDocument.termsOfUse.text
         XCTAssertNotNil(text, "TermsOfUse.md must be a bundled app resource")
-        XCTAssertTrue(text?.contains("$9.99 per month") == true)
+        XCTAssertTrue(text?.contains("$2.99 per month") == true)
         XCTAssertTrue(text?.contains("14-day free trial") == true)
     }
 
