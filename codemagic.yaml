@@ -501,10 +501,7 @@ workflows:
               -destination "platform=iOS Simulator,id=$UDID" \
               -derivedDataPath build/dd \
               -resultBundlePath "build/Screens-$LABEL.xcresult" \
-              -only-testing:FuelFormUITests/ScreenshotTests/testCaptureTodayAndSources \
-              -only-testing:FuelFormUITests/ScreenshotTests/testCaptureFoodParsing \
-              -only-testing:FuelFormUITests/ScreenshotTests/testCaptureWeeklyReportAndWorkouts \
-              -only-testing:FuelFormUITests/ScreenshotTests/testCapturePaywall \
+              $ONLY \
               -parallel-testing-enabled NO \
               CODE_SIGNING_ALLOWED=NO
             echo "xcodebuild $LABEL exit: $?"
@@ -515,6 +512,11 @@ workflows:
             echo "export $LABEL exit: $?"
             xcrun simctl shutdown "$UDID"
           }
+          # SCREEN_TESTS (optional, set when starting the build):
+          # space-separated test names to run instead of all four.
+          TESTS="${SCREEN_TESTS:-testCaptureTodayAndSources testCaptureFoodParsing testCaptureWeeklyReportAndWorkouts testCapturePaywall}"
+          ONLY=""
+          for t in $TESTS; do ONLY="$ONLY -only-testing:FuelFormUITests/ScreenshotTests/$t"; done
           capture "$IPHONE_UDID" iphone
           capture "$IPAD_UDID" ipad
           exit 0
@@ -522,6 +524,7 @@ workflows:
         script: |
           set +e
           . build/screenshots/devices.env
+          if [ "${SKIP_WATCH:-0}" = "1" ]; then echo "SKIP watch"; exit 0; fi
           xcodebuild build \
             -project "$XCODE_PROJECT" \
             -target FuelFormWatch \
@@ -572,6 +575,10 @@ workflows:
               for test in manifest:
                   for a in test.get("attachments", []):
                       human = a.get("suggestedHumanReadableName", "")
+                      if human.startswith("Debug-"):
+                          os.makedirs(os.path.join(out, "debug"), exist_ok=True)
+                          shutil.copy(os.path.join(d, a["exportedFileName"]),
+                                      os.path.join(out, "debug", label + "-" + human))
                       for n in names:
                           if human == n or human.startswith(n + "_") or human.startswith(n + "."):
                               dst = os.path.join(out, "%s-%s.png" % (n, label))
@@ -589,6 +596,7 @@ workflows:
           PYEOF
     artifacts:
       - build/screenshots/*
+      - build/screenshots/debug/*
       - build/Screens-*.xcresult
       - /tmp/xcodebuild_logs/*.log
 

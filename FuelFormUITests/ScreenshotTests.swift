@@ -142,9 +142,47 @@ final class ScreenshotTests: XCTestCase {
         let whoopRow = row(app, containing: "WHOOP")
         XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
         whoopRow.tap()
-        XCTAssertTrue(app.staticTexts["Know your true deficit."].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Yearly"].waitForExistence(timeout: 10))
+        var shown = paywallShown(app, timeout: 15)
+        if !shown {
+            // Second way in: the free Sources button on Today.
+            diagnose(app, "Debug-Paywall-from-WHOOP")
+            tab(app, "Today").tap()
+            let sources = app.buttons["Calorie sources"]
+            if sources.waitForExistence(timeout: 10) { sources.tap() }
+            shown = paywallShown(app, timeout: 15)
+        }
+        if !shown { diagnose(app, "Debug-Paywall-from-Sources") }
+        XCTAssertTrue(shown, "the paywall must open")
+        // Plan rows are buttons labeled "Yearly plan" and "Monthly
+        // plan"; their prices and trial text load from StoreKit.
+        let yearly = app.buttons["Yearly plan"]
+        let loaded = yearly.waitForExistence(timeout: 30)
+            && app.buttons["Monthly plan"].waitForExistence(timeout: 5)
+        if !loaded { diagnose(app, "Debug-Paywall-plans") }
+        XCTAssertTrue(loaded, "both plans must load from the StoreKit configuration")
+        Thread.sleep(forTimeInterval: 1)
         capture(app, "AppStore-06-Paywall")
+    }
+
+    private func paywallShown(_ app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if app.staticTexts["Know your true deficit."].exists
+                || app.buttons["Restore purchases"].exists
+                || app.buttons["Yearly plan"].exists { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+
+    /// Screen and element tree, kept with the run, for a step that
+    /// did not land where expected.
+    private func diagnose(_ app: XCUIApplication, _ name: String) {
+        capture(app, name)
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = name + "-tree"
+        tree.lifetime = .keepAlways
+        add(tree)
     }
 
     /// The main tabs not covered above, for the listing's optional
