@@ -166,7 +166,10 @@ final class ScreenshotTests: XCTestCase {
         if !loaded { diagnose(app, "Debug-Paywall-plans") }
         XCTAssertTrue(loaded, "both plans must load from the StoreKit configuration")
         // Scroll in small steps until both plans sit fully on screen.
-        let window = app.windows.firstMatch.frame
+        // The bound is the paywall's own scroll area: on iPad the
+        // sheet is a centered card, far shorter than the window.
+        let sheet = app.scrollViews.containing(.button, identifier: "Yearly plan").firstMatch
+        let window = sheet.exists ? sheet.frame : app.windows.firstMatch.frame
         for _ in 0..<8 where monthly.frame.maxY > window.maxY - 60 {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
