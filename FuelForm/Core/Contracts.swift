@@ -157,3 +157,7 @@ public struct ExerciseInfo: Codable, Hashable {
         self.kind = kind
     }
 }
+
+extension MealType: Identifiable {
+    public var id: String { rawValue }
+}

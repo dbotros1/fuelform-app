@@ -10,6 +10,8 @@ struct NutritionView: View {
     @Query(sort: \FoodEntry.date) private var allFood: [FoodEntry]
     @State private var day: Date = Calendar.current.startOfDay(for: Date())
     @State private var showSearch = false
+    /// The meal a tapped "Nothing logged" row adds to.
+    @State private var searchMeal: MealType? = nil
     @State private var showScanner = false
     @State private var showQuickAdd = false
     @State private var showPhotoLog = false
@@ -80,7 +82,22 @@ struct NutritionView: View {
                     Section(meal.displayName) {
                         let mealEntries = entries.filter { $0.meal == meal && !$0.isWaterOnly }
                         if mealEntries.isEmpty {
-                            Text("Nothing logged").foregroundStyle(Color.ffTextSecondary)
+                            // Tapping the empty meal opens food
+                            // search, filing the food under this meal.
+                            Button {
+                                searchMeal = meal
+                            } label: {
+                                HStack {
+                                    Text("Nothing logged").foregroundStyle(Color.ffTextSecondary)
+                                    Spacer()
+                                    Image(systemName: "plus.circle.fill")
+                                        .foregroundStyle(Color.ffAccent)
+                                        .accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add food to \(meal.displayName)")
                         }
                         ForEach(mealEntries, id: \.id) { e in
                             // Tap to fix a logged food: name, meal,
@@ -149,6 +166,7 @@ struct NutritionView: View {
                     // once, nothing hides below a half-height fold.
             }
             .sheet(isPresented: $showSearch) { FoodSearchView() }
+            .sheet(item: $searchMeal) { meal in FoodSearchView(meal: meal) }
             .sheet(isPresented: $showScanner) { BarcodeScannerView() }
             .sheet(isPresented: $showQuickAdd) { QuickAddView() }
             .sheet(isPresented: $showPhotoLog) { PhotoLogView() }
@@ -453,6 +471,8 @@ struct EditFoodEntryView: View {
 }
 
 struct FoodSearchView: View {
+    /// Set when opened from a meal: every food added files there.
+    var meal: MealType? = nil
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \FoodEntry.date, order: .reverse) private var loggedEntries: [FoodEntry]
     @Query(sort: \CustomFood.name) private var customFoods: [CustomFood]
@@ -582,7 +602,7 @@ struct FoodSearchView: View {
                 }
             }
             .sheet(item: $selected) { r in
-                AddFoodView(result: r)
+                AddFoodView(result: r, meal: meal)
             }
         }
     }
@@ -639,8 +659,9 @@ struct AddFoodView: View {
         }
     }
 
-    init(result: FoodSearchResult) {
+    init(result: FoodSearchResult, meal: MealType? = nil) {
         self.result = result
+        if let meal { _meal = State(initialValue: meal) }
         let initial = result.servingGrams ?? 100
         initialGrams = initial
         _grams = State(initialValue: initial)

@@ -81,7 +81,12 @@ final class FirstRunUITests: XCTestCase {
         // Nutrition: meal sections with the designed empty rows.
         app.tabBars.buttons["Food"].tap()
         XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Nothing logged"].exists)
+        // Each empty meal is a button that opens food search.
+        let addBreakfast = app.buttons["Add food to Breakfast"]
+        XCTAssertTrue(addBreakfast.exists)
+        addBreakfast.tap()
+        XCTAssertTrue(app.navigationBars["Search foods"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
 
         // Profile, signed out: the sign-in choices and the plain
         // explanation, not an account error.
