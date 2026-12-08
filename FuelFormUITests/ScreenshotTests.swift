@@ -139,27 +139,39 @@ final class ScreenshotTests: XCTestCase {
         let app = launch(["-seedHistory", "-ffFreeTier"])
         XCTAssertTrue(tab(app, "Profile").waitForExistence(timeout: 10))
         tab(app, "Profile").tap()
-        let whoopRow = row(app, containing: "WHOOP")
-        XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
-        whoopRow.tap()
-        var shown = paywallShown(app, timeout: 15)
-        if !shown {
-            // Second way in: the free Sources button on Today.
-            diagnose(app, "Debug-Paywall-from-WHOOP")
-            tab(app, "Today").tap()
-            let sources = app.buttons["Calorie sources"]
-            if sources.waitForExistence(timeout: 10) { sources.tap() }
-            shown = paywallShown(app, timeout: 15)
+        // Opened from Profile, so the screen behind the sheet is
+        // Profile, not the free tier's Today numbers. A tap right
+        // after the list scrolls can miss, so each row gets a retry.
+        var shown = false
+        for label in ["WHOOP", "Export CSV"] where !shown {
+            let r = row(app, containing: label)
+            for _ in 0..<3 where !shown {
+                guard r.waitForExistence(timeout: 5) else { break }
+                r.tap()
+                shown = paywallShown(app, timeout: 6)
+            }
         }
-        if !shown { diagnose(app, "Debug-Paywall-from-Sources") }
+        if !shown { diagnose(app, "Debug-Paywall-open") }
         XCTAssertTrue(shown, "the paywall must open")
         // Plan rows are buttons labeled "Yearly plan" and "Monthly
         // plan"; their prices and trial text load from StoreKit.
         let yearly = app.buttons["Yearly plan"]
+        let monthly = app.buttons["Monthly plan"]
         let loaded = yearly.waitForExistence(timeout: 30)
-            && app.buttons["Monthly plan"].waitForExistence(timeout: 5)
+            && monthly.waitForExistence(timeout: 5)
         if !loaded { diagnose(app, "Debug-Paywall-plans") }
         XCTAssertTrue(loaded, "both plans must load from the StoreKit configuration")
+        // Scroll in small steps until both plans sit fully on screen.
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<8 where monthly.frame.maxY > window.maxY - 60 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        if monthly.frame.maxY > window.maxY - 60 || yearly.frame.minY < window.minY {
+            diagnose(app, "Debug-Paywall-scroll")
+        }
         Thread.sleep(forTimeInterval: 1)
         capture(app, "AppStore-06-Paywall")
     }
