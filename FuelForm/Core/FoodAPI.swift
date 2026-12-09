@@ -158,9 +158,17 @@ public enum FoodAPI {
 
         // The camera can read one package as UPC-A (12 digits) or
         // EAN-13 (the same code with a leading 0); try both forms.
-        for variant in barcodeVariants(trimmed) {
-            if let result = try? await fetchOFFProduct(code: variant) {
-                return result
+        let variants = barcodeVariants(trimmed)
+        // A lookup that never got an answer is a connection
+        // problem, not a missing product; it is reported as such.
+        var answered = false
+        for variant in variants {
+            do {
+                return try await fetchOFFProduct(code: variant)
+            } catch FoodAPIError.network {
+                continue
+            } catch {
+                answered = true
             }
         }
 
@@ -168,19 +176,50 @@ public enum FoodAPI {
         // Only a result whose own barcode is this code counts; the
         // search is a text search, so its first hit can be an
         // unrelated food and must never be shown as a match.
-        let candidates = (try? await fetchUSDASearch(query: trimmed)) ?? []
-        if let match = candidates.first(where: { sameBarcode($0.barcode, trimmed) }) {
-            return match
+        // One USDA query, in the 12 digit UPC-A form when there is
+        // one: USDA files branded foods under their GTIN/UPC.
+        for query in [variants.first(where: { $0.count == 12 }) ?? trimmed] {
+            do {
+                let candidates = try await fetchUSDASearch(query: query)
+                answered = true
+                if let match = candidates.first(where: { c in variants.contains { sameBarcode(c.barcode, $0) } }) {
+                    return match
+                }
+            } catch FoodAPIError.network {
+                continue
+            } catch {
+                answered = true
+            }
         }
-        throw FoodAPIError.notFound
+        throw answered ? FoodAPIError.notFound : FoodAPIError.network
     }
 
-    /// The code as scanned, plus its UPC-A or EAN-13 twin.
+    /// The code as scanned, plus its UPC-A or EAN-13 twin. A
+    /// UPC-E code (8 digits, small packages) is also expanded to
+    /// the UPC-A form the databases file products under.
     public static func barcodeVariants(_ code: String) -> [String] {
         guard code.allSatisfy(\.isNumber) else { return [code] }
         if code.count == 12 { return [code, "0" + code] }
         if code.count == 13, code.hasPrefix("0") { return [code, String(code.dropFirst())] }
+        if code.count == 8, let upcA = expandUPCE(code) { return [code, upcA, "0" + upcA] }
         return [code]
+    }
+
+    /// Expands an 8 digit UPC-E code to its 12 digit UPC-A form,
+    /// or nil when the code is not UPC-E (number system 0 or 1).
+    public static func expandUPCE(_ code: String) -> String? {
+        let d = Array(code)
+        guard d.count == 8, d.allSatisfy(\.isNumber), d[0] == "0" || d[0] == "1" else { return nil }
+        let m = String(d[1...6])
+        let x = Array(m)
+        let body: String
+        switch x[5] {
+        case "0", "1", "2": body = "\(x[0])\(x[1])\(x[5])0000\(x[2])\(x[3])\(x[4])"
+        case "3": body = "\(x[0])\(x[1])\(x[2])00000\(x[3])\(x[4])"
+        case "4": body = "\(x[0])\(x[1])\(x[2])\(x[3])00000\(x[4])"
+        default: body = "\(x[0])\(x[1])\(x[2])\(x[3])\(x[4])0000\(x[5])"
+        }
+        return "\(d[0])\(body)\(d[7])"
     }
 
     /// True when two barcodes name the same product, ignoring the

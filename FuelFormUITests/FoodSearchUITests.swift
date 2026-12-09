@@ -221,6 +221,12 @@ final class FoodSearchUITests: XCTestCase {
         // snapshot shows the element as '30 g, Amount in grams' —
         // so an exact subscript match can never find it. Match on
         // the label containing the control's name instead.
+        // A food with a serving size opens in servings; switch to
+        // grams for the exact amount this test sets.
+        let gramsSegment = app.buttons["Grams"]
+        if gramsSegment.waitForExistence(timeout: 5), !gramsSegment.isSelected {
+            gramsSegment.tap()
+        }
         let stepper = app.steppers.matching(
             NSPredicate(format: "label CONTAINS %@", "Amount in grams")).firstMatch
         XCTAssertTrue(stepper.waitForExistence(timeout: 10),

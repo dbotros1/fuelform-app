@@ -668,7 +668,9 @@ struct AddFoodView: View {
         // A Recent food carries its last logged serving, not a real
         // gram weight: it opens in servings ("1"), the only unit
         // that is true for it.
-        if Self.isServingOnly(result) {
+        // A food with a known serving size opens at 1 serving, the
+        // way people log packaged food; grams stay one tap away.
+        if Self.isServingOnly(result) || Self.hasServingSize(result) {
             _unit = State(initialValue: .servings)
             _amountText = State(initialValue: "1")
         } else {
@@ -677,6 +679,20 @@ struct AddFoodView: View {
     }
 
     private var servingGrams: Double { result.servingGrams ?? 100 }
+
+    /// True when the food carries a real serving weight. Without
+    /// one, a "serving" would only be a stand in 100 g, so the
+    /// Servings unit is not offered.
+    private static func hasServingSize(_ result: FoodSearchResult) -> Bool {
+        (result.servingGrams ?? 0) > 0
+    }
+
+    /// The units this food can be measured in.
+    private var availableUnits: [AmountUnit] {
+        if Self.isServingOnly(result) { return [.servings] }
+        if Self.hasServingSize(result) { return [.servings, .grams, .ounces] }
+        return [.grams, .ounces]
+    }
 
     /// Built from a past log entry, which keeps no gram weight.
     private static func isServingOnly(_ result: FoodSearchResult) -> Bool {
@@ -718,7 +734,9 @@ struct AddFoodView: View {
         switch unit {
         case .grams: return "\(Int(grams)) g"
         case .ounces: return "\(formatted(displayAmount)) oz"
-        case .servings: return "\(formatted(displayAmount)) servings"
+        case .servings:
+            let n = formatted(displayAmount)
+            return n == "1" ? "1 serving" : "\(n) servings"
         }
     }
 
@@ -758,8 +776,7 @@ struct AddFoodView: View {
                 Section(result.name) {
                     if let brand = result.brand { Text(brand) }
                     Picker("Unit", selection: $unit) {
-                        ForEach(Self.isServingOnly(result) ? [AmountUnit.servings] : AmountUnit.allCases,
-                                id: \.self) { u in
+                        ForEach(availableUnits, id: \.self) { u in
                             Text(u.displayName).tag(u)
                         }
                     }
@@ -790,7 +807,7 @@ struct AddFoodView: View {
                         Text(stepperLabel)
                     }
                     .accessibilityLabel("Amount in \(unit.displayName.lowercased())")
-                    if let s = result.servingDescription {
+                    if let s = servingNote {
                         Text(s).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     }
                 }
@@ -836,6 +853,16 @@ struct AddFoodView: View {
     }
 
     private var amountChanged: Bool { abs(grams - initialGrams) > 0.01 }
+
+    /// What one serving is, so the Servings unit is never a
+    /// mystery: "1 serving = 30 g (2 tbsp)".
+    private var servingNote: String? {
+        if Self.isServingOnly(result) { return result.servingDescription }
+        guard Self.hasServingSize(result) else { return result.servingDescription }
+        let g = "1 serving = \(Int(servingGrams.rounded())) g"
+        if let d = result.servingDescription, !d.isEmpty { return "\(g) (\(d))" }
+        return g
+    }
 
     private func row(_ label: String, _ value: String) -> some View {
         HStack { Text(label); Spacer(); Text(value).foregroundStyle(Color.ffTextSecondary) }
@@ -884,7 +911,9 @@ struct BarcodeScannerView: View {
         NavigationStack {
             ZStack {
                 if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                    ScannerRepresentable { code in
+                    // The camera pauses while a lookup runs or a sheet is
+                    // up, so a code is never read and then dropped.
+                    ScannerRepresentable(isActive: !looking && found == nil && !showLabelPhoto) { code in
                         Task { await lookup(code) }
                     }
                     .ignoresSafeArea()
@@ -945,9 +974,15 @@ struct BarcodeScannerView: View {
             return
         }
         looking = true
+        message = nil
         do {
             found = try await FoodAPI.lookupBarcode(code)
             message = nil
+            labelCode = ""
+        } catch FoodAPIError.network {
+            // Offline or a slow server is not a missing product:
+            // say so, and leave the camera ready to scan again.
+            message = "Could not reach the food databases. Check your connection and scan again."
             labelCode = ""
         } catch {
             message = "That barcode is not in Open Food Facts or USDA yet. Try search, or create a custom food."
@@ -958,12 +993,16 @@ struct BarcodeScannerView: View {
 }
 
 struct ScannerRepresentable: UIViewControllerRepresentable {
+    var isActive: Bool = true
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
+        // Food packages carry retail codes only. Limiting the
+        // symbologies and asking for the accurate level reads
+        // small and curved barcodes far more reliably.
         let vc = DataScannerViewController(
-            recognizedDataTypes: [.barcode()],
-            qualityLevel: .balanced,
+            recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce, .code128, .itf14])],
+            qualityLevel: .accurate,
             recognizesMultipleItems: false,
             isHighFrameRateTrackingEnabled: false,
             isHighlightingEnabled: true)
@@ -972,24 +1011,63 @@ struct ScannerRepresentable: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ vc: DataScannerViewController, context: Context) {
-        try? vc.startScanning()
+        context.coordinator.onCode = onCode
+        if isActive {
+            if !vc.isScanning {
+                // Resuming: the code still in frame counts as new,
+                // so a retry needs no moving the package away.
+                context.coordinator.reset()
+                try? vc.startScanning()
+            }
+        } else if vc.isScanning {
+            vc.stopScanning()
+        }
+    }
+
+    static func dismantleUIViewController(_ vc: DataScannerViewController, coordinator: Coordinator) {
+        vc.stopScanning()
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let onCode: (String) -> Void
+        var onCode: (String) -> Void
         private var lastCode: String? = nil
         init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
-        func dataScanner(_ dataScanner: DataScannerViewController,
-                         didAdd addedItems: [RecognizedItem]) {
-            for item in addedItems {
+
+        func reset() { lastCode = nil }
+
+        private func handle(_ items: [RecognizedItem]) {
+            for item in items {
                 if case .barcode(let barcode) = item,
-                   let value = barcode.payloadStringValue, value != lastCode {
+                   let value = barcode.payloadStringValue?
+                       .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !value.isEmpty, value != lastCode {
                     lastCode = value
                     onCode(value)
+                    return
                 }
             }
+        }
+
+        func dataScanner(_ dataScanner: DataScannerViewController,
+                         didAdd addedItems: [RecognizedItem]) {
+            handle(addedItems)
+        }
+
+        /// A barcode is often first seen before its digits can be
+        /// read; the payload arrives in an update, not an add.
+        func dataScanner(_ dataScanner: DataScannerViewController,
+                         didUpdate updatedItems: [RecognizedItem],
+                         allItems: [RecognizedItem]) {
+            handle(updatedItems)
+        }
+
+        /// Tapping a highlighted code reads it on demand.
+        func dataScanner(_ dataScanner: DataScannerViewController,
+                         didTapOn item: RecognizedItem) {
+            lastCode = nil
+            handle([item])
         }
 
         /// Once the code leaves the frame it may be scanned again,

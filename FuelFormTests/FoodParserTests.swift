@@ -211,6 +211,16 @@ final class FoodParserTests: XCTestCase {
         XCTAssertEqual(FoodAPI.barcodeVariants("049000028911"), ["049000028911", "0049000028911"])
         XCTAssertEqual(FoodAPI.barcodeVariants("0049000028911"), ["0049000028911", "049000028911"])
         XCTAssertEqual(FoodAPI.barcodeVariants("5000112548167"), ["5000112548167"])
+        XCTAssertEqual(FoodAPI.barcodeVariants("04252614"), ["04252614", "042100005264", "0042100005264"])
+    }
+
+    func testUPCEExpandsToUPCA() {
+        XCTAssertEqual(FoodAPI.expandUPCE("04252614"), "042100005264")
+        XCTAssertEqual(FoodAPI.expandUPCE("01234505"), "012000003455")
+        XCTAssertEqual(FoodAPI.expandUPCE("01234531"), "012300000451")
+        XCTAssertEqual(FoodAPI.expandUPCE("01234548"), "012340000058")
+        XCTAssertEqual(FoodAPI.expandUPCE("01234565"), "012345000065")
+        XCTAssertNil(FoodAPI.expandUPCE("96385074"))
     }
 
     func testSameBarcodeIgnoresLeadingZerosOnly() {

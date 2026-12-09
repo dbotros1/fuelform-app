@@ -309,6 +309,7 @@ struct QuickAddView: View {
     @State private var carbs = ""
     @State private var fat = ""
     @State private var fiber = ""
+    @State private var servings = "1"
     @State private var meal: MealType = .forTime()
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
@@ -324,6 +325,7 @@ struct QuickAddView: View {
     private var hasUnsavedInput: Bool {
         ![name, calories, protein, carbs, fat, fiber]
             .allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+            || servings.trimmingCharacters(in: .whitespaces) != "1"
     }
 
     var body: some View {
@@ -332,12 +334,19 @@ struct QuickAddView: View {
                 Section("Name") {
                     TextField("What did you eat?", text: $name)
                 }
-                Section("For the amount you ate") {
+                Section {
                     numField("Calories (kcal)", $calories)
                     numField("Protein (g)", $protein)
                     numField("Carbs (g)", $carbs)
                     numField("Fat (g)", $fat)
                     numField("Fiber (g, optional)", $fiber)
+                } header: {
+                    Text("For one serving")
+                }
+                Section {
+                    numField("Servings", $servings)
+                } footer: {
+                    Text("The numbers above are for one serving. They are multiplied by the servings you ate.")
                 }
                 Section {
                     Picker("Meal", selection: $meal) {
@@ -417,17 +426,23 @@ struct QuickAddView: View {
             saveError = "Check the numbers. Every field must be a number, or left empty for 0."
             return
         }
+        guard let count = Double(servings.trimmingCharacters(in: .whitespaces)),
+              count > 0, count <= 100 else {
+            saveError = "Servings must be a number above 0."
+            return
+        }
         guard cal > 0 || pro > 0 || carb > 0 || fatV > 0 else {
             saveError = "Enter at least the calories, or one macro, before saving."
             return
         }
         saved = true
         saveError = nil
-        let nutrients = NutrientSet(calories: cal, protein: pro, carbs: carb,
-                                    fat: fatV, fiber: fib)
+        let perServing = NutrientSet(calories: cal, protein: pro, carbs: carb,
+                                     fat: fatV, fiber: fib)
+        let nutrients = perServing * count
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         // Keep the food for next time: one custom-food serving is
-        // exactly the amount entered here (stored per 100 g with a
+        // exactly the per serving numbers entered here (stored per 100 g with a
         // 100 g serving, so the numbers carry over unchanged).
         // A food with the same name is updated, not duplicated, so
         // logging "Protein shake" daily keeps one custom food.
@@ -437,7 +452,7 @@ struct QuickAddView: View {
         custom.name = trimmedName
         custom.servingDescription = "1 serving"
         custom.servingGrams = 100
-        custom.setPer100g(nutrients)
+        custom.setPer100g(perServing)
         if existing == nil { context.insert(custom) }
         let now = ffLogTimestamp(logDay)
         let e = FoodEntry()
@@ -445,7 +460,7 @@ struct QuickAddView: View {
         e.dayStart = Calendar.current.startOfDay(for: now)
         e.mealRaw = meal.rawValue
         e.name = trimmedName
-        e.servings = 1
+        e.servings = count
         e.setNutrients(nutrients)
         e.source = "typed"
         context.insert(e)
