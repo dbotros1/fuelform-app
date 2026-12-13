@@ -113,6 +113,14 @@ struct FuelFormApp: App {
             context.insert(UserProfile())
             try? context.save()
         }
+        // The insert above can create a duplicate: on a
+        // CloudKit-backed store, a launch that happens before the
+        // sync import of the existing profile lands sees an empty
+        // fetch and adds a fresh default profile next to the real
+        // one. Collapse any duplicates before anything reads a
+        // profile, so the stray can never be mistaken for the user
+        // (the Dec 13, 2026 sign-in gate failure).
+        UserProfile.repairDuplicates(context: context)
         SeedData.seedTemplatesIfNeeded(context: context)
         if ProcessInfo.processInfo.arguments.contains("-seedHistory") {
             SeedData.seedHistory(context: context)
@@ -155,7 +163,7 @@ struct FuelFormApp: App {
 }
 
 struct RootView: View {
-    @Query private var profiles: [UserProfile]
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appState: AppState
@@ -164,7 +172,13 @@ struct RootView: View {
     @State private var selectedTab = LiveDraftStore.load() != nil ? 2 : 0
     @State private var showHealthPrompt = false
 
-    private var profile: UserProfile? { profiles.first }
+    /// The gate must judge the same profile every other screen
+    /// uses, and a completed profile always outranks a stray
+    /// incomplete one: this view used to read an unsorted
+    /// profiles.first, which is how a sign-in could drop a fully
+    /// set-up user back into onboarding on a default profile while
+    /// his real profile, targets, and logs sat untouched beside it.
+    private var profile: UserProfile? { UserProfile.canonical(from: profiles) }
 
     var body: some View {
         Group {

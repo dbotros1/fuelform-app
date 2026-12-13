@@ -128,4 +128,97 @@ final class ReadinessDataTests: XCTestCase {
         XCTAssertEqual(DateHelpers.daysBetween(dec31, jan1, calendar: cal), 1)
         XCTAssertFalse(DateHelpers.isSameDay(dec31, jan1, calendar: cal))
     }
+
+    // MARK: - Sign-in profile preservation (Dec 13, 2026 gate failure)
+
+    /// The exact shape of the Dec 13, 2026 failure: the user's real
+    /// profile (onboarding complete, his own settings) sits beside a
+    /// stray default profile that a pre-sync launch inserted. The
+    /// canonical rule must pick the real profile, never the stray,
+    /// whichever order they were created in.
+    @MainActor
+    func testCanonicalProfilePrefersCompletedOverStrayDefault() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let stray = UserProfile()
+        stray.createdAt = Date(timeIntervalSince1970: 1_000)
+        context.insert(stray)
+        let real = UserProfile()
+        real.createdAt = Date(timeIntervalSince1970: 2_000)
+        real.onboardingComplete = true
+        real.age = 34
+        real.calorieTargetOverride = 2584
+        real.proteinTargetOverride = 195
+        context.insert(real)
+        try context.save()
+
+        let byCreation = [stray, real]
+        XCTAssertTrue(UserProfile.canonical(from: byCreation) === real,
+                      "a completed profile outranks an earlier stray default")
+        XCTAssertTrue(UserProfile.canonical(from: [real, stray]) === real)
+    }
+
+    /// With no completed profile, the canonical profile is the
+    /// earliest one, which is the profile onboarding writes to.
+    @MainActor
+    func testCanonicalProfileFallsBackToEarliest() throws {
+        let first = UserProfile()
+        let second = UserProfile()
+        XCTAssertTrue(UserProfile.canonical(from: [first, second]) === first)
+        XCTAssertNil(UserProfile.canonical(from: []))
+    }
+
+    /// The launch repair collapses duplicates onto the canonical
+    /// profile and keeps a sign-in that landed on the stray: the
+    /// account label moves over, the stray is deleted, and the real
+    /// profile's settings and targets are untouched.
+    @MainActor
+    func testRepairDuplicatesKeepsRealProfileAndSignIn() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let real = UserProfile()
+        real.createdAt = Date(timeIntervalSince1970: 1_000)
+        real.onboardingComplete = true
+        real.age = 34
+        real.calorieTargetOverride = 2584
+        real.proteinTargetOverride = 195
+        context.insert(real)
+        let stray = UserProfile()
+        stray.createdAt = Date(timeIntervalSince1970: 2_000)
+        stray.accountKind = "apple"
+        context.insert(stray)
+        try context.save()
+
+        UserProfile.repairDuplicates(context: context)
+
+        let remaining = try context.fetch(FetchDescriptor<UserProfile>())
+        XCTAssertEqual(remaining.count, 1)
+        let kept = try XCTUnwrap(remaining.first)
+        XCTAssertTrue(kept === real)
+        XCTAssertEqual(kept.age, 34)
+        XCTAssertEqual(kept.calorieTargetOverride, 2584)
+        XCTAssertEqual(kept.proteinTargetOverride, 195)
+        XCTAssertEqual(kept.accountKind, "apple",
+                       "a sign-in recorded on the duplicate survives the repair")
+        XCTAssertTrue(kept.onboardingComplete)
+    }
+
+    /// The repair is a no-op on a healthy single-profile store.
+    @MainActor
+    func testRepairDuplicatesLeavesSingleProfileAlone() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let only = UserProfile()
+        only.onboardingComplete = true
+        context.insert(only)
+        try context.save()
+
+        UserProfile.repairDuplicates(context: context)
+
+        let remaining = try context.fetch(FetchDescriptor<UserProfile>())
+        XCTAssertEqual(remaining.count, 1)
+        XCTAssertTrue(remaining.first === only)
+    }
 }

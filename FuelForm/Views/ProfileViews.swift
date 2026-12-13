@@ -85,7 +85,11 @@ struct ProfileView: View {
     @State private var showingHealthPermission = false
     @ObservedObject private var entitlements = EntitlementManager.shared
 
-    private var profile: UserProfile? { profiles.first }
+    /// Sign-in labels this profile, so it must be the same
+    /// canonical profile RootView gates on: signing in attaches the
+    /// account to the existing profile and its data, and to nothing
+    /// else. It never touches onboardingComplete, targets, or logs.
+    private var profile: UserProfile? { UserProfile.canonical(from: profiles) }
 
     var body: some View {
         NavigationStack {

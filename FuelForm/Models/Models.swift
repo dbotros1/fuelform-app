@@ -44,6 +44,57 @@ public final class UserProfile {
     public var unit: WeightUnit { WeightUnit(rawValue: unitRaw) ?? .lb }
 }
 
+extension UserProfile {
+    /// The one profile the whole app treats as "the" profile.
+    ///
+    /// Callers pass profiles in createdAt order (every @Query in the
+    /// app sorts that way). A profile that finished onboarding always
+    /// wins over one that did not: a second, default profile can
+    /// appear in the CloudKit-backed store when a launch happens
+    /// before the sync import of the real profile lands (bootstrap
+    /// inserts a fresh profile whenever its fetch comes back empty),
+    /// and no screen may ever mistake that stray for the user. When
+    /// nothing has finished onboarding, the earliest profile is the
+    /// one onboarding has been writing to all along.
+    ///
+    /// This rule is the fix for the Dec 13, 2026 sign-in gate
+    /// failure: RootView gated the whole app on an unsorted
+    /// profiles.first, so after sign-in it landed on a stray default
+    /// profile (age 30, male, 178 cm, onboarding not complete),
+    /// reran onboarding, and showed targets calculated from those
+    /// defaults, while every other screen kept using the real
+    /// profile. One shared rule, used by RootView, onboarding, and
+    /// Profile (where sign-in lives), makes that split impossible.
+    static func canonical(from profiles: [UserProfile]) -> UserProfile? {
+        profiles.first(where: { $0.onboardingComplete }) ?? profiles.first
+    }
+
+    /// Launch repair: collapse duplicate profiles down to the
+    /// canonical one, so a stray default profile can never surface
+    /// again on a later launch or after a store sync.
+    ///
+    /// Profiles hold only settings, targets, and the account label;
+    /// food, workouts, weights, and every other record are global,
+    /// not per profile, so deleting a duplicate loses no logs. The
+    /// one field carried over before deleting is the account label:
+    /// if a sign-in landed on a duplicate, the kept profile adopts
+    /// it, so signing in is never undone by the repair.
+    static func repairDuplicates(context: ModelContext) {
+        let descriptor = FetchDescriptor<UserProfile>(
+            sortBy: [SortDescriptor(\.createdAt)])
+        guard let all = try? context.fetch(descriptor), all.count > 1,
+              let keep = canonical(from: all) else { return }
+        for extra in all where extra !== keep {
+            if keep.accountKind == nil, let kind = extra.accountKind {
+                keep.accountKind = kind
+                keep.accountEmail = extra.accountEmail
+            }
+            context.delete(extra)
+        }
+        try? context.save()
+    }
+}
+
 @Model
 public final class FoodEntry {
     public var id: String = UUID().uuidString

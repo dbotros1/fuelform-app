@@ -51,7 +51,11 @@ struct OnboardingView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var heroTitleSize: CGFloat = 30
     @ScaledMetric(relativeTo: .title2) private var sectionTitleSize: CGFloat = 24
 
-    private var profile: UserProfile? { profiles.first }
+    /// Onboarding writes to the canonical profile only. RootView
+    /// shows this view only when no profile has finished
+    /// onboarding, so the canonical rule lands on the earliest
+    /// profile, the one every onboarding write has always gone to.
+    private var profile: UserProfile? { UserProfile.canonical(from: profiles) }
 
     private static let stepCount = 3
 

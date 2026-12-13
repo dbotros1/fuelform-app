@@ -75,6 +75,18 @@ struct WorkoutsView: View {
     /// exactly as it was left.
     private func restoreSavedWorkout() {
         guard liveDraft == nil, let saved = LiveDraftStore.load() else { return }
+        // A draft with nothing in it (no exercises, no typed
+        // exercise, still on the default title) holds nothing worth
+        // reopening: it is what an opened-and-abandoned logger
+        // leaves behind. Drop it instead of presenting an empty
+        // sheet on every launch. Any draft with a set logged always
+        // reopens, which is the behavior the readiness gate checks.
+        let typed = (saved.typedExercise ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if saved.exercises.isEmpty && typed.isEmpty && saved.title == "Workout" {
+            LiveDraftStore.clear()
+            return
+        }
         liveDraft = saved
     }
 
@@ -224,10 +236,17 @@ struct WorkoutsView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
-            // Dismissal means finished or discarded: only then is the
-            // saved draft cleared. Closing the app is not a dismissal,
-            // so the draft survives it and reopens on next launch.
-            .sheet(item: $liveDraft, onDismiss: { LiveDraftStore.clear() }) { draft in
+            // The saved draft is cleared only inside LiveWorkoutView,
+            // by an explicit Finish, Discard, or Cancel. It is never
+            // cleared here on dismissal: a sheet dismissal is not
+            // proof the user finished or discarded anything, because
+            // the sheet also dismisses when this view is torn down,
+            // which is exactly what happens if RootView leaves the
+            // tabs (as it did in the Dec 13, 2026 sign-in failure,
+            // where the teardown deleted the in-progress workout).
+            // Closing the app is not a dismissal either, so the draft
+            // survives it and reopens on next launch.
+            .sheet(item: $liveDraft) { draft in
                 LiveWorkoutView(initialDraft: draft)
             }
             // "Start a workout" from the Today quick-log sheet. The
