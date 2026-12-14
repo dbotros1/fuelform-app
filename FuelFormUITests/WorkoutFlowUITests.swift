@@ -266,7 +266,18 @@ final class WorkoutFlowUITests: XCTestCase {
         // plus the added exercise's set), logged manually.
         let setsLine = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "14 sets")).firstMatch
-        XCTAssertTrue(setsLine.waitForExistence(timeout: 5),
+        if !setsLine.waitForExistence(timeout: 5) {
+            // The History section sits at the bottom of the
+            // Workouts list; with the + button's fixed band
+            // (build 31) the newest row can rest below the
+            // realized region until scrolled to.
+            var setSwipes = 0
+            while !setsLine.exists && setSwipes < 4 {
+                app.swipeUp()
+                setSwipes += 1
+            }
+        }
+        XCTAssertTrue(setsLine.exists,
                       "the finished Push session must appear in history with its 14 sets")
         XCTAssertFalse(app.staticTexts["No workouts yet. Start one above."].exists,
                        "history must no longer be empty after finishing")
