@@ -159,6 +159,28 @@ public struct MacroRing: View {
     }
 }
 
+/// The fixed band under a tab's scrolling content that carries
+/// its add (+) button (audit fix, build 31). The button first
+/// floated as an overlay, then in a safe-area inset; in this
+/// app's TabView neither displaced the scrolling content — the
+/// build 31 proof stills on Food and Workouts came out
+/// byte-identical to build 30's, the button still covering the
+/// Breakfast row's calories and the Insights rows. As a plain
+/// band in the layout flow below the scroll view, no content
+/// can ever be under the button, and the band ends above the
+/// tab bar, so the last row always scrolls fully clear of both.
+struct FFAddButtonBand<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack {
+            Spacer()
+            content
+        }
+        .background(Color.ffBackground)
+    }
+}
+
 public extension View {
     func ffScreen() -> some View {
         self

@@ -97,6 +97,7 @@ struct WorkoutsView: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
             List {
                 Section {
                     startRow("Start empty workout", systemImage: "play.fill", headline: true) {
@@ -224,13 +225,14 @@ struct WorkoutsView: View {
                     }
                 }
             }
-            // Same inset treatment as Today and Food (audit fix,
-            // build 31): the + button gets its own band above the
-            // tab bar instead of floating over the Insights and
-            // History rows, and the last history row always scrolls
-            // fully clear of the tab bar.
-            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+            // Same fixed band as Today and Food (audit fix,
+            // build 31): the + button gets its own band below the
+            // list instead of floating over the Insights and
+            // History rows, and the last history row always
+            // scrolls fully clear of the band and the tab bar.
+            FFAddButtonBand {
                 FFFloatingAddButton("Add workout") { showAddWorkout = true }
+            }
             }
             .navigationTitle("Workouts")
             .sheet(isPresented: $showAddWorkout, onDismiss: startPendingAdd) {

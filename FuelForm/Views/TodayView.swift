@@ -55,6 +55,7 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 16) {
                     if let profile {
@@ -88,15 +89,13 @@ struct TodayView: View {
                 .padding(.bottom, 24)
             }
             .ffScreen()
-            // The quick-log (+) button lives in a safe-area inset,
-            // not an overlay (audit fix, build 31): as an overlay it
-            // floated on top of whatever scrolled beneath it — on a
-            // fresh profile that was the Remaining value itself
-            // ("2765" read as "276"). In the inset the button gets
-            // its own band above the tab bar and the scroll content
-            // can never slide under it or the tab bar.
-            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-                quickLogButton
+            // The quick-log (+) button lives in a fixed band
+            // below the scroll view (audit fix, build 31): as an
+            // overlay it floated over the Remaining value itself
+            // ("2765" read as "276"), and a safe-area inset did
+            // not displace the content in this TabView either.
+            // In the band, no content can ever slide under it.
+            FFAddButtonBand { quickLogButton }
             }
             .navigationTitle("Today")
             // Solid bar background: with a translucent bar the top

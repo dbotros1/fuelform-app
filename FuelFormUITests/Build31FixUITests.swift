@@ -98,6 +98,41 @@ final class Build31FixUITests: XCTestCase {
                        "the + button must never cover the Eaten value")
     }
 
+    /// Item 4, the fresh-profile case: right after onboarding,
+    /// Today's stats row sits exactly where the floating button
+    /// used to cover it — the first build 31 check 11 recording
+    /// caught "2765" rendered as "276" even with the button in a
+    /// safe-area inset (the inset did not displace content in
+    /// this TabView; the button now lives in a fixed band below
+    /// the scroll view). No stat may be under the button here.
+    func testFreshTodayStatsAreNotCovered() {
+        let app = launch([])
+        XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
+        app.buttons["Continue"].tap()
+        let weight = app.textFields["Current weight"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        weight.tap()
+        weight.typeText("180")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.buttons["Not now"].waitForExistence(timeout: 5))
+        app.buttons["Not now"].tap()
+        let remaining = app.staticTexts["today.remainingValue"]
+        XCTAssertTrue(remaining.waitForExistence(timeout: 10),
+                      "the fresh Today must show the Remaining value")
+        let quickLog = app.buttons["Quick log"]
+        XCTAssertTrue(quickLog.waitForExistence(timeout: 5))
+        XCTAssertFalse(remaining.frame.intersects(quickLog.frame),
+                       "the + button must never cover the Remaining value, fresh state included")
+        let eaten = app.staticTexts["today.eatenValue"]
+        XCTAssertTrue(eaten.exists)
+        XCTAssertFalse(eaten.frame.intersects(quickLog.frame),
+                       "the + button must never cover the Eaten value, fresh state included")
+        let burned = app.staticTexts["today.burnedValue"]
+        XCTAssertTrue(burned.exists)
+        XCTAssertFalse(burned.frame.intersects(quickLog.frame),
+                       "the + button must never cover the Burned value, fresh state included")
+    }
+
     /// Items 14 + 6: Profile and Help both show the full version
     /// with build, read from the bundle ("1.0 (31)"), and Help
     /// prints the support email as visible text.

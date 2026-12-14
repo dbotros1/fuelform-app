@@ -31,6 +31,7 @@ struct NutritionView: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
             List {
                 Section {
                     HStack {
@@ -153,14 +154,15 @@ struct NutritionView: View {
                     }
                 }
             }
-            // The add (+) button sits in a safe-area inset, not an
-            // overlay (audit fix, build 31): as an overlay it
-            // floated over the meal rows beneath it (the Breakfast
-            // row's calorie text in the build 30 stills). In the
-            // inset it gets its own band above the tab bar and no
-            // row can ever slide under it.
-            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+            // The add (+) button sits in a fixed band below the
+            // list (audit fix, build 31): as an overlay — and
+            // later in a safe-area inset — it floated over the
+            // meal rows beneath it (the Breakfast row's calorie
+            // text in the build 30 and first build 31 stills).
+            // In the band, no row can ever slide under it.
+            FFAddButtonBand {
                 FFFloatingAddButton("Add food") { showAddFood = true }
+            }
             }
             .navigationTitle("Food")
             .sheet(isPresented: $showAddFood) {
