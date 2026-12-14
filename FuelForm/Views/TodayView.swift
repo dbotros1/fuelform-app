@@ -158,24 +158,35 @@ struct TodayView: View {
         // wrong "Surplus 1590 · Burned 0" for one to three seconds
         // before flipping to the real deficit. No number is shown
         // until a real burn exists to compute it from.
-        guard let burn else {
-            return FFCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Today")
-                        .font(.ff(.subheadline, weight: .semibold))
-                        .foregroundStyle(Color.ffTextSecondary)
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Loading today's burn…")
-                            .font(.ff(.subheadline))
-                            .foregroundStyle(Color.ffTextSecondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Loading today's burn")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            if let burn {
+                loadedHero(profile: profile, burn: burn)
+            } else {
+                loadingHero
             }
         }
+    }
+
+    private var loadingHero: some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Today")
+                    .font(.ff(.subheadline, weight: .semibold))
+                    .foregroundStyle(Color.ffTextSecondary)
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Loading today's burn…")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Loading today's burn")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func loadedHero(profile: UserProfile, burn: BurnResult) -> some View {
         let burned = burn.totalKcal
         let net = burned - eaten.calories
         let zone = DeficitEngine.deficitColor(net: net, goal: profile.goal)
@@ -228,8 +239,8 @@ struct TodayView: View {
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
-                if let label = burn.sourceLabel {
-                    Text("Burn source: \(label)")
+                if !burn.sourceLabel.isEmpty {
+                    Text("Burn source: \(burn.sourceLabel)")
                         .font(.ff(.footnote, weight: .medium))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
