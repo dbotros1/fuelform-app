@@ -96,10 +96,33 @@ final class ProofRecordingsUITests: XCTestCase {
         help.tap()
         let version = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "1.0 (30)")).firstMatch
+        // The FuelForm section sits low in the Help form; its
+        // rows are not in the tree until scrolled toward (run 1
+        // failed here with the row never materializing).
+        reveal(version, in: app, maxSwipes: 10)
         XCTAssertTrue(version.waitForExistence(timeout: 8),
                       "Help must show version 1.0 (30)", file: file, line: line)
         pause(5)
         shot(app, "Version-1.0-30")
+    }
+
+    /// The workout draft saved by the check-04 recording lives
+    /// in UserDefaults and survives into later launches on the
+    /// same simulator (run 1 evidence: checks 06/08/11/14/15 all
+    /// opened on the Workouts tab or its logger). Discard any
+    /// restored workout so a seeded launch starts clean.
+    private func dismissRestoredWorkout(_ app: XCUIApplication) {
+        let finish = app.buttons["Finish workout"]
+        guard finish.waitForExistence(timeout: 4) else { return }
+        let cancel = app.buttons["Cancel"]
+        if cancel.waitForExistence(timeout: 3) {
+            cancel.tap()
+            let discard = app.buttons["Discard workout"]
+            if discard.waitForExistence(timeout: 3) {
+                discard.tap()
+            }
+        }
+        pause(2)
     }
 
     private func goBack(_ app: XCUIApplication) {
@@ -223,6 +246,14 @@ final class ProofRecordingsUITests: XCTestCase {
                        "the typed weight must be restored exactly")
         pause(6)
         shot(relaunched, "Proof04-WorkoutRestored")
+        // Clean up at the very end: discard the restored workout
+        // so its draft cannot leak into later recordings on this
+        // simulator (it did in run 1 — see dismissRestoredWorkout).
+        relaunched.buttons["Cancel"].tap()
+        let discard = relaunched.buttons["Discard workout"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        pause(2)
     }
 
     // MARK: - Check 06: food logging
@@ -279,6 +310,7 @@ final class ProofRecordingsUITests: XCTestCase {
 
     func testProof06FoodLogging() {
         let app = launch(["-seedHistory"])
+        dismissRestoredWorkout(app)
         goTab(app, "Food")
         let before = settledTotalKcal(app)
         XCTAssertNotNil(before, "Food must show a day total before searching")
@@ -378,7 +410,7 @@ final class ProofRecordingsUITests: XCTestCase {
     /// always there; the number itself is captured on video).
     private func todayZone(_ app: XCUIApplication) -> String? {
         for zone in ["Deficit", "Surplus", "Maintenance"] {
-            if app.staticTexts[zone].waitForExistence(timeout: 5) { return zone }
+            if app.staticTexts[zone].waitForExistence(timeout: 10) { return zone }
         }
         return nil
     }
@@ -388,8 +420,8 @@ final class ProofRecordingsUITests: XCTestCase {
         // the mock service's persona; the data source in this
         // (debug/test) build defaults to Mock.
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(tab(app, "Today").waitForExistence(timeout: 10))
-        pause(2)
+        dismissRestoredWorkout(app)
+        goTab(app, "Today")
         XCTAssertNotNil(todayZone(app), "Today must show a deficit zone from mock WHOOP burn")
         // The burn behind the deficit: Today's Sources breakdown.
         let sources = app.buttons["Calorie sources"]
@@ -450,7 +482,8 @@ final class ProofRecordingsUITests: XCTestCase {
         // the app's own screenshot-mode seam. The deficit on
         // Today must move to match the new burn.
         let app2 = launch(["-seedHistory", "-ffScreenshotMode"])
-        XCTAssertTrue(tab(app2, "Today").waitForExistence(timeout: 10))
+        dismissRestoredWorkout(app2)
+        goTab(app2, "Today")
         XCTAssertNotNil(todayZone(app2))
         pause(3)
         let sources2 = app2.buttons["Calorie sources"]
@@ -466,8 +499,9 @@ final class ProofRecordingsUITests: XCTestCase {
 
     func testProof11FreeTier() {
         let app = launch(["-seedHistory", "-ffFreeTier"])
+        dismissRestoredWorkout(app)
         // Basic Today works.
-        XCTAssertTrue(tab(app, "Today").waitForExistence(timeout: 10))
+        goTab(app, "Today")
         XCTAssertNotNil(todayZone(app), "free Today must show the basic deficit zone")
         pause(4)
         shot(app, "Proof11-FreeToday")
@@ -564,8 +598,14 @@ final class ProofRecordingsUITests: XCTestCase {
         // Fresh, empty screens.
         let app = launch(["-seedNoHealth"])
         completeOnboarding(app)
-        XCTAssertTrue(app.staticTexts["No workout logged yet today."]
-            .waitForExistence(timeout: 5))
+        // The line sits below the fold on a small iPhone: give it
+        // time, then scroll it into the tree (run 1 failed here).
+        let noWorkout = app.staticTexts["No workout logged yet today."]
+        if !noWorkout.waitForExistence(timeout: 10) {
+            reveal(noWorkout, in: app, maxSwipes: 4)
+        }
+        XCTAssertTrue(noWorkout.waitForExistence(timeout: 5),
+                      "fresh Today must show the no-workout empty state")
         pause(4)
         shot(app, "Proof13-EmptyToday")
         goTab(app, "Workouts")
@@ -603,6 +643,7 @@ final class ProofRecordingsUITests: XCTestCase {
         // Error state 2: an invalid weight entry is refused with
         // a plain-language message and nothing is saved.
         let app2 = launch(["-seedHistory"])
+        dismissRestoredWorkout(app2)
         XCTAssertTrue(app2.buttons["Quick log"].waitForExistence(timeout: 10))
         app2.buttons["Quick log"].tap()
         XCTAssertTrue(app2.staticTexts["Quick log"].waitForExistence(timeout: 5))
@@ -626,6 +667,7 @@ final class ProofRecordingsUITests: XCTestCase {
 
     func testProof14Consistency() {
         let app = launch(["-seedHistory"])
+        dismissRestoredWorkout(app)
         // Settings (Profile): hold on the settings list.
         goTab(app, "Profile")
         pause(4)
@@ -720,8 +762,8 @@ final class ProofRecordingsUITests: XCTestCase {
 
         // Seeded persona: the full screen set.
         let app = launch(["-seedHistory"])
-        XCTAssertTrue(tab(app, "Today").waitForExistence(timeout: 10))
-        pause(3)
+        dismissRestoredWorkout(app)
+        goTab(app, "Today")
         shot(app, "Proof15-TodaySeeded")
         // Sources.
         let sources = app.buttons["Calorie sources"]
