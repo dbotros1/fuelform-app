@@ -758,15 +758,24 @@ workflows:
             wait "$RECPID" 2>/dev/null
             ls -la "build/proof/$OUT" >> build/proof/results.txt 2>&1
           }
-          record_journey testProof03Onboarding "check03.mov"
-          record_journey testProof04WorkoutSurvivesClosing "check04.mov"
-          record_journey testProof06FoodLogging "check06.mov"
-          record_journey testProof08WhoopMock "check08.mov"
-          record_journey testProof11FreeTier "check11.mov"
-          record_journey testProof12BackPreservesInput "check12.mov"
-          record_journey testProof13EmptyAndErrorStates "check13.mov"
-          record_journey testProof14Consistency "check14.mov"
-          record_journey testProof15DesignWalk "check15.mov"
+          # ONLY_JOURNEYS (optional, set when starting the build):
+          # space-separated test names to record; default is all.
+          WANT="${ONLY_JOURNEYS:-testProof03Onboarding testProof04WorkoutSurvivesClosing testProof06FoodLogging testProof08WhoopMock testProof11FreeTier testProof12BackPreservesInput testProof13EmptyAndErrorStates testProof14Consistency testProof15DesignWalk}"
+          maybe_record() {
+            case " $WANT " in
+              *" $1 "*) record_journey "$1" "$2" ;;
+              *) echo "SKIP $1 (not in ONLY_JOURNEYS)" >> build/proof/results.txt ;;
+            esac
+          }
+          maybe_record testProof03Onboarding "check03.mov"
+          maybe_record testProof04WorkoutSurvivesClosing "check04.mov"
+          maybe_record testProof06FoodLogging "check06.mov"
+          maybe_record testProof08WhoopMock "check08.mov"
+          maybe_record testProof11FreeTier "check11.mov"
+          maybe_record testProof12BackPreservesInput "check12.mov"
+          maybe_record testProof13EmptyAndErrorStates "check13.mov"
+          maybe_record testProof14Consistency "check14.mov"
+          maybe_record testProof15DesignWalk "check15.mov"
           cat build/proof/results.txt
           exit 0
     artifacts:

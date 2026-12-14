@@ -523,9 +523,20 @@ final class ProofRecordingsUITests: XCTestCase {
             .waitForExistence(timeout: 5))
         pause(5)
         shot(app, "Proof11-FreeFoodEstimate")
-        // Back out without saving (Cancel / close controls).
-        let cancel = app.buttons["Cancel"]
-        if cancel.waitForExistence(timeout: 3) { cancel.tap() }
+        // Complete the free food log: save the estimate. (Run 2
+        // evidence: after estimating, the sheet's Cancel is
+        // disabled and the sheet covers the tab bar, so the only
+        // way forward is saving — which is the stronger proof
+        // anyway: a free user can finish a food log.)
+        let saveEstimate = app.buttons["Save estimate"]
+        reveal(saveEstimate, in: app, maxSwipes: 8)
+        XCTAssertTrue(saveEstimate.waitForExistence(timeout: 5),
+                      "estimating must offer Save estimate")
+        saveEstimate.tap()
+        let fieldGone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: field)
+        XCTAssertTrue(XCTWaiter.wait(for: [fieldGone], timeout: 8) == .completed,
+                      "saving the estimate must dismiss the log sheet")
         pause(2)
 
         // Free workout logging works: the Workouts tab offers the
@@ -547,13 +558,21 @@ final class ProofRecordingsUITests: XCTestCase {
         pause(4)
 
         // Pro is locked clearly and honestly: tapping the WHOOP
-        // row brings the paywall, not the feature.
+        // row brings the paywall, not the feature. The row is a
+        // plain-style row whose blank middle does not respond
+        // (ScreenshotTests' finding), so tap its text label and
+        // retry until the paywall is up.
         let whoopRow = row(app, containing: "WHOOP")
         reveal(whoopRow, in: app, maxSwipes: 6)
         XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
-        whoopRow.tap()
-        XCTAssertTrue(app.staticTexts["Know your true deficit."].waitForExistence(timeout: 8),
-                      "a locked Pro feature must show the paywall")
+        var paywallUp = false
+        for _ in 0..<3 where !paywallUp {
+            let label = whoopRow.staticTexts["WHOOP"].firstMatch
+            (label.exists ? label : whoopRow).tap()
+            paywallUp = app.staticTexts["Know your true deficit."]
+                .waitForExistence(timeout: 6)
+        }
+        XCTAssertTrue(paywallUp, "a locked Pro feature must show the paywall")
         XCTAssertTrue(app.buttons["Restore purchases"].exists)
         pause(6)
         shot(app, "Proof11-FreePaywallLock")
@@ -727,10 +746,13 @@ final class ProofRecordingsUITests: XCTestCase {
         // and the 14-day free trial wording, held to read.
         let free = launch(["-seedHistory", "-ffFreeTier"])
         goTab(free, "Profile")
-        let whoopRow = row(free, containing: "WHOOP")
-        reveal(whoopRow, in: free, maxSwipes: 6)
-        XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
-        whoopRow.tap()
+        // Open the paywall through Profile's own "See FuelForm
+        // Pro plans" row — the direct route (run 2 evidence: a
+        // bare tap on the WHOOP row did not open it).
+        let plansRow = row(free, containing: "See FuelForm Pro plans")
+        reveal(plansRow, in: free, maxSwipes: 6)
+        XCTAssertTrue(plansRow.waitForExistence(timeout: 5))
+        plansRow.tap()
         XCTAssertTrue(free.staticTexts["Know your true deficit."].waitForExistence(timeout: 8))
         let yearly = free.buttons["Yearly plan"]
         let monthly = free.buttons["Monthly plan"]
@@ -816,10 +838,10 @@ final class ProofRecordingsUITests: XCTestCase {
         // Paywall (free persona).
         let free = launch(["-seedHistory", "-ffFreeTier"])
         goTab(free, "Profile")
-        let whoopRow = row(free, containing: "WHOOP")
-        reveal(whoopRow, in: free, maxSwipes: 6)
-        XCTAssertTrue(whoopRow.waitForExistence(timeout: 5))
-        whoopRow.tap()
+        let plansRow = row(free, containing: "See FuelForm Pro plans")
+        reveal(plansRow, in: free, maxSwipes: 6)
+        XCTAssertTrue(plansRow.waitForExistence(timeout: 5))
+        plansRow.tap()
         XCTAssertTrue(free.staticTexts["Know your true deficit."].waitForExistence(timeout: 8))
         _ = free.buttons["Yearly plan"].waitForExistence(timeout: 30)
         pause(3)
