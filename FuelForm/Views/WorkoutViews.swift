@@ -224,8 +224,12 @@ struct WorkoutsView: View {
                     }
                 }
             }
-            .contentMargins(.bottom, 80, for: .scrollContent)
-            .overlay(alignment: .bottomTrailing) {
+            // Same inset treatment as Today and Food (audit fix,
+            // build 31): the + button gets its own band above the
+            // tab bar instead of floating over the Insights and
+            // History rows, and the last history row always scrolls
+            // fully clear of the tab bar.
+            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
                 FFFloatingAddButton("Add workout") { showAddWorkout = true }
             }
             .navigationTitle("Workouts")

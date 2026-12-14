@@ -48,9 +48,12 @@ final class FirstRunUITests: XCTestCase {
         app.buttons["Continue"].tap()
 
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5))
-        let start = app.buttons["Start using FuelForm"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
+        // Build 31: the permissions step ends onboarding itself —
+        // "Not now" is its secondary action and continues to Today.
+        // There is no "Start using FuelForm" button anymore.
+        let notNow = app.buttons["Not now"]
+        XCTAssertTrue(notNow.waitForExistence(timeout: 5))
+        notNow.tap()
 
         // The health sheet is suppressed for this persona
         // (-seedNoHealth), and a paywall, if one appears, closes.

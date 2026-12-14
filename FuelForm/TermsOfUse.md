@@ -48,8 +48,8 @@ amount you paid for the app or subscription in the twelve months
 before a claim.
 
 ## Contact
-Questions about these terms: open Help and Feedback in the app and
-use Contact support.
+Questions about these terms: email daniel.samir1@gmail.com, or open
+Help and Feedback in the app and use Contact support.
 
 ## Changes
 Updated terms will be posted at the terms URL with an effective date.

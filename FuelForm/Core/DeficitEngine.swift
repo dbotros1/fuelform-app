@@ -111,32 +111,46 @@ public enum DeficitEngine {
         return (pounds, pounds * 453.592)
     }
 
-    /// Projects the full-day burn from the burn so far, given the
-    /// fraction of the day's typical burn that has usually elapsed by
-    /// now (from the user's history). The fraction is clamped to
-    /// 0.05...1 to prevent divide-by-near-zero explosions; a zero
-    /// burn so far projects zero.
+    /// Projects the full-day burn: the burn already recorded plus
+    /// a typical remainder for the part of the day still to come —
+    /// `burnSoFar + typicalDailyBurn × (1 − fractionElapsed)`.
     ///
-    /// The raw extrapolation is then sanity-capped (D5, Dec 3, 2026;
-    /// audit A34): at most 1.5× the user's typical daily burn, so an
-    /// early-morning check can never project an absurd total (the
-    /// fraction floor alone allowed 24,000 kcal from 1,200 kcal by
-    /// 5 AM). The cap never drops the projection below the burn
-    /// already recorded — a genuinely huge day in progress projects
-    /// at least itself. A non-positive or non-finite
-    /// `typicalDailyBurn` means "no history to anchor to" and leaves
-    /// the projection uncapped; the app always passes an anchor
-    /// (trailing WHOOP average, TDEE estimate before any history).
+    /// This formula replaces the old extrapolate-then-cap one
+    /// (audit fix, build 31). The old projection divided the burn
+    /// so far by the elapsed fraction and capped the result at
+    /// 1.5× the typical day; once the raw value passed the cap,
+    /// the projection sat pinned at the cap and stopped responding
+    /// to the real burn entirely — the build 30 check 08 recording
+    /// shows "Projected day: +2334 kcal" unchanged while the mock
+    /// WHOOP burn moved the deficit from 887 to 1510. The new
+    /// projection moves one-for-one with the measured burn, which
+    /// is what the label promises, and it can never project less
+    /// than the burn already recorded.
+    ///
+    /// The D5 sanity concern (Dec 3, 2026; audit A34) still holds:
+    /// an early-morning check can never project an absurd total,
+    /// because the remainder is bounded by one typical day — the
+    /// same 1,200 kcal at 5 AM that once extrapolated to 24,000
+    /// now projects to itself plus a typical remainder. A loose
+    /// cap of 2× the typical day (never below the burn so far)
+    /// guards the rest. The fraction is clamped to 0.05...1; a
+    /// zero burn so far projects zero. A non-positive or
+    /// non-finite `typicalDailyBurn` means "no history to anchor
+    /// to" and falls back to the raw extrapolation; the app
+    /// always passes an anchor (trailing WHOOP average, TDEE
+    /// estimate before any history).
     public static func projectedEndOfDayBurn(burnSoFar: Double,
                                              typicalFractionElapsedByNow: Double,
                                              typicalDailyBurn: Double) -> Double {
         guard burnSoFar > 0 else { return 0 }
         let fraction = typicalFractionElapsedByNow.isFinite
             ? min(1, max(0.05, typicalFractionElapsedByNow)) : 1
-        let raw = burnSoFar / fraction
-        guard typicalDailyBurn.isFinite, typicalDailyBurn > 0 else { return raw }
-        let cap = max(1.5 * typicalDailyBurn, burnSoFar)
-        return min(raw, cap)
+        guard typicalDailyBurn.isFinite, typicalDailyBurn > 0 else {
+            return burnSoFar / fraction
+        }
+        let projected = burnSoFar + typicalDailyBurn * (1 - fraction)
+        let cap = max(2 * typicalDailyBurn, burnSoFar)
+        return min(projected, cap)
     }
 
     /// Compares the tracked deficit with the deficit implied by the

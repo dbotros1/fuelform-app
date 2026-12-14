@@ -71,7 +71,7 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["Skip"].tap()
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5))
         capture(app, "Onboarding-3-Permissions")
-        app.buttons["Start using FuelForm"].tap()
+        app.buttons["Not now"].tap()
         XCTAssertTrue(tab(app, "Today").waitForExistence(timeout: 10),
                       "Finishing onboarding must land on the main tabs")
     }

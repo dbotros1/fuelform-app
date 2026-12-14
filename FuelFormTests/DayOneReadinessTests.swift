@@ -649,6 +649,16 @@ final class LegalDocumentTests: XCTestCase {
         XCTAssertTrue(text?.contains("14-day free trial") == true)
     }
 
+    /// Build 31 (audit check 14): the support email must be
+    /// readable as text in the Terms of Use contact area, not
+    /// hidden behind the Contact support link.
+    func testTermsShowSupportEmailAsText() {
+        let text = LegalDocument.termsOfUse.text
+        XCTAssertTrue(text?.contains("daniel.samir1@gmail.com") == true,
+                      "Terms of Use must print the support email in its Contact section")
+        XCTAssertEqual(SupportContact.email, "daniel.samir1@gmail.com")
+    }
+
     /// The in-app copies must never carry draft markers or
     /// fill-in-later placeholders — App Review reads these screens.
     func testBundledLegalTextHasNoPlaceholders() {

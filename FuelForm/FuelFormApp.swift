@@ -57,12 +57,25 @@ struct FuelFormApp: App {
     /// instead: every launch starts from a clean, deterministic
     /// state, and no test depends on the host app's on-disk store
     /// (the audit tests wire in their own in-memory containers).
+    /// The one XCTest exception is the -ffOnDiskStore launch
+    /// argument (used by the check-03 proof recording): it opts the
+    /// launch into the same on-disk path a normal launch takes, so
+    /// a terminate-and-relaunch inside one test keeps its data —
+    /// the behavior a signed build has always had.
+    ///
+    /// A plain local (non-CloudKit) store needs no entitlement, so
+    /// an unsigned normal launch (simulator, CI) uses the on-disk
+    /// local store too: before build 31 those launches fell through
+    /// to the in-memory last resort and lost everything on a kill,
+    /// which is why check 3's close-and-relaunch could not be
+    /// proven on the simulator at all.
     ///
     /// Normal-launch fallback chain: CloudKit → on-disk local →
     /// in-memory, so a store problem degrades persistence instead of
     /// crashing the app at launch.
     private static func makeContainer(schema: Schema) -> ModelContainer {
-        if isRunningTests {
+        let onDiskStoreRequested = ProcessInfo.processInfo.arguments.contains("-ffOnDiskStore")
+        if isRunningTests && !onDiskStoreRequested {
             let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             if let c = try? ModelContainer(for: schema, configurations: [memoryConfig]) {
                 return c
@@ -75,6 +88,18 @@ struct FuelFormApp: App {
                 return c
             }
             // Fall back to local-only storage (e.g. CloudKit unavailable).
+            let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
+                return c
+            }
+        }
+        if !hasEmbeddedProvisioningProfile {
+            // Unsigned launch (simulator / CI) or the -ffOnDiskStore
+            // test seam: there is no CloudKit entitlement to trap
+            // on, and a plain local store needs none, so try the
+            // on-disk store before giving up persistence. This is
+            // what lets a simulator launch keep its data across a
+            // terminate-and-relaunch (audit check 3, build 31).
             let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
             if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
                 return c
@@ -188,7 +213,7 @@ struct RootView: View {
                 OnboardingView()
             }
         }
-        .sheet(isPresented: $showHealthPrompt, onDismiss: showPostOnboardingPaywallIfNeeded) {
+        .sheet(isPresented: $showHealthPrompt) {
             HealthPermissionView { }
         }
         .ffUpdateCheck()
@@ -208,24 +233,6 @@ struct RootView: View {
             if phase == .background {
                 try? context.save()
             }
-        }
-    }
-
-    /// The paywall is offered once, right after onboarding, when the
-    /// Health prompt closes — the first moment the user has targets
-    /// and can judge what Pro adds. It is never auto-shown again;
-    /// after this it appears only when the user taps a Pro feature
-    /// or the Pro row in Profile. The flag is set even for Pro users
-    /// so a later lapse does not resurrect the onboarding offer.
-    private func showPostOnboardingPaywallIfNeeded() {
-        let key = "ff.paywall.postOnboardingShown"
-        let defaults = UserDefaults.standard
-        let alreadyShown = defaults.bool(forKey: key)
-        defaults.set(true, forKey: key)
-        if ProGate.shouldShowPostOnboardingPaywall(
-            isPro: EntitlementManager.shared.isPro, alreadyShown: alreadyShown) {
-            Analytics.track(.paywallViewed(source: "onboarding"))
-            EntitlementManager.shared.presentPaywall()
         }
     }
 

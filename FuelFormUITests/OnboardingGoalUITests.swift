@@ -118,9 +118,12 @@ final class OnboardingGoalUITests: XCTestCase {
         weight.tap()
         weight.typeText("180")
         app.buttons["Continue"].tap()
-        let start = app.buttons["Start using FuelForm"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
+        // Build 31: the permissions step ends onboarding itself —
+        // "Not now" is its secondary action and continues to Today.
+        // There is no "Start using FuelForm" button anymore.
+        let notNow = app.buttons["Not now"]
+        XCTAssertTrue(notNow.waitForExistence(timeout: 5))
+        notNow.tap()
         if app.staticTexts["Know your true deficit."].waitForExistence(timeout: 3) {
             app.buttons["Close"].tap()
         }

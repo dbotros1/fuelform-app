@@ -83,15 +83,19 @@ struct TodayView: View {
                         }
                     }
                 }
-                // Extra bottom room so the last card can always scroll
-                // clear of the quick-log (+) button, which overlays
-                // the lower-right of this screen.
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 100)
+                .padding(.bottom, 24)
             }
             .ffScreen()
-            .overlay(alignment: .bottomTrailing) {
+            // The quick-log (+) button lives in a safe-area inset,
+            // not an overlay (audit fix, build 31): as an overlay it
+            // floated on top of whatever scrolled beneath it — on a
+            // fresh profile that was the Remaining value itself
+            // ("2765" read as "276"). In the inset the button gets
+            // its own band above the tab bar and the scroll content
+            // can never slide under it or the tab bar.
+            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
                 quickLogButton
             }
             .navigationTitle("Today")
@@ -147,7 +151,32 @@ struct TodayView: View {
     // MARK: - Sections
 
     private func deficitHero(profile: UserProfile) -> some View {
-        let burned = burn?.totalKcal ?? 0
+        // Until the first burn result lands, the hero shows a
+        // neutral loading state (audit fix, build 31): with burn
+        // still nil the old code computed the balance from a zero
+        // burn placeholder, so a day with food logged opened on a
+        // wrong "Surplus 1590 · Burned 0" for one to three seconds
+        // before flipping to the real deficit. No number is shown
+        // until a real burn exists to compute it from.
+        guard let burn else {
+            return FFCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Today")
+                        .font(.ff(.subheadline, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Loading today's burn…")
+                            .font(.ff(.subheadline))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Loading today's burn")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        let burned = burn.totalKcal
         let net = burned - eaten.calories
         let zone = DeficitEngine.deficitColor(net: net, goal: profile.goal)
         let color: Color = zone == .deficit ? .ffAccent : (zone == .surplus ? .ffWarning : .ffCarbs)
@@ -168,6 +197,7 @@ struct TodayView: View {
                         Text(abs(net).ffRounded)
                             .font(.system(size: heroNumberSize, weight: .bold))
                             .foregroundStyle(color)
+                            .accessibilityIdentifier("today.heroValue")
                         Text("kcal \(net >= 0 ? "deficit" : "surplus") so far")
                             .font(.ff(.subheadline))
                             .foregroundStyle(Color.ffTextSecondary)
@@ -177,29 +207,28 @@ struct TodayView: View {
                     }
                 }
                 // The same balance as the big number, in fat terms.
-                // Shown only once a burn result exists: before that,
-                // the deficit on screen is still the zero-burn
-                // placeholder, and a fat number would pretend to be
-                // final. The week line converts the week summary's
-                // own fat estimate back through the same helper, so
-                // it always agrees with the "This week" card.
-                if burn != nil {
-                    let todayFat = DeficitEngine.fatEquivalent(netKcal: net)
-                    Text(net >= 0
-                         ? "That is about \(fatAmount(todayFat, unit: profile.unit)) of fat today."
-                         : "That is about \(fatAmount(todayFat, unit: profile.unit)) over today.")
+                // This whole card only renders once a burn result
+                // exists (see the loading state at the top of this
+                // function), so the fat number is always computed
+                // from a real burn. The week line converts the week
+                // summary's own fat estimate back through the same
+                // helper, so it always agrees with the "This week"
+                // card.
+                let todayFat = DeficitEngine.fatEquivalent(netKcal: net)
+                Text(net >= 0
+                     ? "That is about \(fatAmount(todayFat, unit: profile.unit)) of fat today."
+                     : "That is about \(fatAmount(todayFat, unit: profile.unit)) over today.")
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffTextSecondary)
+                if let s = weekSummary, s.days > 0 {
+                    let weekFat = DeficitEngine.fatEquivalent(netKcal: s.estimatedFatLossLb * 3500)
+                    Text(s.estimatedFatLossLb >= 0
+                         ? "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) of fat."
+                         : "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) over.")
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
-                    if let s = weekSummary, s.days > 0 {
-                        let weekFat = DeficitEngine.fatEquivalent(netKcal: s.estimatedFatLossLb * 3500)
-                        Text(s.estimatedFatLossLb >= 0
-                             ? "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) of fat."
-                             : "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) over.")
-                            .font(.ff(.footnote))
-                            .foregroundStyle(Color.ffTextSecondary)
-                    }
                 }
-                if let label = burn?.sourceLabel {
+                if let label = burn.sourceLabel {
                     Text("Burn source: \(label)")
                         .font(.ff(.footnote, weight: .medium))
                         .foregroundStyle(Color.ffTextSecondary)
@@ -258,19 +287,31 @@ struct TodayView: View {
         let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
         let remaining = targets.calories - eaten.calories
         return HStack(spacing: 12) {
-            statCard(title: "Eaten", value: eaten.calories.ffRounded, unit: "kcal")
-            statCard(title: "Burned", value: (burn?.totalKcal ?? 0).ffRounded, unit: "kcal")
+            statCard(title: "Eaten", value: eaten.calories.ffRounded, unit: "kcal",
+                     identifier: "today.eatenValue")
+            // While the burn is still loading, Burned shows a
+            // dash, never a zero: a zero here was half of the
+            // wrong launch flash (audit fix, build 31).
+            statCard(title: "Burned", value: burn.map { $0.totalKcal.ffRounded } ?? "—", unit: "kcal",
+                     identifier: "today.burnedValue")
             statCard(title: "Remaining", value: remaining.ffRounded, unit: "kcal",
-                     accent: remaining >= 0 ? Color.ffAccent : Color.ffWarning)
+                     accent: remaining >= 0 ? Color.ffAccent : Color.ffWarning,
+                     identifier: "today.remainingValue")
         }
     }
 
     private func statCard(title: String, value: String, unit: String,
-                          accent: Color = .ffTextPrimary) -> some View {
+                          accent: Color = .ffTextPrimary,
+                          identifier: String? = nil) -> some View {
         FFCard {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
-                Text(value).font(.system(size: statNumberSize, weight: .bold)).foregroundStyle(accent)
+                Text(value)
+                    .font(.system(size: statNumberSize, weight: .bold))
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityIdentifier(identifier ?? "")
                 Text(unit).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

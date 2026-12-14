@@ -72,7 +72,7 @@ struct OnboardingView: View {
                         switch step {
                         case 0: goalStep(profile: profile)
                         case 1: weightStep(profile: profile)
-                        default: permissionsStep
+                        default: permissionsStep(profile: profile)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -377,7 +377,15 @@ struct OnboardingView: View {
 
     // MARK: - Step 3: permissions
 
-    private var permissionsStep: some View {
+    /// The last step has exactly two actions (audit fix, build 31):
+    /// one primary, "Connect Apple Health", and one secondary,
+    /// "Not now". Both end onboarding — Connect after the system
+    /// request returns, Not now immediately — so there is no third
+    /// "Start using FuelForm" button in the bottom bar competing
+    /// with them, and no Skip beside Not now. When Health is not
+    /// available on the device at all, a single "Continue" primary
+    /// stands in for the pair.
+    private func permissionsStep(profile: UserProfile) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -419,15 +427,13 @@ struct OnboardingView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.ffSurface)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                } else if healthHandled {
-                    Label("You can connect or disconnect Apple Health any time in Profile.",
-                          systemImage: "checkmark.circle.fill")
-                        .font(.ff(.subheadline, weight: .medium))
-                        .foregroundStyle(Color.ffAccent)
+                    FFPrimaryButton(title: "Continue") {
+                        finish(profile: profile)
+                    }
                 } else {
                     VStack(spacing: 12) {
                         Button {
-                            connectHealth()
+                            connectHealth(profile: profile)
                         } label: {
                             Group {
                                 if healthRequesting {
@@ -445,8 +451,9 @@ struct OnboardingView: View {
                         .buttonStyle(.plain)
                         .disabled(healthRequesting)
                         Button {
-                            healthHandled = true
+                            skippedSteps.insert(2)
                             Analytics.track(.onboardingStepSkipped(step: 2))
+                            finish(profile: profile)
                         } label: {
                             Text("Not now")
                                 .font(.ff(.body, weight: .medium))
@@ -456,6 +463,9 @@ struct OnboardingView: View {
                         .buttonStyle(.plain)
                         .disabled(healthRequesting)
                     }
+                    Text("You can connect or disconnect Apple Health any time in Profile.")
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffTextSecondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -480,7 +490,11 @@ struct OnboardingView: View {
         .padding(.vertical, 12)
     }
 
-    private func connectHealth() {
+    /// Connect is the permissions step's primary action, and it is
+    /// also the step's exit: once the system request returns —
+    /// granted, denied, or dismissed — onboarding finishes and the
+    /// user lands on Today. There is no further button to tap.
+    private func connectHealth(profile: UserProfile) {
         guard !healthRequesting else { return }
         healthRequesting = true
         Task {
@@ -489,19 +503,27 @@ struct OnboardingView: View {
             healthHandled = true
             Analytics.track(.onboardingStepCompleted(step: 2))
             await appState.health.refreshToday()
+            finish(profile: profile)
         }
     }
 
     // MARK: - Bottom bar
 
-    /// Every step: one primary action. Steps after the first get a
-    /// visible Back; every step before the last gets a visible Skip.
-    /// Back only moves the step index — all input state lives in
-    /// this view, so nothing typed is ever lost by going back.
+    /// Steps before the last: one primary action ("Continue").
+    /// The last step carries its own two actions inside the step
+    /// (Connect Apple Health / Not now), so the bar shows no
+    /// primary there — a third button was the duplicate-action
+    /// defect the build 30 audit flagged. Steps after the first
+    /// get a visible Back; every step before the last gets a
+    /// visible Skip. Back only moves the step index — all input
+    /// state lives in this view, so nothing typed is ever lost by
+    /// going back.
     private func bottomBar(profile: UserProfile) -> some View {
         VStack(spacing: 8) {
-            FFPrimaryButton(title: step == Self.stepCount - 1 ? "Start using FuelForm" : "Continue") {
-                advance(profile: profile)
+            if step < Self.stepCount - 1 {
+                FFPrimaryButton(title: "Continue") {
+                    advance(profile: profile)
+                }
             }
             HStack {
                 if step > 0 {
@@ -597,29 +619,9 @@ struct OnboardingView: View {
         Analytics.track(.onboardingCompleted(
             durationSeconds: Int(Date().timeIntervalSince(startedAt)),
             skippedStepCount: skippedSteps.count))
-        offerPaywallOnceAfterOnboarding()
-    }
-
-    /// The one-time post-onboarding Pro offer used to hang off the
-    /// Health sheet's dismissal in RootView. The sheet no longer
-    /// appears (permissions live in this flow now), so the offer is
-    /// made here instead — same decision function, same one-time
-    /// UserDefaults key, so the behavior is unchanged: shown once,
-    /// only to free users, never again after that.
-    private func offerPaywallOnceAfterOnboarding() {
-        let key = "ff.paywall.postOnboardingShown"
-        let defaults = UserDefaults.standard
-        let alreadyShown = defaults.bool(forKey: key)
-        defaults.set(true, forKey: key)
-        guard ProGate.shouldShowPostOnboardingPaywall(
-            isPro: EntitlementManager.shared.isPro,
-            alreadyShown: alreadyShown) else { return }
-        Task { @MainActor in
-            // Let the tab interface settle first, as the old
-            // sheet-dismissal timing did.
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            Analytics.track(.paywallViewed(source: "onboarding"))
-            EntitlementManager.shared.presentPaywall()
-        }
+        // Onboarding ends on Today, full stop (audit fix, build
+        // 31): the paywall used to open by itself here, 600 ms
+        // after onboarding finished. It now opens only when the
+        // user taps a Pro feature or "See FuelForm Pro plans".
     }
 }

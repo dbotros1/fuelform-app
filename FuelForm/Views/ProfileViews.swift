@@ -195,12 +195,19 @@ struct ProfileView: View {
                             HStack {
                                 Text("FuelForm")
                                 Spacer()
-                                Text("Version 1.0")
+                                // The full version with build,
+                                // read from the bundle — the same
+                                // string Help shows (audit fix,
+                                // build 31: this row used to be a
+                                // hard-coded "Version 1.0", so the
+                                // build number could not be read
+                                // here at all).
+                                Text("Version \(BugReport.currentContext().versionSummary)")
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("FuelForm version 1.0")
+                        .accessibilityLabel("FuelForm version \(BugReport.currentContext().versionSummary)")
                     }
                 }
             }
@@ -665,10 +672,22 @@ struct WhoopConnectView: View {
                         Task { await api.disconnect(); connected = false }
                     }
                 } else {
+                    // What connecting adds, in plain terms, then
+                    // one full-width primary button (audit fix,
+                    // build 31): "Connect WHOOP" used to be a small
+                    // text link on an otherwise empty screen, easy
+                    // to miss entirely.
                     Text("Connect your WHOOP to bring recovery, strain, sleep, and total daily burn into your deficit numbers.")
                         .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
-                    Button("Connect WHOOP") { connect() }
-                        .font(.ff(.headline))
+                    Label("Recovery, strain, and sleep on Today each morning", systemImage: "heart.text.square.fill")
+                        .font(.ff(.subheadline))
+                    Label("Your real 24-hour burn in the deficit, counted once", systemImage: "flame.fill")
+                        .font(.ff(.subheadline))
+                    Label("Targets that adapt to your actual recovery", systemImage: "target")
+                        .font(.ff(.subheadline))
+                    FFPrimaryButton(title: "Connect WHOOP") { connect() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 if busy { ProgressView() }
                 if !status.isEmpty {

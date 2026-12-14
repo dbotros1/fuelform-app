@@ -2,13 +2,15 @@ import SwiftUI
 import StoreKit
 import LocalAuthentication
 
-/// FuelForm Pro paywall. Shown after onboarding (once) and whenever
-/// a free user taps a Pro feature. Calm by design: both plans side by
-/// side, the trial terms in full under the button, restore one tap
-/// away, close always visible. No countdowns, no strikethrough
-/// pricing, no preselected upsells beyond the yearly plan being the
-/// default selection (it is the cheaper plan per month, and the
-/// monthly plan is one tap away).
+/// FuelForm Pro paywall. Shown only when the user asks for it:
+/// tapping a Pro feature or "See FuelForm Pro plans" (it never
+/// opens by itself — the post-onboarding auto-open was removed in
+/// build 31). Calm by design: both plans first, the trial terms in
+/// full under the button, restore one tap away, close always
+/// visible. No countdowns, no strikethrough pricing, no
+/// preselected upsells beyond the yearly plan being the default
+/// selection (it is the cheaper plan per month, and the monthly
+/// plan is one tap away).
 struct PaywallView: View {
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -37,10 +39,17 @@ struct PaywallView: View {
                     if entitlements.isPro {
                         activeState
                     } else {
-                        featureList
+                        // Plans, purchase, and restore come FIRST
+                        // (audit fix, build 31): with the feature
+                        // list on top, the prices, "Start free
+                        // trial", and "Restore purchases" all sat
+                        // below the fold when the sheet opened.
+                        // They are now on the first screen; the
+                        // feature list follows below them.
                         planPicker
                         purchaseArea
                         restoreRow
+                        featureList
                     }
                 }
                 .padding(20)

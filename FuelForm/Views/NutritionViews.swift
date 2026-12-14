@@ -153,10 +153,13 @@ struct NutritionView: View {
                     }
                 }
             }
-            // Room below the last row so it can scroll clear of
-            // the add (+) button.
-            .contentMargins(.bottom, 80, for: .scrollContent)
-            .overlay(alignment: .bottomTrailing) {
+            // The add (+) button sits in a safe-area inset, not an
+            // overlay (audit fix, build 31): as an overlay it
+            // floated over the meal rows beneath it (the Breakfast
+            // row's calorie text in the build 30 stills). In the
+            // inset it gets its own band above the tab bar and no
+            // row can ever slide under it.
+            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
                 FFFloatingAddButton("Add food") { showAddFood = true }
             }
             .navigationTitle("Food")
@@ -481,6 +484,13 @@ struct FoodSearchView: View {
     @State private var searching = false
     @State private var errorText: String? = nil
     @State private var selected: FoodSearchResult? = nil
+    /// The no-results state is its own flag, not the error text:
+    /// it carries the "Create a custom food" button, and clearing
+    /// the query must clear it (audit fix, build 31 — the plain
+    /// error text used to stay on screen after the query was
+    /// cleared, floating over the returning Recent list).
+    @State private var showNoMatches = false
+    @State private var creatingCustomFood = false
 
     /// One row of the Recent section: the food as an add-food
     /// result, plus the calories of one serving as last logged,
@@ -508,31 +518,34 @@ struct FoodSearchView: View {
     }
 
     private func recentItem(for entry: FoodEntry) -> RecentFood {
-        // A food saved on the device (quick add, label photo)
-        // carries exact serving data, so prefer it when the
-        // entry's barcode matches one.
+        // The row's calorie figure is the last logged portion's
+        // own total (audit fix, build 31): a yogurt logged at
+        // 150 g for 123 kcal showed "82 kcal" here — the per-100 g
+        // value — next to the words "As you last logged it". The
+        // entry's stored nutrients ARE that portion's totals, so
+        // they are what the row shows, in both branches below.
         if let barcode = entry.barcode,
            let custom = customFoods.first(where: { $0.barcode == barcode }) {
+            // A food saved on the device (quick add, label photo)
+            // carries exact serving data, so prefer it when the
+            // entry's barcode matches one.
             let result = FoodSearchResult(customFood: custom)
-            let servingKcal = custom.per100g.calories * ((custom.servingGrams ?? 100) / 100)
-            return RecentFood(result: result, servingKcal: servingKcal)
+            return RecentFood(result: result, servingKcal: entry.nutrients.calories)
         }
         // A log entry does not keep the food's serving weight, so
-        // the last logged serving becomes the result's serving:
-        // its per-serving nutrients ride as the per-100 g values
-        // with a 100 g serving, which makes the amount editor open
-        // on exactly the amount logged last time.
-        let servings = max(entry.servings, 0.0001)
-        let perServing = entry.nutrients / servings
+        // the last logged portion becomes the result's serving:
+        // its total nutrients ride as the per-100 g values with a
+        // 100 g serving, which makes the amount editor open on
+        // exactly the portion logged last time, calories included.
         let result = FoodSearchResult(
             id: "recent:\(entry.id)",
             name: entry.name,
             brand: nil,
             barcode: entry.barcode,
-            per100g: perServing,
+            per100g: entry.nutrients,
             servingDescription: "As you last logged it",
             servingGrams: 100)
-        return RecentFood(result: result, servingKcal: perServing.calories)
+        return RecentFood(result: result, servingKcal: entry.nutrients.calories)
     }
 
     var body: some View {
@@ -563,7 +576,17 @@ struct FoodSearchView: View {
                         }
                     }
                 }
-                if let errorText {
+                if showNoMatches {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No matches. Try a simpler name, or create a custom food.")
+                            .foregroundStyle(Color.ffWarning)
+                        // Offered in the message, so it is a real
+                        // button (audit fix, build 31), not just
+                        // words: it opens the custom food editor.
+                        Button("Create a custom food") { creatingCustomFood = true }
+                            .font(.ff(.callout, weight: .semibold))
+                    }
+                } else if let errorText {
                     Text(errorText).foregroundStyle(Color.ffWarning)
                 }
                 ForEach(results) { r in
@@ -596,6 +619,17 @@ struct FoodSearchView: View {
             .navigationTitle("Search foods")
             .searchable(text: $query, prompt: "Chicken breast, Greek yogurt…")
             .onSubmit(of: .search) { Task { await runSearch() } }
+            .onChange(of: query) { _, newValue in
+                // Clearing the query clears the search state with
+                // it (audit fix, build 31): no stale "No matches"
+                // message and no stale results over the Recent
+                // list that comes back.
+                if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
+                    showNoMatches = false
+                    errorText = nil
+                    results = []
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -604,6 +638,9 @@ struct FoodSearchView: View {
             .sheet(item: $selected) { r in
                 AddFoodView(result: r, meal: meal)
             }
+            .sheet(isPresented: $creatingCustomFood) {
+                CustomFoodEditor(food: nil)
+            }
         }
     }
 
@@ -611,9 +648,10 @@ struct FoodSearchView: View {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         searching = true
         errorText = nil
+        showNoMatches = false
         do {
             results = try await FoodAPI.search(query: query)
-            if results.isEmpty { errorText = "No matches. Try a simpler name, or create a custom food." }
+            if results.isEmpty { showNoMatches = true }
         } catch {
             errorText = "Search failed. Check your connection and try again."
         }
@@ -755,6 +793,38 @@ struct AddFoodView: View {
         return text
     }
 
+    /// The one-tap common amounts offered under the stepper, in
+    /// the selected unit. Ounces get none: the typed field is the
+    /// fast path there, and the common ounce amounts would just
+    /// duplicate it.
+    private var quickAmounts: [(label: String, unitValue: Double)] {
+        switch unit {
+        case .grams:
+            return [50, 100, 150, 200, 250].map { (label: "\($0) g", unitValue: Double($0)) }
+        case .servings:
+            return [0.5, 1, 1.5, 2, 3].map { value in
+                (label: value == 1 ? "1 serving" : "\(trimmedNumber(value)) servings",
+                 unitValue: value)
+            }
+        case .ounces:
+            return []
+        }
+    }
+
+    /// "1.5" / "2" style: up to two decimals, trailing zeros cut.
+    private func trimmedNumber(_ value: Double) -> String {
+        var text = String(format: "%.2f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
+    }
+
+    private func setQuickAmount(_ unitValue: Double) {
+        grams = clampedGrams(unitValue * gramsPerUnit)
+        amountText = formatted(displayAmount)
+        Haptics.tap()
+    }
+
     /// Typing an exact amount works in every unit: the text is
     /// read as the selected unit and converted back to grams.
     /// While the user is typing, their text is left alone — it is
@@ -807,6 +877,32 @@ struct AddFoodView: View {
                         Text(stepperLabel)
                     }
                     .accessibilityLabel("Amount in \(unit.displayName.lowercased())")
+                    if !quickAmounts.isEmpty {
+                        // One-tap common amounts (audit fix, build
+                        // 31): 100 g to 150 g used to take about ten
+                        // taps of the 5 g stepper. A chip sets the
+                        // amount in one tap; the typed field above
+                        // covers any other value in one entry.
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(quickAmounts, id: \.unitValue) { chip in
+                                    Button {
+                                        setQuickAmount(chip.unitValue)
+                                    } label: {
+                                        Text(chip.label)
+                                            .font(.ff(.subheadline, weight: .semibold))
+                                            .padding(.horizontal, 14)
+                                            .frame(minHeight: 44)
+                                            .background(Color.ffSurfaceRaised)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Set amount to \(chip.label)")
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
                     if let s = servingNote {
                         Text(s).font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     }

@@ -67,6 +67,23 @@ struct HelpFeedbackView: View {
                             .foregroundStyle(Color.ffTextPrimary)
                     }
                     .accessibilityIdentifier("help.contactRow")
+                    // The address itself, as visible text (audit
+                    // fix, build 31): it used to exist only as the
+                    // link's invisible destination, so a user — or
+                    // an auditor — could never read where support
+                    // mail actually goes without opening the draft.
+                    HStack {
+                        Text("Support email")
+                            .font(.ff(.callout))
+                            .foregroundStyle(Color.ffTextPrimary)
+                        Spacer()
+                        Text(email)
+                            .font(.ff(.callout))
+                            .foregroundStyle(Color.ffTextSecondary)
+                            .textSelection(.enabled)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Support email \(email)")
                 } else {
                     Button {
                         showContactShare = true

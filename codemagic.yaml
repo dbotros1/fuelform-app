@@ -661,3 +661,152 @@ workflows:
         # TestFlight for internal testing.
         apple_id: $APPLE_ID
         password: $APP_SPECIFIC_PASSWORD
+
+  proof-recordings:
+    # Simulator proof recordings for the Grok audit of 1.0 (31).
+    # Adds NO app behavior: it builds the app for testing, then,
+    # for each ProofRecordingsUITests journey, records the
+    # simulator screen with simctl recordVideo while the journey
+    # runs, and keeps the .mov files as artifacts. One device,
+    # latest iOS. A failing journey does not stop the others; its
+    # exit code is written to build/proof/results.txt.
+    name: FuelForm proof recordings (simulator, build 31 audit)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      vars:
+        XCODE_PROJECT: "FuelForm.xcodeproj"
+        XCODE_SCHEME: "FuelForm"
+      xcode: latest
+    scripts:
+      - name: Pick one standard iPhone on the latest iOS
+        script: |
+          set -e
+          mkdir -p build/proof
+          python3 - <<'PYEOF'
+          import json, re, subprocess
+          data = json.loads(subprocess.run(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"],
+              capture_output=True, text=True, check=True).stdout)
+          def ver(key):
+              m = re.search(r"iOS-(\d+)(?:-(\d+))?", key)
+              return (int(m.group(1)), int(m.group(2) or 0)) if m else None
+          cands = []
+          for key, devs in (data.get("devices") or {}).items():
+              v = ver(key)
+              if not v:
+                  continue
+              for d in devs or []:
+                  name = d.get("name") or ""
+                  if not name.startswith("iPhone"):
+                      continue
+                  if d.get("isAvailable") is False or d.get("availabilityError"):
+                      continue
+                  if "Pro" in name or "Max" in name or "SE" in name or "mini" in name:
+                      continue
+                  m = re.search(r"iPhone\s+(\d+)", name)
+                  cands.append((v, int(m.group(1)) if m else -1, name, d.get("udid")))
+          cands.sort()
+          if not cands:
+              raise SystemExit("no standard iPhone simulator found")
+          v, _n, name, udid = cands[-1]
+          open("build/proof/device.env", "w").write(
+              "DEVICE_UDID=%s\nDEVICE_NAME='%s'\nIOS_VERSION='%d.%d'\n" % (udid, name, v[0], v[1]))
+          print("Selected:", name, "iOS %d.%d" % v, udid)
+          PYEOF
+          cat build/proof/device.env
+      - name: Build the app and UI tests for the simulator
+        script: |
+          set -e
+          . build/proof/device.env
+          xcrun simctl boot "$DEVICE_UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_UDID" -b
+          xcrun simctl status_bar "$DEVICE_UDID" override --time "9:41" \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100 || true
+          xcodebuild build-for-testing \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Record each proof journey
+        script: |
+          set +e
+          . build/proof/device.env
+          UDID="$DEVICE_UDID"
+          echo "Proof recordings on $DEVICE_NAME, iOS $IOS_VERSION" > build/proof/results.txt
+          record_journey() {
+            TEST="$1"; OUT="$2"
+            echo "=== $TEST -> $OUT ===" >> build/proof/results.txt
+            if [ "$TEST" = "testProof03Onboarding" ]; then
+              # The check 03 journey uses the on-disk store
+              # (-ffOnDiskStore): start it from a truly fresh
+              # install so no earlier run's store survives.
+              xcrun simctl uninstall "$UDID" com.fuelformapp.app 2>/dev/null || true
+              echo "uninstalled app for a fresh check 03 store" >> build/proof/results.txt
+            fi
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "build/proof/$OUT" &
+            RECPID=$!
+            sleep 3
+            xcodebuild test-without-building \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -derivedDataPath build/dd \
+              -only-testing:"FuelFormUITests/ProofRecordingsUITests/$TEST" \
+              -resultBundlePath "build/proof/$TEST.xcresult" \
+              -parallel-testing-enabled NO \
+              CODE_SIGNING_ALLOWED=NO
+            echo "exit:$?" >> build/proof/results.txt
+            sleep 2
+            kill -INT "$RECPID" 2>/dev/null
+            wait "$RECPID" 2>/dev/null
+            ls -la "build/proof/$OUT" >> build/proof/results.txt 2>&1
+          }
+          # ONLY_JOURNEYS (optional, set when starting the build):
+          # space-separated test names to record; default is all.
+          WANT="${ONLY_JOURNEYS:-testProof03Onboarding testProof06FoodLogging testProof08WhoopMock testProof11FreeTier testProof13EmptyAndErrorStates testProof14Consistency testProof15DesignWalk}"
+          maybe_record() {
+            case " $WANT " in
+              *" $1 "*) record_journey "$1" "$2" ;;
+              *) echo "SKIP $1 (not in ONLY_JOURNEYS)" >> build/proof/results.txt ;;
+            esac
+          }
+          maybe_record testProof03Onboarding "check03.mov"
+          maybe_record testProof04WorkoutSurvivesClosing "check04.mov"
+          maybe_record testProof06FoodLogging "check06.mov"
+          maybe_record testProof08WhoopMock "check08.mov"
+          maybe_record testProof11FreeTier "check11.mov"
+          maybe_record testProof12BackPreservesInput "check12.mov"
+          maybe_record testProof13EmptyAndErrorStates "check13.mov"
+          maybe_record testProof14Consistency "check14.mov"
+          maybe_record testProof15DesignWalk "check15.mov"
+          # Launch time (audit item 16): time a cold process
+          # launch of the built app on this simulator. The
+          # recordings themselves show the visible launch; this
+          # number is the process-start half of it.
+          APP_PATH=$(ls -d build/dd/Build/Products/Debug-iphonesimulator/FuelForm.app 2>/dev/null)
+          if [ -n "$APP_PATH" ]; then
+            xcrun simctl install "$UDID" "$APP_PATH" >> build/proof/results.txt 2>&1 || true
+            /usr/bin/time -p xcrun simctl launch "$UDID" com.fuelformapp.app >> build/proof/results.txt 2>&1 || true
+            sleep 3
+            xcrun simctl terminate "$UDID" com.fuelformapp.app 2>/dev/null || true
+          fi
+          # Check 15 stills: export the design walk's screenshot
+          # attachments so they can be named and uploaded as PNGs.
+          if [ -d "build/proof/testProof15DesignWalk.xcresult" ]; then
+            xcrun xcresulttool export attachments \
+              --path "build/proof/testProof15DesignWalk.xcresult" \
+              --output-path "build/proof/stills15" >> build/proof/results.txt 2>&1 || true
+          fi
+          cat build/proof/results.txt
+          exit 0
+    artifacts:
+      - build/proof/*.mov
+      - build/proof/results.txt
+      - build/proof/device.env
+      - build/proof/*.xcresult
+      - build/proof/stills15/*.png
+      - build/proof/stills15/manifest.json
