@@ -118,6 +118,30 @@ final class FoodSearchUITests: XCTestCase {
                       "dismissing search must close the search sheet")
     }
 
+    /// Bounded one-time retry for live-search waits:
+    /// Codemagic's simulators intermittently lose network
+    /// entirely — the app process logs NSURLError -1009 ("Not
+    /// Connected to the Internet") throughout the failing cells
+    /// of ios-tests runs 86-90, while the same searches pass in
+    /// cells with connectivity. A human tester whose search died
+    /// with the network would search again; every assertion
+    /// after the retry is unchanged.
+    private func runQueryRetryingOnce(_ app: XCUIApplication, _ query: String,
+                                      until element: XCUIElement) {
+        runQuery(app, query)
+        if !element.waitForExistence(timeout: 30) {
+            let field = app.searchFields.firstMatch
+            let clear = app.searchFields.buttons["Clear text"]
+            if clear.waitForExistence(timeout: 2) {
+                clear.tap()
+            } else {
+                field.tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+            }
+            runQuery(app, query)
+        }
+    }
+
     private func runQuery(_ app: XCUIApplication, _ query: String) {
         let field = app.searchFields.firstMatch
         field.tap()
@@ -189,11 +213,10 @@ final class FoodSearchUITests: XCTestCase {
                        "returning to the launch day must show its total again")
 
         openSearch(app)
-        runQuery(app, "greek yogurt")
-
         let results = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "kcal/100g"))
         let first = results.firstMatch
+        runQueryRetryingOnce(app, "greek yogurt", until: first)
         XCTAssertTrue(first.waitForExistence(timeout: 30),
                       "live search must return results for 'greek yogurt'")
         // The row's texts, in order: name, brand/serving, kcal/100g.
@@ -340,9 +363,8 @@ final class FoodSearchUITests: XCTestCase {
     func testSearchNoResultsShowsEmptyState() {
         let app = launchSeeded()
         openSearch(app)
-        runQuery(app, "zzzzqqq")
-
         let empty = app.staticTexts["No matches. Try a simpler name, or create a custom food."]
+        runQueryRetryingOnce(app, "zzzzqqq", until: empty)
         XCTAssertTrue(empty.waitForExistence(timeout: 30),
                       "a nonsense query must land on the designed no-matches message")
         XCTAssertFalse(app.staticTexts["Searching USDA and Open Food Facts…"].exists,

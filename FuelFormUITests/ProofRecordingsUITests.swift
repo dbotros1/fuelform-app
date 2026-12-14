@@ -352,6 +352,23 @@ final class ProofRecordingsUITests: XCTestCase {
         let results = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "kcal/100g"))
         let first = results.firstMatch
+        if !first.waitForExistence(timeout: 30) {
+            // Bounded one-time retry: Codemagic's simulators
+            // intermittently lose network entirely (NSURLError
+            // -1009 in the app process log, ios-tests runs
+            // 86-90); re-run the same search once. The
+            // assertion below is unchanged.
+            let clear = app.searchFields.buttons["Clear text"]
+            if clear.waitForExistence(timeout: 2) {
+                clear.tap()
+            } else {
+                field.tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+            }
+            field.tap()
+            field.typeText("greek yogurt")
+            if searchKey.waitForExistence(timeout: 3) { searchKey.tap() }
+        }
         XCTAssertTrue(first.waitForExistence(timeout: 30),
                       "live search must return results for 'greek yogurt'")
         pause(4)
@@ -749,6 +766,21 @@ final class ProofRecordingsUITests: XCTestCase {
         if searchKey.waitForExistence(timeout: 3) { searchKey.tap() }
         let noMatches = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "No matches")).firstMatch
+        if !noMatches.waitForExistence(timeout: 30) {
+            // Bounded one-time retry for the simulator network
+            // drops (NSURLError -1009, ios-tests runs 86-90):
+            // clear and run the same query once more.
+            let clear = app.searchFields.buttons["Clear text"]
+            if clear.waitForExistence(timeout: 2) {
+                clear.tap()
+            } else {
+                field.tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10))
+            }
+            field.tap()
+            field.typeText("zzzzqqq")
+            if searchKey.waitForExistence(timeout: 3) { searchKey.tap() }
+        }
         XCTAssertTrue(noMatches.waitForExistence(timeout: 30),
                       "a no-results search must show the plain-language empty state")
         XCTAssertTrue(app.buttons["Create a custom food"].exists,

@@ -221,6 +221,29 @@ final class Build31FixUITests: XCTestCase {
         return field
     }
 
+    /// Bounded one-time retry for live-search waits:
+    /// Codemagic's simulators intermittently lose network
+    /// entirely — the app process logs NSURLError -1009 ("Not
+    /// Connected to the Internet") throughout the failing cells
+    /// of ios-tests runs 86-90, while the same searches pass in
+    /// cells with connectivity. A human tester whose search died
+    /// with the network would search again; every assertion
+    /// after the retry is unchanged.
+    private func runSearchRetryingOnce(_ app: XCUIApplication, _ field: XCUIElement,
+                                       _ text: String, until element: XCUIElement) {
+        runSearch(app, field, text)
+        if !element.waitForExistence(timeout: 30) {
+            let clear = app.searchFields.buttons["Clear text"]
+            if clear.waitForExistence(timeout: 2) {
+                clear.tap()
+            } else {
+                field.tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+            }
+            runSearch(app, field, text)
+        }
+    }
+
     private func runSearch(_ app: XCUIApplication, _ field: XCUIElement, _ text: String) {
         field.tap()
         field.typeText(text)
@@ -235,10 +258,10 @@ final class Build31FixUITests: XCTestCase {
     func testPortionChipAndRecentShowsLastLoggedCalories() {
         let app = launch(["-seedHistory"])
         let field = openSearch(app)
-        runSearch(app, field, "greek yogurt")
         let results = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "kcal/100g"))
         let first = results.firstMatch
+        runSearchRetryingOnce(app, field, "greek yogurt", until: first)
         XCTAssertTrue(first.waitForExistence(timeout: 30),
                       "live search must return results for 'greek yogurt'")
         first.tap()
@@ -294,9 +317,9 @@ final class Build31FixUITests: XCTestCase {
     func testClearingQueryClearsNoMatches() {
         let app = launch(["-seedHistory"])
         let field = openSearch(app)
-        runSearch(app, field, "zzzzqqq")
         let noMatches = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "No matches")).firstMatch
+        runSearchRetryingOnce(app, field, "zzzzqqq", until: noMatches)
         XCTAssertTrue(noMatches.waitForExistence(timeout: 30),
                       "a no-results search must show the plain-language message")
         XCTAssertTrue(app.buttons["Create a custom food"].exists,
