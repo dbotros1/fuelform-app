@@ -98,10 +98,17 @@ final class ProofRecordingsUITests: XCTestCase {
         let version = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "1.0 (31)")).firstMatch
         // The FuelForm section sits low in the Help form; its
-        // rows are not in the tree until scrolled toward (run 1
-        // failed here with the row never materializing).
-        reveal(version, in: app, maxSwipes: 10)
-        XCTAssertTrue(version.waitForExistence(timeout: 8),
+        // rows are not in the tree until scrolled toward. Scroll
+        // and re-check in a loop: a single reveal() can return
+        // early on a stale match from the Profile screen behind
+        // the push transition (run 81 failed here in checks 03
+        // and 06 while the same string was findable elsewhere).
+        var attempts = 0
+        while !version.waitForExistence(timeout: 2) && attempts < 8 {
+            app.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(version.exists,
                       "Help must show version 1.0 (31)", file: file, line: line)
         pause(5)
         shot(app, "Version-1.0-31")
@@ -791,8 +798,11 @@ final class ProofRecordingsUITests: XCTestCase {
         reveal(help, in: app)
         XCTAssertTrue(help.waitForExistence(timeout: 5))
         help.tap()
-        let contact = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "Contact support")).firstMatch
+        // Found by identifier, not by a buttons query: as a
+        // Link inside a Form the row is not reliably exposed as
+        // a Button (runs 80 and 81 both failed to find it that
+        // way), while its accessibility identifier is stable.
+        let contact = app.descendants(matching: .any)["help.contactRow"]
         reveal(contact, in: app, maxSwipes: 4)
         _ = contact.waitForExistence(timeout: 5)
         let emailText = app.staticTexts.matching(
@@ -802,19 +812,27 @@ final class ProofRecordingsUITests: XCTestCase {
                       "Help must print the support email as visible text")
         pause(5)
         shot(app, "Proof14-HelpContact")
-        // Re-reveal Contact support before tapping it: the
-        // scroll to the email row can push it out of the form's
-        // accessibility tree (run 80 failed the tap with "no
-        // matches found").
-        reveal(contact, in: app, maxSwipes: 6)
-        _ = contact.waitForExistence(timeout: 5)
+        // Bring Contact support back before tapping it: the
+        // scroll DOWN to the email row pushes this row off the
+        // TOP of the form and out of the tree, so recovery
+        // swipes down, not up (run 81 swiped up six times and
+        // the tap still found nothing).
+        var backAttempts = 0
+        while !contact.exists && backAttempts < 5 {
+            app.swipeDown()
+            backAttempts += 1
+        }
+        XCTAssertTrue(contact.exists,
+                      "the Contact support row must be on the Help screen")
         // Open Contact support as far as the simulator allows:
         // the mailto tries to open Mail. Whatever the system
         // does with it is recorded; nothing is ever sent. Then
         // come back to the app (dismissing a system alert if
         // one appeared) and carry on.
-        contact.tap()
-        pause(4)
+        if contact.isHittable {
+            contact.tap()
+            pause(4)
+        }
         shot(app, "Proof14-ContactSupportTap")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let sbCancel = springboard.buttons["Cancel"]

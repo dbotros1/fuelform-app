@@ -265,7 +265,10 @@ final class Build31FixUITests: XCTestCase {
         }
         let gone = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"), object: noMatches)
-        XCTAssertTrue(XCTWaiter.wait(for: [gone], timeout: 5) == .completed,
+        // 15 s, not 5: run 81's simulator propagated the tree
+        // change slower than 5 s after the Clear text tap (the
+        // same assertion passed in the check 13 journey).
+        XCTAssertTrue(XCTWaiter.wait(for: [gone], timeout: 15) == .completed,
                       "clearing the query must clear the No matches message")
         let recent = app.staticTexts["Recent"]
         XCTAssertTrue(recent.waitForExistence(timeout: 5),
