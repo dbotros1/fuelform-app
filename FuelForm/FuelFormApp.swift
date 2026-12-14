@@ -63,12 +63,22 @@ struct FuelFormApp: App {
     /// a terminate-and-relaunch inside one test keeps its data —
     /// the behavior a signed build has always had.
     ///
-    /// A plain local (non-CloudKit) store needs no entitlement, so
-    /// an unsigned normal launch (simulator, CI) uses the on-disk
-    /// local store too: before build 31 those launches fell through
-    /// to the in-memory last resort and lost everything on a kill,
-    /// which is why check 3's close-and-relaunch could not be
-    /// proven on the simulator at all.
+    /// A plain local (non-CloudKit) store needs no entitlement,
+    /// so an unsigned launch CAN use the on-disk local store —
+    /// but only when it asks with -ffOnDiskStore. Before build 31
+    /// every unsigned launch fell through to the in-memory last
+    /// resort and lost everything on a kill, which is why check
+    /// 3's close-and-relaunch could not be proven on the simulator
+    /// at all. Making on-disk the unsigned DEFAULT was tried
+    /// first and reverted the same day: the XCTest environment
+    /// flag is not set inside the app process during UI tests, so
+    /// the app cannot tell a UI-test launch from a normal one, and
+    /// a persistent store leaked one test's profile into every
+    /// later "fresh install" test in the suite (build 31 test run
+    /// 80: every onboarding test failed). The opt-in keeps UI
+    /// tests isolated exactly as before, while the check-03
+    /// recording exercises the same on-disk configuration a
+    /// signed build uses.
     ///
     /// Normal-launch fallback chain: CloudKit → on-disk local →
     /// in-memory, so a store problem degrades persistence instead of
@@ -93,13 +103,14 @@ struct FuelFormApp: App {
                 return c
             }
         }
-        if !hasEmbeddedProvisioningProfile {
-            // Unsigned launch (simulator / CI) or the -ffOnDiskStore
-            // test seam: there is no CloudKit entitlement to trap
-            // on, and a plain local store needs none, so try the
-            // on-disk store before giving up persistence. This is
-            // what lets a simulator launch keep its data across a
-            // terminate-and-relaunch (audit check 3, build 31).
+        if !hasEmbeddedProvisioningProfile && onDiskStoreRequested {
+            // The -ffOnDiskStore seam on an unsigned launch: there
+            // is no CloudKit entitlement to trap on, and a plain
+            // local store needs none, so take the on-disk store.
+            // This is what lets the check-03 recording keep its
+            // data across a terminate-and-relaunch (build 31) —
+            // the same local configuration the signed fallback
+            // above uses when CloudKit is unavailable.
             let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
             if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
                 return c

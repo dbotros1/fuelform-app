@@ -402,8 +402,12 @@ final class ProofRecordingsUITests: XCTestCase {
         let after = settledTotalKcal(app)
         XCTAssertNotNil(after)
         if let before, let after {
-            XCTAssertEqual(after - before, entryKcal,
-                           "the day total must rise by the added entry's calories")
+            // ±1 tolerance: both totals are rounded displays of
+            // unrounded sums, so the visible delta can sit one
+            // kcal either side of the entry's rounded calories
+            // (run 80 showed a 181 rise for a 182 kcal entry).
+            XCTAssertLessThanOrEqual(abs(after - before - entryKcal), 1,
+                                     "the day total must rise by the added entry's calories")
         }
         pause(5)
         shot(app, "Proof06-TotalAfter")
@@ -798,6 +802,12 @@ final class ProofRecordingsUITests: XCTestCase {
                       "Help must print the support email as visible text")
         pause(5)
         shot(app, "Proof14-HelpContact")
+        // Re-reveal Contact support before tapping it: the
+        // scroll to the email row can push it out of the form's
+        // accessibility tree (run 80 failed the tap with "no
+        // matches found").
+        reveal(contact, in: app, maxSwipes: 6)
+        _ = contact.waitForExistence(timeout: 5)
         // Open Contact support as far as the simulator allows:
         // the mailto tries to open Mail. Whatever the system
         // does with it is recorded; nothing is ever sent. Then

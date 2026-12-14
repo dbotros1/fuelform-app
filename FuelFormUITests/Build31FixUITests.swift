@@ -104,8 +104,10 @@ final class Build31FixUITests: XCTestCase {
     func testVersionAndSupportEmailAreVisibleText() {
         let app = launch(["-seedHistory"])
         app.tabBars.buttons["Profile"].tap()
-        let versionRow = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "Version 1.0 (31)")).firstMatch
+        // The footer row is a combined accessibility element
+        // (not a button); its label is "FuelForm version 1.0 (31)".
+        let versionRow = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "1.0 (31)")).firstMatch
         reveal(versionRow, in: app)
         XCTAssertTrue(versionRow.waitForExistence(timeout: 5),
                       "Profile must show the full version with build")

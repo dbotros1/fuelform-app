@@ -127,18 +127,21 @@ public enum DeficitEngine {
     /// is what the label promises, and it can never project less
     /// than the burn already recorded.
     ///
-    /// The D5 sanity concern (Dec 3, 2026; audit A34) still holds:
-    /// an early-morning check can never project an absurd total,
-    /// because the remainder is bounded by one typical day — the
-    /// same 1,200 kcal at 5 AM that once extrapolated to 24,000
-    /// now projects to itself plus a typical remainder. A loose
-    /// cap of 2× the typical day (never below the burn so far)
-    /// guards the rest. The fraction is clamped to 0.05...1; a
-    /// zero burn so far projects zero. A non-positive or
-    /// non-finite `typicalDailyBurn` means "no history to anchor
-    /// to" and falls back to the raw extrapolation; the app
-    /// always passes an anchor (trailing WHOOP average, TDEE
-    /// estimate before any history).
+    /// The D5 sanity concern (Dec 3, 2026; audit A34) still holds,
+    /// with no cap needed: the additive form is self-bounding. The
+    /// most it can ever project is the burn so far plus one full
+    /// typical day, so the same 1,200 kcal at 5 AM that once
+    /// extrapolated to 24,000 now projects to itself plus a typical
+    /// remainder (≈3,670). A cap was tried first and removed the
+    /// same day: on a genuinely huge day (burn already past twice
+    /// the typical day) it dragged the projection back down to the
+    /// burn so far, pretending the rest of the day would burn
+    /// nothing. The fraction is clamped to 0.05...1; a zero burn
+    /// so far projects zero. A non-positive or non-finite
+    /// `typicalDailyBurn` means "no history to anchor to" and
+    /// falls back to the raw extrapolation; the app always passes
+    /// an anchor (trailing WHOOP average, TDEE estimate before any
+    /// history).
     public static func projectedEndOfDayBurn(burnSoFar: Double,
                                              typicalFractionElapsedByNow: Double,
                                              typicalDailyBurn: Double) -> Double {
@@ -148,9 +151,7 @@ public enum DeficitEngine {
         guard typicalDailyBurn.isFinite, typicalDailyBurn > 0 else {
             return burnSoFar / fraction
         }
-        let projected = burnSoFar + typicalDailyBurn * (1 - fraction)
-        let cap = max(2 * typicalDailyBurn, burnSoFar)
-        return min(projected, cap)
+        return burnSoFar + typicalDailyBurn * (1 - fraction)
     }
 
     /// Compares the tracked deficit with the deficit implied by the
