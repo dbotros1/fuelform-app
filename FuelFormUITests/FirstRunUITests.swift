@@ -79,7 +79,16 @@ final class FirstRunUITests: XCTestCase {
         // Workouts: seeded templates plus the designed empty state.
         app.tabBars.buttons["Workouts"].tap()
         XCTAssertTrue(app.staticTexts["Push"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["No workouts yet. Start one above."].exists)
+        // The History section can sit below the fold (the +
+        // button's fixed band shortened the list, build 31):
+        // scroll it into the realized region before asserting.
+        let emptyHistory = app.staticTexts["No workouts yet. Start one above."]
+        var historySwipes = 0
+        while !emptyHistory.exists && historySwipes < 3 {
+            app.swipeUp()
+            historySwipes += 1
+        }
+        XCTAssertTrue(emptyHistory.exists)
 
         // Nutrition: meal sections with the designed empty rows.
         app.tabBars.buttons["Food"].tap()

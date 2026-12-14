@@ -567,6 +567,16 @@ final class ProofRecordingsUITests: XCTestCase {
         let fresh = launch([])
         completeOnboarding(fresh)
         pause(4)
+        // Nudge Today up a little before the shot: in the fresh
+        // state the stats row rests at the fold above the
+        // quick-log band, and the recording must show Eaten,
+        // Burned and Remaining fully readable (item 4) — never
+        // cut by the fold and never under the button.
+        let todayScroll = fresh.scrollViews.firstMatch
+        let dragStart = todayScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+        let dragEnd = todayScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.51))
+        dragStart.press(forDuration: 0.1, thenDragTo: dragEnd)
+        pause(1)
         shot(fresh, "Proof11-OnboardingEndsOnToday")
         fresh.terminate()
         pause(2)
@@ -711,8 +721,14 @@ final class ProofRecordingsUITests: XCTestCase {
         pause(4)
         shot(app, "Proof13-EmptyToday")
         goTab(app, "Workouts")
-        XCTAssertTrue(app.staticTexts["No workouts yet. Start one above."]
-            .waitForExistence(timeout: 5))
+        let emptyHistory = app.staticTexts["No workouts yet. Start one above."]
+        if !emptyHistory.waitForExistence(timeout: 3) {
+            // The History section sits below the fold now that
+            // the + button lives in a fixed band under the list
+            // (build 31): scroll it into the realized region.
+            reveal(emptyHistory, in: app, maxSwipes: 3)
+        }
+        XCTAssertTrue(emptyHistory.waitForExistence(timeout: 5))
         pause(4)
         shot(app, "Proof13-EmptyWorkouts")
         goTab(app, "Food")

@@ -36,7 +36,15 @@ final class AccessibilityUITests: XCTestCase {
 
         // Workouts
         app.tabBars.buttons["Workouts"].tap()
-        XCTAssertTrue(app.staticTexts["Push"].waitForExistence(timeout: 5),
+        let pushTemplate = app.staticTexts["Push"]
+        if !pushTemplate.waitForExistence(timeout: 2) {
+            // At the largest text size the templates can start
+            // below the first screen (the + button's fixed band
+            // takes the bottom of the list, build 31): one
+            // scroll must bring them into the tree.
+            app.swipeUp()
+        }
+        XCTAssertTrue(pushTemplate.waitForExistence(timeout: 5),
                       "Workout templates must render at the largest text size")
 
         // Food, further down: the day switcher sits above the add

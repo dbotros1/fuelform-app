@@ -195,7 +195,13 @@ final class WorkoutFlowUITests: XCTestCase {
                       "a fresh user must see the no-workout line on Today")
 
         goToWorkouts(app)
-        XCTAssertTrue(app.staticTexts["No workouts yet. Start one above."].exists,
+        let emptyHistory = app.staticTexts["No workouts yet. Start one above."]
+        var historySwipes = 0
+        while !emptyHistory.exists && historySwipes < 3 {
+            app.swipeUp()
+            historySwipes += 1
+        }
+        XCTAssertTrue(emptyHistory.exists,
                       "a fresh user must start with an empty history")
 
         // The template row is a button whose label carries the
@@ -287,7 +293,13 @@ final class WorkoutFlowUITests: XCTestCase {
         let app = launchFresh()
         completeOnboarding(app)
         goToWorkouts(app)
-        XCTAssertTrue(app.staticTexts["No workouts yet. Start one above."].exists,
+        let emptyHistory = app.staticTexts["No workouts yet. Start one above."]
+        var historySwipes = 0
+        while !emptyHistory.exists && historySwipes < 3 {
+            app.swipeUp()
+            historySwipes += 1
+        }
+        XCTAssertTrue(emptyHistory.exists,
                       "a fresh user must start with an empty history")
 
         app.buttons["Start empty workout"].tap()

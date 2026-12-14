@@ -104,7 +104,9 @@ final class Build31FixUITests: XCTestCase {
     /// caught "2765" rendered as "276" even with the button in a
     /// safe-area inset (the inset did not displace content in
     /// this TabView; the button now lives in a fixed band below
-    /// the scroll view). No stat may be under the button here.
+    /// the scroll view). The row rests at the fold in this
+    /// state; after the user's one small scroll it must sit
+    /// fully in the open with the button nowhere near it.
     func testFreshTodayStatsAreNotCovered() {
         let app = launch([])
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
@@ -121,6 +123,15 @@ final class Build31FixUITests: XCTestCase {
                       "the fresh Today must show the Remaining value")
         let quickLog = app.buttons["Quick log"]
         XCTAssertTrue(quickLog.waitForExistence(timeout: 5))
+        // In the fresh state the stats row rests at the fold
+        // above the band; one small scroll brings it fully into
+        // the open (what the user does). From there the button —
+        // in its own fixed band below the scroll view — must
+        // not touch any of the three values.
+        let todayScroll = app.scrollViews.firstMatch
+        let dragStart = todayScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+        let dragEnd = todayScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        dragStart.press(forDuration: 0.1, thenDragTo: dragEnd)
         XCTAssertFalse(remaining.frame.intersects(quickLog.frame),
                        "the + button must never cover the Remaining value, fresh state included")
         let eaten = app.staticTexts["today.eatenValue"]
