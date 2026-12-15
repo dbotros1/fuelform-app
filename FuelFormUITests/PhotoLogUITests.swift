@@ -125,9 +125,15 @@ final class PhotoLogUITests: XCTestCase {
         // sheet, so scroll back to the top, where the day total
         // sits: it must be the estimate total and only the
         // estimate total (fresh persona, nothing else logged).
+        // 15 s, not 5: on Codemagic's slower simulators the
+        // sheet-dismissal state reached the accessibility tree
+        // after 5 s (run 92's discard test failed on exactly
+        // this window). The assertion — the sheet is gone — is
+        // unchanged. Same for the two waits in the discard test
+        // below.
         let fieldGone = NSPredicate(format: "exists == false")
         expectation(for: fieldGone, evaluatedWith: app.textFields["Meal description"])
-        waitForExpectations(timeout: 5)
+        waitForExpectations(timeout: 15)
         let total = app.staticTexts["322 kcal"]
         var downSwipes = 0
         while !total.exists && downSwipes < 8 {
@@ -182,7 +188,7 @@ final class PhotoLogUITests: XCTestCase {
 
         let dialogGone = NSPredicate(format: "exists == false")
         expectation(for: dialogGone, evaluatedWith: discard)
-        waitForExpectations(timeout: 5)
+        waitForExpectations(timeout: 15)
         XCTAssertTrue(field.waitForExistence(timeout: 5),
                       "Keep editing must return to the photo log sheet")
         XCTAssertEqual(field.value as? String, "2 eggs, toast with butter, black coffee",
@@ -196,7 +202,7 @@ final class PhotoLogUITests: XCTestCase {
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.tap()
         expectation(for: dialogGone, evaluatedWith: app.textFields["Meal description"])
-        waitForExpectations(timeout: 5)
+        waitForExpectations(timeout: 15)
         let breakfast = app.staticTexts["Breakfast"]
         var downSwipes = 0
         while !breakfast.exists && downSwipes < 8 {
