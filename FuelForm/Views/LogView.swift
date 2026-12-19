@@ -206,7 +206,7 @@ struct FFFloatingAddButton: View {
                 .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
         }
         .padding(.trailing, 20)
-        .padding(.bottom, 16)
+        .padding(.bottom, 20)
         .accessibilityLabel(label)
     }
 }
@@ -460,6 +460,9 @@ struct QuickAddView: View {
         e.dayStart = Calendar.current.startOfDay(for: now)
         e.mealRaw = meal.rawValue
         e.name = trimmedName
+        // Custom quick-add servings are 100 g each, so this is
+        // also grams/100 — the same basis Recent uses to recover
+        // the last logged portion.
         e.servings = count
         e.setNutrients(nutrients)
         e.source = "typed"

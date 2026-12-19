@@ -258,6 +258,92 @@ public enum FoodAPI {
         return nutrients(per100g: result.per100g, grams: gramsPerServing * clamp(servings))
     }
 
+    /// One Recent row rebuilt from a logged entry: the add-food
+    /// result (true per-100 g nutrients, last logged grams as the
+    /// serving) plus the exact calories that entry stored.
+    public struct RecentLoggedFood: Equatable {
+        public let result: FoodSearchResult
+        public let loggedGrams: Double
+        public let loggedCalories: Double
+
+        public init(result: FoodSearchResult, loggedGrams: Double, loggedCalories: Double) {
+            self.result = result
+            self.loggedGrams = loggedGrams
+            self.loggedCalories = loggedCalories
+        }
+    }
+
+    /// Gram weight of a logged portion.
+    ///
+    /// Add food now stores `servings` as grams/100, so 150 g is
+    /// 1.5 servings. Older custom-food logs stored servings as
+    /// multiples of that food's own serving weight; when a custom
+    /// serving is supplied, the interpretation whose calories
+    /// match the logged total is used.
+    public static func loggedGrams(
+        servings: Double,
+        nutrients: NutrientSet,
+        customServingGrams: Double? = nil,
+        customPer100g: NutrientSet? = nil
+    ) -> Double {
+        let count = servings > 0 && servings.isFinite ? servings : 1
+        let asHundred = count * 100
+        guard let customServing = customServingGrams, customServing > 0,
+              abs(customServing - 100) > 0.01,
+              let customPer100g else {
+            return asHundred
+        }
+        let asCustom = count * customServing
+        let kcalHundred = nutrients(per100g: customPer100g, grams: asHundred).calories
+        let kcalCustom = nutrients(per100g: customPer100g, grams: asCustom).calories
+        let logged = nutrients.calories
+        if abs(kcalCustom - logged) <= abs(kcalHundred - logged) {
+            return asCustom
+        }
+        return asHundred
+    }
+
+    /// Rebuilds a Recent result so the row shows the last logged
+    /// calories and re-logging opens on that same gram amount.
+    /// Per-100 g values are scaled back from the logged totals, so
+    /// changing grams afterwards uses true density math (150 g of
+    /// an 82 kcal/100 g food stays 123 kcal; 200 g is 164 kcal).
+    public static func recentSearchResult(
+        entryID: String,
+        name: String,
+        barcode: String?,
+        servings: Double,
+        nutrients: NutrientSet,
+        customServingGrams: Double? = nil,
+        customPer100g: NutrientSet? = nil
+    ) -> RecentLoggedFood {
+        let grams = loggedGrams(
+            servings: servings,
+            nutrients: nutrients,
+            customServingGrams: customServingGrams,
+            customPer100g: customPer100g
+        )
+        let safeGrams = grams > 0 ? grams : 100
+        let per100g = nutrients * (100.0 / safeGrams)
+        let gramsLabel = safeGrams == safeGrams.rounded()
+            ? "\(Int(safeGrams.rounded())) g"
+            : String(format: "%.1f g", safeGrams)
+        let result = FoodSearchResult(
+            id: "recent:\(entryID)",
+            name: name,
+            brand: nil,
+            barcode: barcode,
+            per100g: per100g,
+            servingDescription: "As you last logged it · \(gramsLabel)",
+            servingGrams: safeGrams
+        )
+        return RecentLoggedFood(
+            result: result,
+            loggedGrams: safeGrams,
+            loggedCalories: nutrients.calories
+        )
+    }
+
     // MARK: - USDA
 
     /// Lowercased letters and digits only, so "CHICKEN BREAST",
