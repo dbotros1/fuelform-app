@@ -8,13 +8,33 @@ import Combine
 public final class AppState: ObservableObject {
     public static let shared = AppState()
 
-    public var modelContext: ModelContext?
+    public var modelContext: ModelContext? {
+        didSet { flushPendingWatchWorkouts() }
+    }
     public let health = HealthKitManager.shared
     public let phoneLink = PhoneConnectivityManager()
+
+    /// WHOOP connection and last sync, shown on the WHOOP screen
+    /// and as a one-line Today banner when a sync fails. Last
+    /// saved WhoopDay rows stay on screen when a refresh fails.
+    @Published public private(set) var whoopConnected = false
+    @Published public private(set) var whoopSyncing = false
+    @Published public private(set) var whoopLastSyncAt: Date?
+    @Published public private(set) var whoopLastError: String?
+
+    /// Watch workouts that arrived before the SwiftData store was
+    /// attached. Dropping them was a silent data-loss bug: WCSession
+    /// can deliver a queued transfer during launch, before bootstrap
+    /// sets `modelContext`.
+    private var pendingWatchWorkouts: [[String: Any]] = []
+    private var resumeInFlight = false
 
     private init() {
         phoneLink.onWatchWorkout = { [weak self] payload in
             Task { @MainActor in self?.ingestWatchWorkout(payload) }
+        }
+        phoneLink.onActivated = { [weak self] in
+            Task { @MainActor in self?.repushWatchContextIfPossible() }
         }
     }
 
@@ -53,6 +73,23 @@ public final class AppState: ObservableObject {
     // MARK: - Watch ingest
 
     private func ingestWatchWorkout(_ payload: [String: Any]) {
+        guard modelContext != nil else {
+            pendingWatchWorkouts.append(payload)
+            return
+        }
+        ingestWatchWorkoutNow(payload)
+    }
+
+    private func flushPendingWatchWorkouts() {
+        guard modelContext != nil, !pendingWatchWorkouts.isEmpty else { return }
+        let queued = pendingWatchWorkouts
+        pendingWatchWorkouts = []
+        for payload in queued {
+            ingestWatchWorkoutNow(payload)
+        }
+    }
+
+    private func ingestWatchWorkoutNow(_ payload: [String: Any]) {
         guard let context = modelContext,
               let startTs = payload["start"] as? Double,
               let endTs = payload["end"] as? Double else { return }
@@ -156,7 +193,34 @@ public final class AppState: ObservableObject {
 
     public func pushWatchContext(caloriesLeft: Double, proteinLeft: Double,
                                  caloriesGoal: Double, proteinGoal: Double) {
+        lastWatchContext = (caloriesLeft, proteinLeft, caloriesGoal, proteinGoal)
         phoneLink.sendTodayContext(caloriesLeft: caloriesLeft, proteinLeft: proteinLeft,
                                    caloriesGoal: caloriesGoal, proteinGoal: proteinGoal)
+    }
+
+    private var lastWatchContext: (Double, Double, Double, Double)?
+
+    private func repushWatchContextIfPossible() {
+        guard let ctx = lastWatchContext else { return }
+        phoneLink.sendTodayContext(caloriesLeft: ctx.0, proteinLeft: ctx.1,
+                                   caloriesGoal: ctx.2, proteinGoal: ctx.3)
+    }
+
+    /// Called when the app returns to the foreground. Re-reads
+    /// Apple Health, imports Watch/Health workouts, and syncs
+    /// WHOOP. Never touches the signed-in account label.
+    public func resumeFromBackground() async {
+        guard !resumeInFlight else { return }
+        resumeInFlight = true
+        defer { resumeInFlight = false }
+        flushPendingWatchWorkouts()
+        await health.refreshToday()
+        await importHealthWorkouts()
+        await syncWhoop()
+        await refreshWhoopConnectionFlag()
+    }
+
+    public func refreshWhoopConnectionFlag() async {
+        whoopConnected = await WhoopAPI().isConnected
     }
 }

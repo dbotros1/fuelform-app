@@ -570,11 +570,6 @@ struct LiveWorkoutView: View {
                 } header: {
                     Text("Add exercise")
                 }
-                Section {
-                    FFPrimaryButton(title: "Finish workout") { finish() }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
             }
             .navigationTitle("Log workout")
             .toolbar {
@@ -607,7 +602,16 @@ struct LiveWorkoutView: View {
             .sheet(isPresented: $showPicker) {
                 ExercisePickerView { info in appendExercise(info) }
             }
-            .safeAreaInset(edge: .bottom) { restBar }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    restBar
+                    FFPrimaryButton(title: "Finish workout") { finish() }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                        .accessibilityLabel("Finish workout")
+                }
+                .background(Color.ffBackground)
+            }
             .onReceive(restTick) { now in
                 restNow = now
                 if let end = restEndsAt, now >= end {

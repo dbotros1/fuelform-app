@@ -26,7 +26,7 @@ struct TodayView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 44
     @ScaledMetric(relativeTo: .title2) private var statNumberSize: CGFloat = 24
 
-    private var profile: UserProfile? { profiles.first }
+    private var profile: UserProfile? { UserProfile.canonical(from: profiles) }
     private var currentWeightKg: Double {
         weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
     }
@@ -57,31 +57,21 @@ struct TodayView: View {
         NavigationStack {
             VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     if let profile {
                         if WhoopConfig.dataSource == .mock {
                             SampleDataBanner()
                         }
-                        deficitHero(profile: profile)
-                        morningCard(profile: profile)
-                        eatenBurnedRow(profile: profile)
-                        proteinCard(profile: profile)
-                        periodCard(title: "This week", summary: weekSummary)
-                        periodCard(title: "This month", summary: monthSummary)
-                        if let reality, entitlements.isUnlocked(.realityCheck) {
-                            realityCard(reality)
+                        if let error = appState.whoopLastError {
+                            whoopErrorBanner(error)
                         }
+                        deficitHero(profile: profile)
+                        eatenBurnedRow(profile: profile)
+                        morningCard(profile: profile)
+                        proteinCard(profile: profile)
                         waterCard()
                         workoutsCard()
-                        progressCard()
-                        if entitlements.isUnlocked(.insights) {
-                            ForEach(insights, id: \.title) { insight in
-                                insightCard(insight)
-                            }
-                        }
-                        if !entitlements.isPro {
-                            proUpsellCard()
-                        }
+                        progressLink()
                     }
                 }
                 .padding(.horizontal, 20)
@@ -509,122 +499,50 @@ struct TodayView: View {
         FFFloatingAddButton("Quick log") { showQuickLog = true }
     }
 
-    /// Where the user's progress lives: the weekly report, the
-    /// weight trend, and progress photos (moved here from Profile,
-    /// which is settings only).
-    private func progressCard() -> some View {
-        FFCard {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Progress").font(.ff(.headline))
-                    .padding(.bottom, 4)
-                if entitlements.isUnlocked(.weeklyReport) {
-                    NavigationLink { WeeklyReportView() } label: {
-                        progressRow("Weekly report", "chart.bar.doc.horizontal.fill")
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Button {
-                        Analytics.track(.paywallViewed(source: "profile"))
-                        entitlements.presentPaywall()
-                    } label: {
-                        progressRow("Weekly report", "chart.bar.doc.horizontal.fill", pro: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Divider()
-                NavigationLink { MonthlyAveragesView() } label: {
-                    progressRow("Monthly averages", "calendar")
-                }
-                .buttonStyle(.plain)
-                Divider()
-                NavigationLink { TrendsView() } label: {
-                    progressRow("Weight trend and measurements", "chart.line.uptrend.xyaxis")
-                }
-                .buttonStyle(.plain)
-                Divider()
-                NavigationLink { ProgressPhotosView() } label: {
-                    progressRow("Progress photos (private)", "photo.on.rectangle.angled")
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func progressRow(_ title: String, _ symbol: String, pro: Bool = false) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .foregroundStyle(Color.ffAccent)
-                .accessibilityHidden(true)
-            Text(title).font(.ff(.callout))
-                .foregroundStyle(Color.ffTextPrimary)
-                .multilineTextAlignment(.leading)
-            Spacer()
-            if pro {
-                Text("Pro")
-                    .font(.ff(.footnote, weight: .semibold))
-                    .foregroundStyle(Color.black)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.ffAccent)
-                    .clipShape(Capsule())
-            }
-            Image(systemName: "chevron.right")
-                .font(.ff(.footnote, weight: .semibold))
-                .foregroundStyle(Color.ffTextSecondary)
-                .accessibilityHidden(true)
-        }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-    }
-
-    /// The one Pro mention on the free Today screen: what Pro adds,
-    /// one tap to the paywall. No nagging elsewhere.
-    private func proUpsellCard() -> some View {
+    private func whoopErrorBanner(_ error: String) -> some View {
         Button {
-            // The taxonomy's fixed vocabulary has no generic Today
-            // token; the card is Today's Pro entry point and leads
-            // with the True Deficit pitch, so it counts under
-            // todaySources.
-            Analytics.track(.paywallViewed(source: "todaySources"))
-            entitlements.presentPaywall()
+            Task { await appState.syncWhoop() }
         } label: {
             FFCard {
-                HStack(spacing: 12) {
-                    Image(systemName: "flame.fill")
-                        .font(.ff(.title2))
-                        .foregroundStyle(Color.ffAccent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("FuelForm Pro")
-                            .font(.ff(.headline))
-                            .foregroundStyle(Color.ffTextPrimary)
-                        Text("WHOOP, true deficit, adaptive targets, and insights. Starts with 14 days free.")
-                            .font(.ff(.footnote))
-                            .foregroundStyle(Color.ffTextSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(error)
+                        .font(.ff(.subheadline))
+                        .foregroundStyle(Color.ffWarning)
+                    Text("Tap to try again")
+                        .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("FuelForm Pro")
+        .accessibilityLabel("\(error) Tap to try again")
     }
 
-    private func insightCard(_ insight: AppState.Insight) -> some View {
-        FFCard {
-            VStack(alignment: .leading, spacing: 4) {
-                Label(insight.title, systemImage: "chart.line.uptrend.xyaxis")
-                    .font(.ff(.headline))
-                Text(insight.detail).font(.ff(.subheadline))
-                    .foregroundStyle(Color.ffTextSecondary)
+    /// Progress lives on its own screen so Today stays the day's
+    /// numbers. Weekly report, trends, and photos still use the
+    /// same destinations and labels the UI tests already tap.
+    private func progressLink() -> some View {
+        NavigationLink {
+            TodayProgressView(
+                weekSummary: weekSummary,
+                monthSummary: monthSummary,
+                reality: reality,
+                insights: insights)
+        } label: {
+            FFCard {
+                HStack {
+                    Text("Progress")
+                        .font(.ff(.headline))
+                        .foregroundStyle(Color.ffTextPrimary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Progress")
     }
 
     // MARK: - Actions
@@ -735,6 +653,170 @@ struct TodayView: View {
                 whoopSampleData: WhoopConfig.dataSource == .mock)
         }
         insights = appState.computeInsights(profile: profile, currentWeightKg: currentWeightKg)
+    }
+}
+
+/// Week, month, trends, and photos. Kept off Today so the day's
+/// deficit, food, water, and workout fit without scrolling.
+struct TodayProgressView: View {
+    let weekSummary: DeficitSummary?
+    let monthSummary: DeficitSummary?
+    let reality: RealityCheck?
+    let insights: [AppState.Insight]
+    @ObservedObject private var entitlements = EntitlementManager.shared
+    @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
+
+    private var profile: UserProfile? { UserProfile.canonical(from: profiles) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                periodCard(title: "This week", summary: weekSummary)
+                periodCard(title: "This month", summary: monthSummary)
+                if let reality, entitlements.isUnlocked(.realityCheck) {
+                    realityCard(reality)
+                }
+                linksCard
+                if entitlements.isUnlocked(.insights) {
+                    ForEach(insights, id: \.title) { insight in
+                        insightCard(insight)
+                    }
+                }
+                if !entitlements.isPro {
+                    proUpsellCard
+                }
+            }
+            .padding(20)
+        }
+        .ffScreen()
+        .navigationTitle("Progress")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var linksCard: some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 4) {
+                if entitlements.isUnlocked(.weeklyReport) {
+                    NavigationLink { WeeklyReportView() } label: {
+                        progressRow("Weekly report", "chart.bar.doc.horizontal.fill")
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        Analytics.track(.paywallViewed(source: "profile"))
+                        entitlements.presentPaywall()
+                    } label: {
+                        progressRow("Weekly report", "chart.bar.doc.horizontal.fill", pro: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Divider()
+                NavigationLink { MonthlyAveragesView() } label: {
+                    progressRow("Monthly averages", "calendar")
+                }
+                .buttonStyle(.plain)
+                Divider()
+                NavigationLink { TrendsView() } label: {
+                    progressRow("Weight trend and measurements", "chart.line.uptrend.xyaxis")
+                }
+                .buttonStyle(.plain)
+                Divider()
+                NavigationLink { ProgressPhotosView() } label: {
+                    progressRow("Progress photos (private)", "photo.on.rectangle.angled")
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func progressRow(_ title: String, _ symbol: String, pro: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(Color.ffAccent)
+                .accessibilityHidden(true)
+            Text(title).font(.ff(.callout))
+                .foregroundStyle(Color.ffTextPrimary)
+            Spacer()
+            if pro {
+                Text("Pro")
+                    .font(.ff(.footnote, weight: .semibold))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.ffAccent)
+                    .clipShape(Capsule())
+            }
+            Image(systemName: "chevron.right")
+                .font(.ff(.footnote, weight: .semibold))
+                .foregroundStyle(Color.ffTextSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
+    }
+
+    private func periodCard(title: String, summary: DeficitSummary?) -> some View {
+        FFCard {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.ff(.subheadline, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                    if let s = summary, s.days > 0 {
+                        Text("\(s.netKcal >= 0 ? "+" : "")\(s.netKcal.ffRounded) kcal")
+                            .font(.ff(.title2, weight: .bold))
+                    } else {
+                        Text("Not enough data yet").font(.ff(.subheadline))
+                    }
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func realityCard(_ check: RealityCheck) -> some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Reality check").font(.ff(.headline))
+                Text(check.message).font(.ff(.subheadline))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func insightCard(_ insight: AppState.Insight) -> some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(insight.title).font(.ff(.headline))
+                Text(insight.detail).font(.ff(.subheadline))
+                    .foregroundStyle(Color.ffTextSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var proUpsellCard: some View {
+        Button {
+            Analytics.track(.paywallViewed(source: "todaySources"))
+            entitlements.presentPaywall()
+        } label: {
+            FFCard {
+                HStack {
+                    Text("FuelForm Pro")
+                        .font(.ff(.headline))
+                        .foregroundStyle(Color.ffTextPrimary)
+                    Spacer()
+                    Text("14 days free")
+                        .font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("FuelForm Pro")
     }
 }
 

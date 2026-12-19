@@ -248,7 +248,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("What do you weigh?")
                         .font(.ff(.title2, weight: .bold))
-                    Text("Your targets are calculated from your weight. It stays on your device.")
+                    Text("Used for your calorie target. Stays on this device.")
                         .font(.ff(.subheadline))
                         .foregroundStyle(Color.ffTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -335,12 +335,12 @@ struct OnboardingView: View {
             } header: {
                 Text("About you")
             } footer: {
-                Text("Used for your calorie and protein targets. Activity level can be set later in Profile.")
+                Text("Needed for calorie and protein targets.")
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
             Section {
-                Text("Everything here can be changed later in Profile.")
+                Text("You can change this later.")
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }

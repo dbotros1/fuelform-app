@@ -62,6 +62,10 @@ final class WeightFlowUITests: XCTestCase {
 
         // Today → Progress → Weight trend and measurements (Trends).
         XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 5))
+        let progress = app.buttons["Progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5),
+                      "Today must offer Progress")
+        progress.tap()
         let trendsRow = app.buttons["Weight trend and measurements"]
         var swipes = 0
         while !(trendsRow.exists && trendsRow.isHittable) && swipes < 10 {

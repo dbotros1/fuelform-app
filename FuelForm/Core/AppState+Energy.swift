@@ -29,10 +29,22 @@ extension AppState {
         }
         guard EntitlementManager.shared.isUnlocked(.whoop) else { return }
         guard let context = modelContext, WhoopConfig.isConfigured else { return }
-        guard await api.isConnected else { return }
+        let connected = await api.isConnected
+        whoopConnected = connected
+        guard connected else { return }
         let end = Date()
         guard let start = Calendar.current.date(byAdding: .day, value: -days, to: end) else { return }
-        guard let bundles = try? await api.fetchDays(start: start, end: end) else { return }
+        whoopSyncing = true
+        whoopLastError = nil
+        let bundles: [WhoopDayBundle]
+        do {
+            bundles = try await api.fetchDays(start: start, end: end)
+        } catch {
+            whoopSyncing = false
+            whoopConnected = await api.isConnected
+            whoopLastError = Self.whoopUserMessage(for: error, stillConnected: whoopConnected)
+            return
+        }
 
         let existingDays = (try? context.fetch(FetchDescriptor<WhoopDay>())) ?? []
         let byDay = Dictionary(existingDays.map { (Calendar.current.startOfDay(for: $0.dayStart), $0) },
@@ -66,7 +78,37 @@ extension AppState {
                 mergeWhoopWorkout(w, context: context)
             }
         }
-        try? context.save()
+        do {
+            try context.save()
+            whoopLastSyncAt = Date()
+            whoopLastError = nil
+            whoopConnected = true
+        } catch {
+            whoopLastError = "WHOOP data arrived but could not be saved. Try Sync now."
+        }
+        whoopSyncing = false
+    }
+
+    /// Plain-language WHOOP failure. Last saved days stay visible.
+    static func whoopUserMessage(for error: Error, stillConnected: Bool) -> String {
+        if !stillConnected {
+            return "WHOOP signed out. Connect again to keep recovery and burn updating."
+        }
+        if let whoop = error as? WhoopError {
+            switch whoop {
+            case .network:
+                return "Couldn't reach WHOOP. Showing the last saved data."
+            case .rateLimited:
+                return "WHOOP asked us to wait. Showing the last saved data."
+            case .notConnected:
+                return "WHOOP signed out. Connect again to keep recovery and burn updating."
+            case .notConfigured:
+                return "WHOOP isn't set up on this build."
+            case .http, .decoding:
+                return "WHOOP sync failed. Showing the last saved data."
+            }
+        }
+        return "WHOOP sync failed. Showing the last saved data."
     }
 
     private func mergeWhoopWorkout(_ w: WhoopWorkout, context: ModelContext) {

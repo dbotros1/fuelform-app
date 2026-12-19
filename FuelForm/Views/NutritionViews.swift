@@ -496,6 +496,7 @@ struct FoodSearchView: View {
     /// cleared, floating over the returning Recent list).
     @State private var showNoMatches = false
     @State private var creatingCustomFood = false
+    @State private var searchTask: Task<Void, Never>? = nil
 
     /// One row of the Recent section: the food as an add-food
     /// result, plus the calories of one serving as last logged,
@@ -640,11 +641,20 @@ struct FoodSearchView: View {
                 // it (audit fix, build 31): no stale "No matches"
                 // message and no stale results over the Recent
                 // list that comes back.
+                searchTask?.cancel()
                 if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
                     showNoMatches = false
                     errorText = nil
                     results = []
                     searching = false
+                    return
+                }
+                // Search as the user types so logging a food does
+                // not need a second tap on the keyboard Search key.
+                searchTask = Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard !Task.isCancelled else { return }
+                    await runSearch()
                 }
             }
             .toolbar {
@@ -702,6 +712,7 @@ struct AddFoodView: View {
     @State private var unit: AmountUnit = .grams
     @State private var amountText: String
     @State private var confirmDiscard = false
+    @State private var saveError: String? = nil
     private let initialGrams: Double
     @FocusState private var amountFocused: Bool
     /// Typeable amount field width; scales with Dynamic Type (A29)
@@ -992,6 +1003,13 @@ struct AddFoodView: View {
                         }
                     }
                 }
+                if let saveError {
+                    Section {
+                        Text(saveError)
+                            .font(.ff(.subheadline))
+                            .foregroundStyle(Color.ffWarning)
+                    }
+                }
                 Section {
                     FFPrimaryButton(title: "Add to \(meal.displayName)") { save() }
                         .listRowInsets(EdgeInsets())
@@ -1049,7 +1067,13 @@ struct AddFoodView: View {
         e.source = result.barcode != nil ? "barcode" : "search"
         e.barcode = result.barcode
         context.insert(e)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.delete(e)
+            saveError = "Couldn't save this food. Try Add again."
+            return
+        }
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
         Task {
