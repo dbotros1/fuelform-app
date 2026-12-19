@@ -294,8 +294,8 @@ public enum FoodAPI {
             return asHundred
         }
         let asCustom = count * customServing
-        let kcalHundred = nutrients(per100g: customPer100g, grams: asHundred).calories
-        let kcalCustom = nutrients(per100g: customPer100g, grams: asCustom).calories
+        let kcalHundred = Self.nutrients(per100g: customPer100g, grams: asHundred).calories
+        let kcalCustom = Self.nutrients(per100g: customPer100g, grams: asCustom).calories
         let logged = nutrients.calories
         if abs(kcalCustom - logged) <= abs(kcalHundred - logged) {
             return asCustom
