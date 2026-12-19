@@ -621,6 +621,7 @@ struct OnboardingView: View {
         profile.healthPromptShown = true
         profile.onboardingComplete = true
         try? context.save()
+        appState.finishFreshOnboarding()
         Haptics.success()
         Analytics.track(.onboardingCompleted(
             durationSeconds: Int(Date().timeIntervalSince(startedAt)),

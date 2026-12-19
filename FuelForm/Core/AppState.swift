@@ -21,6 +21,18 @@ public final class AppState: ObservableObject {
     @Published public private(set) var whoopSyncing = false
     @Published public private(set) var whoopLastSyncAt: Date?
     @Published public private(set) var whoopLastError: String?
+    /// Set after Delete account so RootView shows onboarding on
+    /// the same frame, without waiting for the Profile stack to
+    /// notice the wiped query.
+    @Published public var showingFreshOnboarding = false
+
+    public func beginFreshOnboarding() {
+        showingFreshOnboarding = true
+    }
+
+    public func finishFreshOnboarding() {
+        showingFreshOnboarding = false
+    }
 
     /// Watch workouts that arrived before the SwiftData store was
     /// attached. Dropping them was a silent data-loss bug: WCSession

@@ -205,6 +205,11 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
+            .task {
+                if entitlements.products.isEmpty {
+                    await entitlements.loadProducts()
+                }
+            }
             .sheet(isPresented: $showingHealthPermission) {
                 HealthPermissionView { }
                     .interactiveDismissDisabled(true)
@@ -239,7 +244,7 @@ struct ProfileView: View {
                     Label("See FuelForm Pro plans", systemImage: "flame.fill")
                         .foregroundStyle(Color.ffTextPrimary)
                     Spacer()
-                    Text("14 days free")
+                    Text(entitlements.trialOfferLabel)
                         .font(.ff(.footnote, weight: .semibold))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
@@ -1621,6 +1626,10 @@ struct DeleteAccountView: View {
         try? context.save()
         deleting = false
         deleted = true
+        // Leave this screen immediately. RootView watches
+        // showingFreshOnboarding and swaps to onboarding on the
+        // same turn, so the user is not left on a "restarting" line.
+        appState.beginFreshOnboarding()
     }
 }
 

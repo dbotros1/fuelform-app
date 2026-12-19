@@ -236,14 +236,6 @@ struct TodayView: View {
                      : "That is about \(fatAmount(todayFat, unit: profile.unit)) over today.")
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
-                if let s = weekSummary, s.days > 0 {
-                    let weekFat = DeficitEngine.fatEquivalent(netKcal: s.estimatedFatLossLb * 3500)
-                    Text(s.estimatedFatLossLb >= 0
-                         ? "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) of fat."
-                         : "Last 7 days: about \(fatAmount(weekFat, unit: profile.unit)) over.")
-                        .font(.ff(.footnote))
-                        .foregroundStyle(Color.ffTextSecondary)
-                }
                 if !burn.sourceLabel.isEmpty {
                     Text("Burn source: \(burn.sourceLabel)")
                         .font(.ff(.footnote, weight: .medium))
@@ -707,6 +699,11 @@ struct TodayProgressView: View {
         .ffScreen()
         .navigationTitle("Progress")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if entitlements.products.isEmpty {
+                await entitlements.loadProducts()
+            }
+        }
     }
 
     private var linksCard: some View {
@@ -825,7 +822,7 @@ struct TodayProgressView: View {
                         .font(.ff(.headline))
                         .foregroundStyle(Color.ffTextPrimary)
                     Spacer()
-                    Text("14 days free")
+                    Text(entitlements.trialOfferLabel)
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                 }

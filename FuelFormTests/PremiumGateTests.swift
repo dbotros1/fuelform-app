@@ -200,6 +200,13 @@ final class PremiumGateTests: XCTestCase {
         XCTAssertEqual(text, "$29.99 per year. Renews automatically until cancelled. Cancel anytime in Settings.")
     }
 
+    func testTrialOfferLabelUsesLiveDaysThenFallsBackToCurrentTerms() {
+        XCTAssertEqual(ProTerms.trialOfferLabel(trialDays: 14), "14 days free")
+        XCTAssertEqual(ProTerms.trialOfferLabel(trialDays: 7), "7 days free")
+        XCTAssertEqual(ProTerms.trialOfferLabel(trialDays: nil), "14 days free")
+        XCTAssertEqual(ProTerms.trialOfferLabel(trialDays: 0), "14 days free")
+    }
+
     func testPeriodLabels() {
         XCTAssertEqual(ProTerms.periodLabel(unit: "month", value: 1), "month")
         XCTAssertEqual(ProTerms.periodLabel(unit: "year", value: 1), "year")

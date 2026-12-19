@@ -221,7 +221,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let profile, profile.onboardingComplete {
+            if let profile, profile.onboardingComplete, !appState.showingFreshOnboarding {
                 mainTabs(profile: profile)
             } else {
                 OnboardingView()

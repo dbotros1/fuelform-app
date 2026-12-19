@@ -67,16 +67,16 @@ struct NutritionView: View {
                 // Every way to log food, at the top of the Food tab
                 // (these were the old Log tab's food rows).
                 Section("Add food") {
-                    FFActionRow("Search foods", "USDA and Open Food Facts", "magnifyingglass") {
+                    FFActionRow("Search foods", "Find a food and log it", "magnifyingglass") {
                         showSearch = true
                     }
                     FFActionRow("Scan barcode", "Packaged foods", "barcode.viewfinder") {
                         showScanner = true
                     }
-                    FFActionRow("Quick add", "Type calories and macros", "square.and.pencil") {
+                    FFActionRow("Quick add", "Type calories", "square.and.pencil") {
                         showQuickAdd = true
                     }
-                    FFActionRow("Log by photo", "Describe a meal for an estimate", "camera.fill") {
+                    FFActionRow("Log by photo", "Describe the meal", "camera.fill") {
                         showPhotoLog = true
                     }
                 }
@@ -139,16 +139,7 @@ struct NutritionView: View {
                         }
                     }
                 }
-                Section("Library") {
-                    NavigationLink { CustomFoodsView() } label: {
-                        Label("Custom foods", systemImage: "plus.square.fill")
-                    }
-                    NavigationLink { RecipesView() } label: {
-                        Label("Recipes", systemImage: "book.pages.fill")
-                    }
-                    NavigationLink { SavedMealsView(day: day) } label: {
-                        Label("Saved meals", systemImage: "bookmark.fill")
-                    }
+                Section {
                     Button {
                         copyYesterday()
                     } label: {
@@ -158,6 +149,9 @@ struct NutritionView: View {
                         Text(copyMessage)
                             .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    NavigationLink { FoodLibraryView(day: day) } label: {
+                        Label("Library", systemImage: "books.vertical.fill")
                     }
                 }
             }
@@ -302,6 +296,27 @@ struct NutritionView: View {
         try? context.save()
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
+    }
+}
+
+/// Custom foods, recipes, and saved meals. Kept off the Food tab
+/// so today's meals and Search stay on the first screen.
+struct FoodLibraryView: View {
+    let day: Date
+
+    var body: some View {
+        List {
+            NavigationLink { CustomFoodsView() } label: {
+                Label("Custom foods", systemImage: "plus.square.fill")
+            }
+            NavigationLink { RecipesView() } label: {
+                Label("Recipes", systemImage: "book.pages.fill")
+            }
+            NavigationLink { SavedMealsView(day: day) } label: {
+                Label("Saved meals", systemImage: "bookmark.fill")
+            }
+        }
+        .navigationTitle("Library")
     }
 }
 

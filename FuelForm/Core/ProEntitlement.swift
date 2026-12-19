@@ -196,6 +196,16 @@ public enum ProTerms {
         return "\(price) per \(periodLabel). \(cancel)"
     }
 
+    /// Short Profile / Progress label. Uses the live StoreKit
+    /// introductory offer when products have loaded; otherwise the
+    /// current App Store terms (14-day free trial).
+    public static func trialOfferLabel(trialDays: Int?) -> String {
+        if let trialDays, trialDays > 0 {
+            return "\(trialDays) days free"
+        }
+        return "14 days free"
+    }
+
     public static func periodLabel(unit: String, value: Int) -> String {
         switch (unit, value) {
         case ("month", 1): return "month"
