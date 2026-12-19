@@ -86,23 +86,28 @@ struct TodayView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 24)
+                .padding(.bottom, FFChrome.scrollBottomClearance)
             }
             .ffScreen()
+            .ffTabScrollClearance()
             // The quick-log (+) button lives in a fixed band
             // below the scroll view (audit fix, build 31): as an
             // overlay it floated over the Remaining value itself
             // ("2765" read as "276"), and a safe-area inset did
             // not displace the content in this TabView either.
             // In the band, no content can ever slide under it.
+            // Extra scroll clearance keeps Eaten / Remaining
+            // fully above the band on iPhone SE (375×667).
             FFAddButtonBand { quickLogButton }
             }
+            .background(Color.ffBackground)
             .navigationTitle("Today")
             // Solid bar background: with a translucent bar the top
             // card rendered clipped underneath the "Today / Sources"
             // header on device.
             .toolbarBackground(Color.ffBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .ffOpaqueTabBar()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Sources") {
@@ -144,6 +149,16 @@ struct TodayView: View {
                     dayStarts: allFood.map(\.dayStart))
                 await refresh()
             }
+            // WHOOP burn can land or change after the first refresh
+            // (bootstrap attaches the store, mock/live sync writes
+            // today's kilojoules). Recompute so the hero, burned
+            // stat, and projected day all track the new burn.
+            .onChange(of: todayWhoopKilojoules) { _, _ in
+                Task { await refresh() }
+            }
+            .onChange(of: profiles.count) { _, _ in
+                Task { await refresh() }
+            }
         }
     }
 
@@ -156,7 +171,9 @@ struct TodayView: View {
         // burn placeholder, so a day with food logged opened on a
         // wrong "Surplus 1590 · Burned 0" for one to three seconds
         // before flipping to the real deficit. No number is shown
-        // until a real burn exists to compute it from.
+        // until a real or mock burn exists to compute it from.
+        // refresh() also waits for the SwiftData store so a
+        // missing context cannot mint a 0 kcal BurnResult.
         Group {
             if let burn {
                 loadedHero(profile: profile, burn: burn)
@@ -191,9 +208,8 @@ struct TodayView: View {
         let zone = DeficitEngine.deficitColor(net: net, goal: profile.goal)
         let color: Color = zone == .deficit ? .ffAccent : (zone == .surplus ? .ffWarning : .ffCarbs)
         let targets = appState.targets(profile: profile, currentWeightKg: currentWeightKg)
-        let projected = DeficitEngine.projectedEndOfDayBurn(
+        let projected = AppState.projectedEndOfDayBurn(
             burnSoFar: burned,
-            typicalFractionElapsedByNow: fractionOfDayElapsed(),
             typicalDailyBurn: typicalDailyBurn(profile: profile))
         return FFCard {
             VStack(alignment: .leading, spacing: 8) {
@@ -621,12 +637,12 @@ struct TodayView: View {
         return parts.joined(separator: " + ")
     }
 
-    private func fractionOfDayElapsed() -> Double {
-        let now = Date()
-        let seconds = now.timeIntervalSince(Calendar.current.startOfDay(for: now))
-        // Typical burn curve: about 45% of daily burn happens by midday.
-        let linear = seconds / 86400
-        return min(0.98, max(0.05, linear * 0.92 + 0.04))
+    /// Today's stored WHOOP kilojoules, used to recompute burn
+    /// when the mock or live day total changes (check 08:
+    /// 2,477 → 3,100 kcal must move the projected day).
+    private var todayWhoopKilojoules: Double? {
+        whoopDays.first { Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }?
+            .kilojoules
     }
 
     /// The anchor for the projection's sanity cap (D5): the average
@@ -664,10 +680,19 @@ struct TodayView: View {
 
     private func refresh() async {
         guard let profile else { return }
+        // Bootstrap attaches the SwiftData store asynchronously.
+        // Computing burn before that returns empty inputs and a
+        // 0 kcal total, which is the "Surplus 1590 · Burned 0"
+        // launch flash. Stay on loadingHero until the store is
+        // ready and a real or mock burn can be read.
+        await appState.waitForEnergyStore()
+        guard appState.isEnergyStoreReady else { return }
         await appState.health.refreshToday()
         await appState.importHealthWorkouts()
         await appState.syncWhoop()
-        burn = await appState.todayBurn(profile: profile, currentWeightKg: currentWeightKg)
+        guard let loaded = await appState.todayBurnIfStoreReady(
+            profile: profile, currentWeightKg: currentWeightKg) else { return }
+        burn = loaded
         let week = appState.dayEnergySeries(days: 7, profile: profile, currentWeightKg: currentWeightKg)
         let month = appState.dayEnergySeries(days: 30, profile: profile, currentWeightKg: currentWeightKg)
         if let b = burn {
