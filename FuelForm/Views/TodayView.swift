@@ -266,7 +266,9 @@ struct TodayView: View {
         let strain = todayWhoop?.strain
         return FFCard {
             HStack(spacing: 0) {
-                morningStat(title: "Recovery", value: recovery.map { "\(Int($0.rounded()))%" } ?? "—",
+                morningStat(title: todayWhoop?.recoveryScore == nil && recovery != nil
+                            ? "Recovery estimate" : "Recovery",
+                            value: recovery.map { "\(Int($0.rounded()))%" } ?? "—",
                             symbol: "heart.text.square.fill")
                 Divider().frame(height: 40)
                 morningStat(title: "Sleep", value: sleep.map { "\($0.ffOneDecimal) h" } ?? "—",
@@ -472,6 +474,12 @@ struct TodayView: View {
                 if todayWorkouts.isEmpty {
                     Text("No workout logged yet today.")
                         .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
+                    Button("Start workout") {
+                        WorkoutStartRequest.post()
+                    }
+                    .font(.ff(.headline))
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Start workout")
                 }
                 ForEach(todayWorkouts, id: \.id) { s in
                     HStack {
@@ -606,6 +614,14 @@ struct TodayView: View {
         await appState.waitForEnergyStore()
         guard appState.isEnergyStoreReady else { return }
         await appState.health.refreshToday()
+        // Show the day's number as soon as Health and the store
+        // can produce it. Workout import and WHOOP can take
+        // longer than 2 seconds on cellular; they refresh the
+        // hero again when they finish.
+        if let early = await appState.todayBurnIfStoreReady(
+            profile: profile, currentWeightKg: currentWeightKg) {
+            burn = early
+        }
         await appState.importHealthWorkouts()
         await appState.syncWhoop()
         guard let loaded = await appState.todayBurnIfStoreReady(

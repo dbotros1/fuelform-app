@@ -44,6 +44,7 @@ struct OnboardingView: View {
     /// action keep the stored goal — and therefore the calorie
     /// target — in agreement with what the user sees selected.
     @State private var goalSelection: GoalType? = nil
+    @FocusState private var weightFocused: Bool
     /// Display pieces keep their design sizes and scale with
     /// Dynamic Type relative to a text style (A29): the step header
     /// icons, the hero headline, and the permissions headline.
@@ -276,6 +277,7 @@ struct OnboardingView: View {
                 .font(.ff(.title3, weight: .semibold))
                 .accessibilityLabel("Current weight")
                 .accessibilityIdentifier("onboarding.weightField")
+                .focused($weightFocused)
                 .onChange(of: weightText) { _, _ in weightError = "" }
             }
             Section("Units") {
@@ -346,6 +348,7 @@ struct OnboardingView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .ffKeyboardDone()
     }
 
     /// A binding to one profile field that saves on every change,
@@ -524,6 +527,7 @@ struct OnboardingView: View {
         VStack(spacing: 8) {
             if step < Self.stepCount - 1 {
                 FFPrimaryButton(title: "Continue") {
+                    weightFocused = false
                     advance(profile: profile)
                 }
             }

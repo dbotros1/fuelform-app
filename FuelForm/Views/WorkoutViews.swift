@@ -572,6 +572,7 @@ struct LiveWorkoutView: View {
                 }
             }
             .navigationTitle("Log workout")
+            .ffKeyboardDone()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {

@@ -83,6 +83,7 @@ struct ProfileView: View {
     @State private var versionTaps = 0
     @State private var showDeveloper = false
     @State private var showingHealthPermission = false
+    @State private var signInError: String? = nil
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     /// Sign-in labels this profile, so it must be the same
@@ -276,8 +277,13 @@ struct ProfileView: View {
             SignInWithAppleButton(.signIn) { request in
                 request.requestedScopes = [.email]
             } onCompletion: { result in
-                if case .success(let auth) = result,
-                   let credential = auth.credential as? ASAuthorizationAppleIDCredential {
+                switch result {
+                case .success(let auth):
+                    guard let credential = auth.credential as? ASAuthorizationAppleIDCredential else {
+                        signInError = "Sign in with Apple did not finish. Try again."
+                        return
+                    }
+                    signInError = nil
                     profile.accountKind = "apple"
                     profile.accountAppleUserID = credential.user
                     // Apple sends email only on the first authorization.
@@ -287,6 +293,8 @@ struct ProfileView: View {
                         profile.accountEmail = email
                     }
                     try? context.save()
+                case .failure:
+                    signInError = "Sign in with Apple did not finish. Nothing was changed — try again."
                 }
             }
             .signInWithAppleButtonStyle(.white)
@@ -298,6 +306,11 @@ struct ProfileView: View {
             Text("Your logs stay on this device and in your iCloud.")
                 .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
+            if let signInError {
+                Text(signInError)
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffWarning)
+            }
         }
     }
 }
