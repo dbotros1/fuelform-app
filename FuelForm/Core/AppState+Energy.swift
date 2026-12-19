@@ -161,6 +161,53 @@ extension AppState {
         return Reconciliation.dailyBurn(inputs, mode: mode, conservativeFraction: fraction)
     }
 
+    /// True once bootstrap has attached the SwiftData store.
+    /// Today must not compute a burn before this: empty inputs
+    /// reconcile to 0 kcal and flash a false surplus.
+    public var isEnergyStoreReady: Bool { modelContext != nil }
+
+    /// Waits until `modelContext` is attached, or until the
+    /// calling task is cancelled. Today's launch path uses this
+    /// so `loadingHero` stays up instead of a 0-burn surplus.
+    public func waitForEnergyStore() async {
+        while !Task.isCancelled && modelContext == nil {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+    }
+
+    /// Today's burn, or nil while the store is not attached.
+    /// Callers keep the loading hero up on nil rather than
+    /// treating a missing store as a zero-burn day.
+    public func todayBurnIfStoreReady(profile: UserProfile,
+                                      currentWeightKg: Double) async -> BurnResult? {
+        guard isEnergyStoreReady else { return nil }
+        return await todayBurn(profile: profile, currentWeightKg: currentWeightKg)
+    }
+
+    /// Typical fraction of daily burn elapsed by `now`. About
+    /// 45% of a day's burn has usually landed by midday; the
+    /// value is clamped so the projection never divides by a
+    /// near-zero morning fraction.
+    public static func typicalBurnFractionElapsed(now: Date = Date(),
+                                                  calendar: Calendar = .current) -> Double {
+        let seconds = now.timeIntervalSince(calendar.startOfDay(for: now))
+        let linear = seconds / 86400
+        return min(0.98, max(0.05, linear * 0.92 + 0.04))
+    }
+
+    /// End-of-day burn projection used by Today's hero. Changing
+    /// the measured burn (WHOOP 2,477 → 3,100 kcal) moves this
+    /// value by the same delta at a fixed time of day.
+    public static func projectedEndOfDayBurn(burnSoFar: Double,
+                                             typicalDailyBurn: Double,
+                                             now: Date = Date(),
+                                             calendar: Calendar = .current) -> Double {
+        DeficitEngine.projectedEndOfDayBurn(
+            burnSoFar: burnSoFar,
+            typicalFractionElapsedByNow: typicalBurnFractionElapsed(now: now, calendar: calendar),
+            typicalDailyBurn: typicalDailyBurn)
+    }
+
     // MARK: - Day energy series (week / month / reality check)
 
     /// Burn for past days, REAL-DATA RULE: a past day enters the

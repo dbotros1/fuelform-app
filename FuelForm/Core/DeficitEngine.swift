@@ -142,16 +142,26 @@ public enum DeficitEngine {
     /// falls back to the raw extrapolation; the app always passes
     /// an anchor (trailing WHOOP average, TDEE estimate before any
     /// history).
+    ///
+    /// Because the remainder does not depend on `burnSoFar`, a
+    /// WHOOP day-total change (for example 2,477 → 3,100 kcal)
+    /// moves the projection by exactly the same delta. Non-finite
+    /// or non-positive burns project 0; a non-finite result falls
+    /// back to the burn already recorded so the day never
+    /// projects less than what the tracker has already counted.
     public static func projectedEndOfDayBurn(burnSoFar: Double,
                                              typicalFractionElapsedByNow: Double,
                                              typicalDailyBurn: Double) -> Double {
-        guard burnSoFar > 0 else { return 0 }
+        guard burnSoFar.isFinite, burnSoFar > 0 else { return 0 }
         let fraction = typicalFractionElapsedByNow.isFinite
             ? min(1, max(0.05, typicalFractionElapsedByNow)) : 1
         guard typicalDailyBurn.isFinite, typicalDailyBurn > 0 else {
-            return burnSoFar / fraction
+            let raw = burnSoFar / fraction
+            return raw.isFinite ? max(burnSoFar, raw) : burnSoFar
         }
-        return burnSoFar + typicalDailyBurn * (1 - fraction)
+        let projected = burnSoFar + typicalDailyBurn * (1 - fraction)
+        guard projected.isFinite else { return burnSoFar }
+        return max(burnSoFar, projected)
     }
 
     /// Compares the tracked deficit with the deficit implied by the
