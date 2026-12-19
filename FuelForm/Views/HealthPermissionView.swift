@@ -52,6 +52,12 @@ public struct HealthPermissionView: View {
             .padding(.vertical, 24)
         }
         .background(Color.ffBackground)
+        // Guideline 5.1.1(iv): this sheet is the HealthKit priming
+        // message. Swipe-to-dismiss would be a close path before
+        // the system request, so interactive dismiss stays off.
+        // The only way forward is Connect Apple Health, which
+        // calls HKHealthStore.requestAuthorization.
+        .interactiveDismissDisabled(true)
     }
 
     private var header: some View {
@@ -167,19 +173,6 @@ public struct HealthPermissionView: View {
                 .foregroundStyle(Color.ffBackground)
                 .background(Color.ffAccent)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(isRequesting)
-
-            Button {
-                dismiss()
-                onDone()
-            } label: {
-                Text("Not now")
-                    .font(.ff(.body, weight: .medium))
-                    .foregroundStyle(Color.ffTextSecondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 52)
             }
             .buttonStyle(.plain)
             .disabled(isRequesting)
