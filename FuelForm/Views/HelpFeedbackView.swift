@@ -67,21 +67,20 @@ struct HelpFeedbackView: View {
                             .foregroundStyle(Color.ffTextPrimary)
                     }
                     .accessibilityIdentifier("help.contactRow")
-                    // The address itself, as visible text (audit
-                    // fix, build 31): it used to exist only as the
-                    // link's invisible destination, so a user — or
-                    // an auditor — could never read where support
-                    // mail actually goes without opening the draft.
-                    HStack {
+                    // The address itself, as visible plain text:
+                    // it used to exist only as the link's
+                    // destination. Shown on its own line so the
+                    // full address stays readable on iPhone SE.
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Support email")
-                            .font(.ff(.callout))
-                            .foregroundStyle(Color.ffTextPrimary)
-                        Spacer()
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
                         Text(email)
                             .font(.ff(.callout))
-                            .foregroundStyle(Color.ffTextSecondary)
+                            .foregroundStyle(Color.ffTextPrimary)
                             .textSelection(.enabled)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Support email \(email)")
                 } else {
@@ -115,6 +114,8 @@ struct HelpFeedbackView: View {
                     Text("Version")
                         .foregroundStyle(Color.ffTextSecondary)
                     Spacer()
+                    // Same full version + build string Profile
+                    // shows (`versionSummary`, e.g. "1.0 (31)").
                     Text(context.versionSummary)
                         .foregroundStyle(Color.ffTextSecondary)
                 }
