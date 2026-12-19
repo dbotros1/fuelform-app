@@ -257,12 +257,26 @@ struct OnboardingView: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
             Section("Current weight (\(profile.unit == .lb ? "lb" : "kg"))") {
-                TextField(profile.unit == .lb ? "180" : "82", text: $weightText)
-                    .keyboardType(.decimalPad)
-                    .font(.ff(.title3, weight: .semibold))
-                    .accessibilityLabel("Current weight")
-                    .accessibilityIdentifier("onboarding.weightField")
-                    .onChange(of: weightText) { _, _ in weightError = "" }
+                // The prompt must read as an empty field, never as a
+                // typed value. A numeric placeholder ("180" / "82")
+                // rendered in the same semibold title3 as real input,
+                // so it looked pre-filled and Continue silently
+                // skipped weight. "Enter weight" in muted regular
+                // type is unmistakably a prompt; typed digits stay
+                // semibold primary text.
+                TextField(
+                    text: $weightText,
+                    prompt: Text("Enter weight")
+                        .font(.ff(.title3, weight: .regular))
+                        .foregroundStyle(Color.ffTextSecondary)
+                ) {
+                    Text("Current weight")
+                }
+                .keyboardType(.decimalPad)
+                .font(.ff(.title3, weight: .semibold))
+                .accessibilityLabel("Current weight")
+                .accessibilityIdentifier("onboarding.weightField")
+                .onChange(of: weightText) { _, _ in weightError = "" }
             }
             Section("Units") {
                 Picker("Weight unit", selection: Binding(
