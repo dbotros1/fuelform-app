@@ -84,7 +84,7 @@ final class ProofRecordingsUITests: XCTestCase {
     }
 
     /// Profile → Help and Feedback, held on screen: its FuelForm
-    /// section shows the version as "1.0 (31)". Since build 31
+    /// section shows the version as "1.0 (32)". Since build 31
     /// the Profile footer shows the same full version (item 14);
     /// Help is still where every journey proves it on camera.
     private func showVersionInHelp(_ app: XCUIApplication,
@@ -96,7 +96,7 @@ final class ProofRecordingsUITests: XCTestCase {
                       "Profile must offer Help and Feedback", file: file, line: line)
         help.tap()
         let version = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (31)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
         // The FuelForm section sits low in the Help form; its
         // rows are not in the tree until scrolled toward. Scroll
         // and re-check in a loop: a single reveal() can return
@@ -109,7 +109,7 @@ final class ProofRecordingsUITests: XCTestCase {
             attempts += 1
         }
         XCTAssertTrue(version.exists,
-                      "Help must show version 1.0 (31)", file: file, line: line)
+                      "Help must show version 1.0 (32)", file: file, line: line)
         pause(5)
         shot(app, "Version-1.0-31")
     }
@@ -156,12 +156,9 @@ final class ProofRecordingsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5),
                       file: file, line: line)
         pause(3)
-        // Build 31 flow: the permissions step has exactly two
-        // actions; "Not now" is the secondary and it finishes
-        // onboarding to Today.
-        let notNow = app.buttons["Not now"]
-        XCTAssertTrue(notNow.waitForExistence(timeout: 5), file: file, line: line)
-        notNow.tap()
+        // Guideline 5.1.1(iv): the priming step's only way forward
+        // is Connect Apple Health, straight into the system request.
+        continueThroughHealthPriming(app, file: file, line: line)
         XCTAssertTrue(tab(app, "Today").waitForExistence(timeout: 10),
                       file: file, line: line)
         // Item 3 regression guard, on camera in every journey
@@ -840,7 +837,7 @@ final class ProofRecordingsUITests: XCTestCase {
 
         // Help: since build 31 the support email is printed
         // as visible text under Contact support (item 6) — the
-        // version row reads 1.0 (31), and the Pro FAQ states
+        // version row reads 1.0 (32), and the Pro FAQ states
         // what is free.
         let help = app.buttons["profile.helpRow"]
         reveal(help, in: app)
@@ -899,7 +896,7 @@ final class ProofRecordingsUITests: XCTestCase {
             shot(app, "Proof14-HelpProFAQ")
         }
         let version = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (31)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
         reveal(version, in: app, maxSwipes: 8)
         _ = version.waitForExistence(timeout: 5)
         pause(4)

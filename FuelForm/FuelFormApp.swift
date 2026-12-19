@@ -226,6 +226,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $showHealthPrompt) {
             HealthPermissionView { }
+                .interactiveDismissDisabled(true)
         }
         .ffUpdateCheck()
         .onChange(of: profile?.onboardingComplete) { _, done in

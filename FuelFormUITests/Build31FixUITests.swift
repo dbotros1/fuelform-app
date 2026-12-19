@@ -27,11 +27,11 @@ final class Build31FixUITests: XCTestCase {
         return element
     }
 
-    /// Item 7 + item 3: the Connect Apple Health step has exactly
-    /// one primary (Connect Apple Health) and one secondary
-    /// (Not now) — no "Start using FuelForm", no Skip — and
-    /// finishing onboarding lands on Today with NO paywall opening
-    /// by itself.
+    /// Item 7 + item 3, updated for Guideline 5.1.1(iv): the
+    /// Connect Apple Health step has exactly one way forward
+    /// (Connect Apple Health) — no Not now, no "Start using
+    /// FuelForm", no Skip — and finishing onboarding lands on
+    /// Today with NO paywall opening by itself.
     func testOnboardingPermissionsStepAndNoPaywallAfter() {
         let app = launch([])
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
@@ -46,16 +46,16 @@ final class Build31FixUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Connect Apple Health"].waitForExistence(timeout: 5),
                       "the permissions step keeps its one primary action")
-        XCTAssertTrue(app.buttons["Not now"].waitForExistence(timeout: 5),
-                      "the permissions step keeps its one secondary action")
+        XCTAssertFalse(app.buttons["Not now"].exists,
+                       "HealthKit priming must not offer Not now")
         XCTAssertFalse(app.buttons["Start using FuelForm"].exists,
                        "the duplicate third action must be gone")
         XCTAssertFalse(app.buttons["Skip"].exists,
-                       "no Skip beside Not now on the permissions step")
+                       "no Skip on the permissions step")
 
-        app.buttons["Not now"].tap()
+        continueThroughHealthPriming(app)
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10),
-                      "Not now must continue to Today")
+                      "Connect Apple Health must continue to Today after the system request")
         // Give the old auto-open time to have fired (it used a
         // 600 ms delay): the paywall must never appear unasked.
         Thread.sleep(forTimeInterval: 3)
@@ -116,8 +116,7 @@ final class Build31FixUITests: XCTestCase {
         weight.tap()
         weight.typeText("180")
         app.buttons["Continue"].tap()
-        XCTAssertTrue(app.buttons["Not now"].waitForExistence(timeout: 5))
-        app.buttons["Not now"].tap()
+        continueThroughHealthPriming(app)
         let remaining = app.staticTexts["today.remainingValue"]
         XCTAssertTrue(remaining.waitForExistence(timeout: 10),
                       "the fresh Today must show the Remaining value")
@@ -145,15 +144,15 @@ final class Build31FixUITests: XCTestCase {
     }
 
     /// Items 14 + 6: Profile and Help both show the full version
-    /// with build, read from the bundle ("1.0 (31)"), and Help
+    /// with build, read from the bundle ("1.0 (32)"), and Help
     /// prints the support email as visible text.
     func testVersionAndSupportEmailAreVisibleText() {
         let app = launch(["-seedHistory"])
         app.tabBars.buttons["Profile"].tap()
         // The footer row is a combined accessibility element
-        // (not a button); its label is "FuelForm version 1.0 (31)".
+        // (not a button); its label is "FuelForm version 1.0 (32)".
         let versionRow = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (31)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
         reveal(versionRow, in: app)
         XCTAssertTrue(versionRow.waitForExistence(timeout: 5),
                       "Profile must show the full version with build")
@@ -168,7 +167,7 @@ final class Build31FixUITests: XCTestCase {
         XCTAssertTrue(email.waitForExistence(timeout: 5),
                       "Help must print the support email as visible text")
         let helpVersion = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (31)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
         reveal(helpVersion, in: app, maxSwipes: 8)
         XCTAssertTrue(helpVersion.waitForExistence(timeout: 5),
                       "Help must show the same full version")

@@ -377,14 +377,14 @@ struct OnboardingView: View {
 
     // MARK: - Step 3: permissions
 
-    /// The last step has exactly two actions (audit fix, build 31):
-    /// one primary, "Connect Apple Health", and one secondary,
-    /// "Not now". Both end onboarding — Connect after the system
-    /// request returns, Not now immediately — so there is no third
-    /// "Start using FuelForm" button in the bottom bar competing
-    /// with them, and no Skip beside Not now. When Health is not
+    /// The last step has exactly one action (Guideline 5.1.1(iv)):
+    /// "Connect Apple Health", which goes straight into the system
+    /// HealthKit request. There is no Not now, Skip, or later path
+    /// on this priming screen. Connect ends onboarding after the
+    /// system request returns, so there is no third "Start using
+    /// FuelForm" button in the bottom bar. When Health is not
     /// available on the device at all, a single "Continue" primary
-    /// stands in for the pair.
+    /// stands in.
     private func permissionsStep(profile: UserProfile) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -450,18 +450,6 @@ struct OnboardingView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(healthRequesting)
-                        Button {
-                            skippedSteps.insert(2)
-                            Analytics.track(.onboardingStepSkipped(step: 2))
-                            finish(profile: profile)
-                        } label: {
-                            Text("Not now")
-                                .font(.ff(.body, weight: .medium))
-                                .foregroundStyle(Color.ffTextSecondary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(healthRequesting)
                     }
                     Text("You can connect or disconnect Apple Health any time in Profile.")
                         .font(.ff(.subheadline))
@@ -510,13 +498,13 @@ struct OnboardingView: View {
     // MARK: - Bottom bar
 
     /// Steps before the last: one primary action ("Continue").
-    /// The last step carries its own two actions inside the step
-    /// (Connect Apple Health / Not now), so the bar shows no
-    /// primary there — a third button was the duplicate-action
-    /// defect the build 30 audit flagged. Steps after the first
-    /// get a visible Back; every step before the last gets a
-    /// visible Skip. Back only moves the step index — all input
-    /// state lives in this view, so nothing typed is ever lost by
+    /// The last step carries its own action inside the step
+    /// (Connect Apple Health), so the bar shows no primary there
+    /// — a third button was the duplicate-action defect the
+    /// build 30 audit flagged. Steps after the first get a
+    /// visible Back; every step before the last gets a visible
+    /// Skip. Back only moves the step index — all input state
+    /// lives in this view, so nothing typed is ever lost by
     /// going back.
     private func bottomBar(profile: UserProfile) -> some View {
         VStack(spacing: 8) {
