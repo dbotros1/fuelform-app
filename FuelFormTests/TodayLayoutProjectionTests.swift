@@ -14,7 +14,7 @@ final class TodayLayoutProjectionTests: XCTestCase {
         // that keeps the button inside the band on every phone,
         // including iPhone SE.
         XCTAssertEqual(Double(FFChrome.addButtonBandMinHeight), 80, accuracy: 0.001)
-        XCTAssertGreaterThanOrEqual(FFChrome.addButtonBandMinHeight, 56 + 16)
+        XCTAssertGreaterThanOrEqual(FFChrome.addButtonBandMinHeight, CGFloat(56 + 16))
         XCTAssertGreaterThan(FFChrome.scrollBottomClearance, 0)
     }
 
@@ -26,7 +26,7 @@ final class TodayLayoutProjectionTests: XCTestCase {
         // sitting entirely in the band below that viewport.
         XCTAssertEqual(Double(FFChrome.compactPhoneWidth), 375, accuracy: 0.001)
         XCTAssertEqual(Double(FFChrome.compactPhoneHeight), 667, accuracy: 0.001)
-        let chrome = 20 + 44 + 49 + FFChrome.addButtonBandMinHeight
+        let chrome = CGFloat(20 + 44 + 49) + FFChrome.addButtonBandMinHeight
         let viewport = FFChrome.compactPhoneHeight - chrome
         XCTAssertGreaterThan(viewport, 400,
                              "SE scroll viewport must stay large enough for Today cards")

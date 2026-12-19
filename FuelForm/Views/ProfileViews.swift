@@ -196,13 +196,10 @@ struct ProfileView: View {
                                 Text("FuelForm")
                                 Spacer()
                                 // The full version with build,
-                                // read from the bundle — the same
-                                // string Help shows (audit fix,
-                                // build 31: this row used to be a
-                                // hard-coded "Version 1.0", so the
-                                // build number could not be read
-                                // here at all).
-                                Text("Version \(BugReport.currentContext().versionSummary)")
+                                // read from the bundle — the exact
+                                // same `versionSummary` string Help
+                                // shows, e.g. "1.0 (31)".
+                                Text(BugReport.currentContext().versionSummary)
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                         }
@@ -214,6 +211,7 @@ struct ProfileView: View {
             .navigationTitle("Profile")
             .sheet(isPresented: $showingHealthPermission) {
                 HealthPermissionView { }
+                    .interactiveDismissDisabled(true)
             }
         }
     }

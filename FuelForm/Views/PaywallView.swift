@@ -5,12 +5,13 @@ import LocalAuthentication
 /// FuelForm Pro paywall. Shown only when the user asks for it:
 /// tapping a Pro feature or "See FuelForm Pro plans" (it never
 /// opens by itself — the post-onboarding auto-open was removed in
-/// build 31). Calm by design: both plans first, the trial terms in
-/// full under the button, restore one tap away, close always
-/// visible. No countdowns, no strikethrough pricing, no
-/// preselected upsells beyond the yearly plan being the default
-/// selection (it is the cheaper plan per month, and the monthly
-/// plan is one tap away).
+/// build 31). Calm by design: both plans first, then "Start free
+/// trial" and "Restore purchases", then the trial terms in full.
+/// On a 375×667 iPhone SE sheet those three purchase controls
+/// sit above the fold. Close stays visible. No countdowns, no
+/// strikethrough pricing, no preselected upsells beyond the
+/// yearly plan being the default selection (it is the cheaper
+/// plan per month, and the monthly plan is one tap away).
 struct PaywallView: View {
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -22,8 +23,9 @@ struct PaywallView: View {
     /// purchase is never started in those cases.
     @State private var authMessage: String?
     /// The header flame is a display icon; it keeps its design size
-    /// and scales with Dynamic Type relative to largeTitle (A29).
-    @ScaledMetric(relativeTo: .largeTitle) private var headerIconSize: CGFloat = 34
+    /// and scales with Dynamic Type relative to title2 (A29).
+    /// Compact so plans, the trial CTA, and Restore fit on iPhone SE.
+    @ScaledMetric(relativeTo: .title2) private var headerIconSize: CGFloat = 22
 
     private var selectedProduct: Product? {
         entitlements.products.first { $0.id == selectedProductID }
@@ -34,25 +36,27 @@ struct PaywallView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
                     header
                     if entitlements.isPro {
                         activeState
                     } else {
-                        // Plans, purchase, and restore come FIRST
-                        // (audit fix, build 31): with the feature
-                        // list on top, the prices, "Start free
-                        // trial", and "Restore purchases" all sat
-                        // below the fold when the sheet opened.
-                        // They are now on the first screen; the
-                        // feature list follows below them.
+                        // Plans, "Start free trial", and "Restore
+                        // purchases" come first and stay above the
+                        // fold on iPhone SE (375×667). Renewal
+                        // copy and the feature list follow, so the
+                        // legal lines cannot push Restore off the
+                        // first screen.
                         planPicker
                         purchaseArea
                         restoreRow
+                        legalTerms
                         featureList
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
             }
             .ffScreen()
             .navigationTitle("FuelForm Pro")
@@ -78,14 +82,16 @@ struct PaywallView: View {
     // MARK: - Sections
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: headerIconSize))
-                .foregroundStyle(Color.ffAccent)
-            Text("Know your true deficit.")
-                .font(.ff(.title, weight: .bold))
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: headerIconSize))
+                    .foregroundStyle(Color.ffAccent)
+                Text("Know your true deficit.")
+                    .font(.ff(.title2, weight: .bold))
+            }
             Text("FuelForm Pro connects WHOOP, reconciles every calorie source, and adapts your targets from your real trend.")
-                .font(.ff(.subheadline))
+                .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
         }
     }
@@ -141,7 +147,7 @@ struct PaywallView: View {
     }
 
     private var planPicker: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             if entitlements.products.isEmpty {
                 if entitlements.productsLoadFailed {
                     VStack(alignment: .leading, spacing: 8) {
@@ -202,8 +208,9 @@ struct PaywallView: View {
                     .font(.ff(.body, weight: .bold))
                     .foregroundStyle(Color.ffTextPrimary)
             }
-            .padding(16)
-            .frame(minHeight: 64)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 56)
             .background(Color.ffSurface)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
@@ -242,7 +249,7 @@ struct PaywallView: View {
     }
 
     private var purchaseArea: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             FFPrimaryButton(title: purchasing ? "Working" : primaryButtonTitle) {
                 guard let product = selectedProduct, !purchasing else { return }
                 purchasing = true
@@ -290,7 +297,14 @@ struct PaywallView: View {
                     .foregroundStyle(Color.ffWarning)
                     .multilineTextAlignment(.center)
             }
+        }
+    }
 
+    /// Renewal and Apple payment copy. Sits under Restore so the
+    /// plans, trial CTA, and Restore stay on the first SE screen;
+    /// the terms themselves remain fully readable by scrolling.
+    private var legalTerms: some View {
+        VStack(spacing: 8) {
             if let product = selectedProduct {
                 Text(termsText(for: product))
                     .font(.ff(.footnote))
@@ -342,7 +356,7 @@ struct PaywallView: View {
                 Task { await entitlements.restorePurchases() }
             }
             .font(.ff(.callout, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: 44)
 
             if let message = entitlements.restoreMessage {
                 Text(message)

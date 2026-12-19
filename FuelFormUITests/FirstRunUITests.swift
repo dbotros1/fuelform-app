@@ -47,13 +47,9 @@ final class FirstRunUITests: XCTestCase {
         weight.typeText("180")
         app.buttons["Continue"].tap()
 
-        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5))
-        // Build 31: the permissions step ends onboarding itself —
-        // "Not now" is its secondary action and continues to Today.
-        // There is no "Start using FuelForm" button anymore.
-        let notNow = app.buttons["Not now"]
-        XCTAssertTrue(notNow.waitForExistence(timeout: 5))
-        notNow.tap()
+        // Guideline 5.1.1(iv): the priming step's only way forward
+        // is Connect Apple Health, straight into the system request.
+        continueThroughHealthPriming(app)
 
         // The health sheet is suppressed for this persona
         // (-seedNoHealth), and a paywall, if one appears, closes.
@@ -115,9 +111,10 @@ final class FirstRunUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    /// The re-request path the onboarding screen promises
-    /// ("connect later in Settings"): Profile's Apple Health row
-    /// presents the permission flow, and Not now returns cleanly.
+    /// The re-request path from Profile: Apple Health presents
+    /// the priming sheet, whose only way forward is Connect
+    /// Apple Health into the system request. After that request
+    /// returns, the sheet dismisses back to Profile.
     func testHealthReRequestFromProfile() {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
@@ -135,11 +132,10 @@ final class FirstRunUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: 5),
                       "the permission flow must present its explanation")
-        XCTAssertTrue(app.buttons["Not now"].exists)
         screenshot(app, "FirstRun-HealthPermission")
-        app.buttons["Not now"].tap()
+        continueThroughHealthPriming(app)
         XCTAssertTrue(app.buttons["profile.appleHealthRow"].waitForExistence(timeout: 5),
-                      "Not now must return to Profile, not an error")
+                      "the system request must return to Profile, not an error")
     }
 
     /// Appearance: Today renders in dark mode and in light mode.

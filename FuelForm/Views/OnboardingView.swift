@@ -257,12 +257,26 @@ struct OnboardingView: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
             Section("Current weight (\(profile.unit == .lb ? "lb" : "kg"))") {
-                TextField(profile.unit == .lb ? "180" : "82", text: $weightText)
-                    .keyboardType(.decimalPad)
-                    .font(.ff(.title3, weight: .semibold))
-                    .accessibilityLabel("Current weight")
-                    .accessibilityIdentifier("onboarding.weightField")
-                    .onChange(of: weightText) { _, _ in weightError = "" }
+                // The prompt must read as an empty field, never as a
+                // typed value. A numeric placeholder ("180" / "82")
+                // rendered in the same semibold title3 as real input,
+                // so it looked pre-filled and Continue silently
+                // skipped weight. "Enter weight" in muted regular
+                // type is unmistakably a prompt; typed digits stay
+                // semibold primary text.
+                TextField(
+                    text: $weightText,
+                    prompt: Text("Enter weight")
+                        .font(.ff(.title3, weight: .regular))
+                        .foregroundStyle(Color.ffTextSecondary)
+                ) {
+                    Text("Current weight")
+                }
+                .keyboardType(.decimalPad)
+                .font(.ff(.title3, weight: .semibold))
+                .accessibilityLabel("Current weight")
+                .accessibilityIdentifier("onboarding.weightField")
+                .onChange(of: weightText) { _, _ in weightError = "" }
             }
             Section("Units") {
                 Picker("Weight unit", selection: Binding(
@@ -377,14 +391,14 @@ struct OnboardingView: View {
 
     // MARK: - Step 3: permissions
 
-    /// The last step has exactly two actions (audit fix, build 31):
-    /// one primary, "Connect Apple Health", and one secondary,
-    /// "Not now". Both end onboarding — Connect after the system
-    /// request returns, Not now immediately — so there is no third
-    /// "Start using FuelForm" button in the bottom bar competing
-    /// with them, and no Skip beside Not now. When Health is not
+    /// The last step has exactly one action (Guideline 5.1.1(iv)):
+    /// "Connect Apple Health", which goes straight into the system
+    /// HealthKit request. There is no Not now, Skip, or later path
+    /// on this priming screen. Connect ends onboarding after the
+    /// system request returns, so there is no third "Start using
+    /// FuelForm" button in the bottom bar. When Health is not
     /// available on the device at all, a single "Continue" primary
-    /// stands in for the pair.
+    /// stands in.
     private func permissionsStep(profile: UserProfile) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -450,18 +464,6 @@ struct OnboardingView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(healthRequesting)
-                        Button {
-                            skippedSteps.insert(2)
-                            Analytics.track(.onboardingStepSkipped(step: 2))
-                            finish(profile: profile)
-                        } label: {
-                            Text("Not now")
-                                .font(.ff(.body, weight: .medium))
-                                .foregroundStyle(Color.ffTextSecondary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(healthRequesting)
                     }
                     Text("You can connect or disconnect Apple Health any time in Profile.")
                         .font(.ff(.subheadline))
@@ -510,13 +512,13 @@ struct OnboardingView: View {
     // MARK: - Bottom bar
 
     /// Steps before the last: one primary action ("Continue").
-    /// The last step carries its own two actions inside the step
-    /// (Connect Apple Health / Not now), so the bar shows no
-    /// primary there — a third button was the duplicate-action
-    /// defect the build 30 audit flagged. Steps after the first
-    /// get a visible Back; every step before the last gets a
-    /// visible Skip. Back only moves the step index — all input
-    /// state lives in this view, so nothing typed is ever lost by
+    /// The last step carries its own action inside the step
+    /// (Connect Apple Health), so the bar shows no primary there
+    /// — a third button was the duplicate-action defect the
+    /// build 30 audit flagged. Steps after the first get a
+    /// visible Back; every step before the last gets a visible
+    /// Skip. Back only moves the step index — all input state
+    /// lives in this view, so nothing typed is ever lost by
     /// going back.
     private func bottomBar(profile: UserProfile) -> some View {
         VStack(spacing: 8) {

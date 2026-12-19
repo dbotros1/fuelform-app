@@ -154,6 +154,9 @@ struct NutritionView: View {
                     }
                 }
             }
+            // Extra scroll room so the last library row can rest
+            // fully above the add (+) band and the tab bar.
+            .contentMargins(.bottom, 16, for: .scrollContent)
             // The add (+) button sits in a fixed band below the
             // list (audit fix, build 31): as an overlay — and
             // later in a safe-area inset — it floated over the
@@ -520,34 +523,37 @@ struct FoodSearchView: View {
     }
 
     private func recentItem(for entry: FoodEntry) -> RecentFood {
-        // The row's calorie figure is the last logged portion's
-        // own total (audit fix, build 31): a yogurt logged at
-        // 150 g for 123 kcal showed "82 kcal" here — the per-100 g
-        // value — next to the words "As you last logged it". The
-        // entry's stored nutrients ARE that portion's totals, so
-        // they are what the row shows, in both branches below.
-        if let barcode = entry.barcode,
-           let custom = customFoods.first(where: { $0.barcode == barcode }) {
-            // A food saved on the device (quick add, label photo)
-            // carries exact serving data, so prefer it when the
-            // entry's barcode matches one.
-            let result = FoodSearchResult(customFood: custom)
-            return RecentFood(result: result, servingKcal: entry.nutrients.calories)
-        }
-        // A log entry does not keep the food's serving weight, so
-        // the last logged portion becomes the result's serving:
-        // its total nutrients ride as the per-100 g values with a
-        // 100 g serving, which makes the amount editor open on
-        // exactly the portion logged last time, calories included.
-        let result = FoodSearchResult(
-            id: "recent:\(entry.id)",
+        // Rebuild true per-100 g nutrients and the last logged
+        // gram amount. Build 31 stored the portion totals as
+        // per-100 g with a 100 g serving, so a 150 g / 123 kcal
+        // yogurt displayed 123 kcal but re-logging (or changing
+        // grams) scaled from the fake density. The row still
+        // shows the entry's own calories; the editor now opens
+        // on the recovered grams with real per-100 g math.
+        let custom = matchingCustomFood(for: entry)
+        let rebuilt = FoodAPI.recentSearchResult(
+            entryID: entry.id,
             name: entry.name,
-            brand: nil,
             barcode: entry.barcode,
-            per100g: entry.nutrients,
-            servingDescription: "As you last logged it",
-            servingGrams: 100)
-        return RecentFood(result: result, servingKcal: entry.nutrients.calories)
+            servings: entry.servings,
+            nutrients: entry.nutrients,
+            customServingGrams: custom?.servingGrams,
+            customPer100g: custom?.per100g
+        )
+        return RecentFood(result: rebuilt.result, servingKcal: rebuilt.loggedCalories)
+    }
+
+    /// Custom foods carry the original serving weight, which
+    /// recovers grams for older logs. Match barcode first, then
+    /// name (quick add foods often have no barcode).
+    private func matchingCustomFood(for entry: FoodEntry) -> CustomFood? {
+        if let barcode = entry.barcode, !barcode.isEmpty,
+           let byBarcode = customFoods.first(where: { FoodAPI.sameBarcode($0.barcode, barcode) }) {
+            return byBarcode
+        }
+        return customFoods.first {
+            $0.name.caseInsensitiveCompare(entry.name) == .orderedSame
+        }
     }
 
     var body: some View {
@@ -578,15 +584,23 @@ struct FoodSearchView: View {
                         }
                     }
                 }
-                if showNoMatches {
+                if showNoMatches && !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("No matches. Try a simpler name, or create a custom food.")
                             .foregroundStyle(Color.ffWarning)
                         // Offered in the message, so it is a real
                         // button (audit fix, build 31), not just
                         // words: it opens the custom food editor.
-                        Button("Create a custom food") { creatingCustomFood = true }
-                            .font(.ff(.callout, weight: .semibold))
+                        Button {
+                            creatingCustomFood = true
+                        } label: {
+                            Text("Create a custom food")
+                                .font(.ff(.callout, weight: .semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Create a custom food")
                     }
                 } else if let errorText {
                     Text(errorText).foregroundStyle(Color.ffWarning)
@@ -630,6 +644,7 @@ struct FoodSearchView: View {
                     showNoMatches = false
                     errorText = nil
                     results = []
+                    searching = false
                 }
             }
             .toolbar {
@@ -647,17 +662,32 @@ struct FoodSearchView: View {
     }
 
     private func runSearch() async {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let submitted = query.trimmingCharacters(in: .whitespaces)
+        guard !submitted.isEmpty else {
+            showNoMatches = false
+            errorText = nil
+            results = []
+            searching = false
+            return
+        }
         searching = true
         errorText = nil
         showNoMatches = false
         do {
-            results = try await FoodAPI.search(query: query)
-            if results.isEmpty { showNoMatches = true }
+            let found = try await FoodAPI.search(query: submitted)
+            // The query may have been cleared while the request
+            // was in flight; a late empty result must not put
+            // "No matches" back over the returning Recent list.
+            guard query.trimmingCharacters(in: .whitespaces) == submitted else { return }
+            results = found
+            if found.isEmpty { showNoMatches = true }
         } catch {
+            guard query.trimmingCharacters(in: .whitespaces) == submitted else { return }
             errorText = "Search failed. Check your connection and try again."
         }
-        searching = false
+        if query.trimmingCharacters(in: .whitespaces) == submitted {
+            searching = false
+        }
     }
 }
 
@@ -705,12 +735,15 @@ struct AddFoodView: View {
         let initial = result.servingGrams ?? 100
         initialGrams = initial
         _grams = State(initialValue: initial)
-        // A Recent food carries its last logged serving, not a real
-        // gram weight: it opens in servings ("1"), the only unit
-        // that is true for it.
-        // A food with a known serving size opens at 1 serving, the
-        // way people log packaged food; grams stay one tap away.
-        if Self.isServingOnly(result) || Self.hasServingSize(result) {
+        // A Recent food now carries the last logged gram weight
+        // and true per-100 g nutrients, so it opens in grams on
+        // that portion. A food with a known serving size opens at
+        // 1 serving, the way people log packaged food; grams stay
+        // one tap away.
+        if Self.isRecentLog(result) {
+            _unit = State(initialValue: .grams)
+            _amountText = State(initialValue: "\(Int(initial.rounded()))")
+        } else if Self.hasServingSize(result) {
             _unit = State(initialValue: .servings)
             _amountText = State(initialValue: "1")
         } else {
@@ -729,13 +762,13 @@ struct AddFoodView: View {
 
     /// The units this food can be measured in.
     private var availableUnits: [AmountUnit] {
-        if Self.isServingOnly(result) { return [.servings] }
         if Self.hasServingSize(result) { return [.servings, .grams, .ounces] }
         return [.grams, .ounces]
     }
 
-    /// Built from a past log entry, which keeps no gram weight.
-    private static func isServingOnly(_ result: FoodSearchResult) -> Bool {
+    /// Built from a past log entry. Recent results now carry the
+    /// recovered gram weight of that log.
+    private static func isRecentLog(_ result: FoodSearchResult) -> Bool {
         result.id.hasPrefix("recent:")
     }
 
@@ -827,6 +860,18 @@ struct AddFoodView: View {
         Haptics.tap()
     }
 
+    /// Gram chips stay available even while the editor is in
+    /// servings, so 100 g → 150 g is one tap (two if the Grams
+    /// segment is used first) instead of ten 5 g stepper taps.
+    private func setQuickGrams(_ gramsValue: Double) {
+        unit = .grams
+        grams = clampedGrams(gramsValue)
+        amountText = "\(Int(grams.rounded()))"
+        Haptics.tap()
+    }
+
+    private var gramQuickAmounts: [Int] { [50, 100, 150, 200, 250] }
+
     /// Typing an exact amount works in every unit: the text is
     /// read as the selected unit and converted back to grams.
     /// While the user is typing, their text is left alone — it is
@@ -879,12 +924,34 @@ struct AddFoodView: View {
                         Text(stepperLabel)
                     }
                     .accessibilityLabel("Amount in \(unit.displayName.lowercased())")
-                    if !quickAmounts.isEmpty {
-                        // One-tap common amounts (audit fix, build
+                    if availableUnits.contains(.grams) {
+                        // One-tap gram amounts (audit fix, build
                         // 31): 100 g to 150 g used to take about ten
-                        // taps of the 5 g stepper. A chip sets the
-                        // amount in one tap; the typed field above
-                        // covers any other value in one entry.
+                        // taps of the 5 g stepper. Gram chips stay
+                        // on screen in every unit so 150 g is one
+                        // tap; the typed field above covers any
+                        // other value in one entry.
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(gramQuickAmounts, id: \.self) { gramsValue in
+                                    Button {
+                                        setQuickGrams(Double(gramsValue))
+                                    } label: {
+                                        Text("\(gramsValue) g")
+                                            .font(.ff(.subheadline, weight: .semibold))
+                                            .padding(.horizontal, 14)
+                                            .frame(minHeight: 44)
+                                            .background(Color.ffSurfaceRaised)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Set amount to \(gramsValue) g")
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    if unit == .servings && !quickAmounts.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(quickAmounts, id: \.unitValue) { chip in
@@ -955,7 +1022,7 @@ struct AddFoodView: View {
     /// What one serving is, so the Servings unit is never a
     /// mystery: "1 serving = 30 g (2 tbsp)".
     private var servingNote: String? {
-        if Self.isServingOnly(result) { return result.servingDescription }
+        if Self.isRecentLog(result) { return result.servingDescription }
         guard Self.hasServingSize(result) else { return result.servingDescription }
         let g = "1 serving = \(Int(servingGrams.rounded())) g"
         if let d = result.servingDescription, !d.isEmpty { return "\(g) (\(d))" }
@@ -973,7 +1040,11 @@ struct AddFoodView: View {
         e.dayStart = Calendar.current.startOfDay(for: now)
         e.mealRaw = meal.rawValue
         e.name = result.name
-        e.servings = grams / (result.servingGrams ?? 100)
+        // Store servings as grams/100 so Recent can recover the
+        // exact gram amount later (150 g → 1.5). The editor still
+        // logs in the food's own serving; only this stored field
+        // uses the 100 g basis.
+        e.servings = grams / 100.0
         e.setNutrients(nutrients)
         e.source = result.barcode != nil ? "barcode" : "search"
         e.barcode = result.barcode
