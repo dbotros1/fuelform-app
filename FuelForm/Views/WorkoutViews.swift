@@ -224,17 +224,29 @@ struct WorkoutsView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                // Trailing spacer so the last History row can
+                // scroll fully above the + band on iPhone SE.
+                Color.clear
+                    .frame(height: FFChrome.scrollBottomClearance)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .accessibilityHidden(true)
             }
+            .ffTabScrollClearance()
             // Same fixed band as Today and Food (audit fix,
             // build 31): the + button gets its own band below the
             // list instead of floating over the Insights and
             // History rows, and the last history row always
             // scrolls fully clear of the band and the tab bar.
+            // Extra list inset keeps that last History row
+            // reachable on iPhone SE (375×667).
             FFAddButtonBand {
                 FFFloatingAddButton("Add workout") { showAddWorkout = true }
             }
             }
+            .background(Color.ffBackground)
             .navigationTitle("Workouts")
+            .ffOpaqueTabBar()
             .sheet(isPresented: $showAddWorkout, onDismiss: startPendingAdd) {
                 WorkoutAddSheet(lastSession: lastLiftingSession, templates: templates) { choice in
                     pendingAdd = choice

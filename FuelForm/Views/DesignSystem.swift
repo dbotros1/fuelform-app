@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // FuelForm design tokens. Dark-first: near-black surfaces with a single
 // electric-lime accent. Light mode keeps the same accent on white.
@@ -159,6 +162,45 @@ public struct MacroRing: View {
     }
 }
 
+/// Layout chrome shared by Today, Workouts, and History.
+/// iPhone SE is 375×667: after the status bar, navigation bar,
+/// 49 pt tab bar, and this add-button band, the scroll viewport
+/// is short enough that Eaten / Remaining and the last History
+/// rows sit at the fold. These constants keep the + button and
+/// the tab bar from covering those values.
+enum FFChrome {
+    /// 56 pt + button, 8 pt gap above it, 16 pt pad below it.
+    static let addButtonBandMinHeight: CGFloat = 80
+    /// Extra scroll inset so the last Today card and the last
+    /// Workouts / History row can sit fully above the band.
+    static let scrollBottomClearance: CGFloat = 28
+    /// iPhone SE logical size the clearance math is written for.
+    static let compactPhoneWidth: CGFloat = 375
+    static let compactPhoneHeight: CGFloat = 667
+
+    /// Opaque tab-bar fill. The system default is translucent, so
+    /// calorie figures that rest against the bar wash out.
+    static func applyOpaqueTabBarAppearance() {
+        #if canImport(UIKit) && os(iOS)
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.043, green: 0.043, blue: 0.047, alpha: 1)
+                : UIColor(red: 0.976, green: 0.976, blue: 0.969, alpha: 1)
+        }
+        appearance.shadowColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(white: 1, alpha: 0.12)
+                : UIColor(white: 0, alpha: 0.12)
+        }
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+        UITabBar.appearance().isTranslucent = false
+        #endif
+    }
+}
+
 /// The fixed band under a tab's scrolling content that carries
 /// its add (+) button (audit fix, build 31). The button first
 /// floated as an overlay, then in a safe-area inset; in this
@@ -169,6 +211,9 @@ public struct MacroRing: View {
 /// band in the layout flow below the scroll view, no content
 /// can ever be under the button, and the band ends above the
 /// tab bar, so the last row always scrolls fully clear of both.
+/// The band is tall enough for the 56 pt button plus its pad,
+/// and its fill is opaque so a value resting at the fold on
+/// iPhone SE cannot show through the button or the tab bar.
 struct FFAddButtonBand<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -177,6 +222,9 @@ struct FFAddButtonBand<Content: View>: View {
             Spacer()
             content
         }
+        .padding(.top, FFSpacing.sm)
+        .frame(minHeight: FFChrome.addButtonBandMinHeight, alignment: .bottom)
+        .frame(maxWidth: .infinity)
         .background(Color.ffBackground)
     }
 }
@@ -186,6 +234,21 @@ public extension View {
         self
             .background(Color.ffBackground.ignoresSafeArea())
             .foregroundStyle(Color.ffTextPrimary)
+    }
+
+    /// Bottom inset for a tab scroll view so the last row can
+    /// travel fully clear of `FFAddButtonBand` on iPhone SE.
+    func ffTabScrollClearance() -> some View {
+        self
+            .contentMargins(.bottom, FFChrome.scrollBottomClearance, for: .scrollContent)
+    }
+
+    /// Solid tab bar so numbers never wash out through the bar.
+    func ffOpaqueTabBar() -> some View {
+        self
+            .toolbarBackground(Color.ffBackground, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
+            .onAppear { FFChrome.applyOpaqueTabBarAppearance() }
     }
 }
 
