@@ -5,7 +5,8 @@ import SwiftUI
 /// published documents), so both screens work offline with no
 /// hosting dependency and no network fetch — App Review and users
 /// without a connection see exactly the same words.
-enum LegalDocument: CaseIterable {
+enum LegalDocument: CaseIterable, Identifiable {
+    var id: Self { self }
     case privacyPolicy
     case termsOfUse
 

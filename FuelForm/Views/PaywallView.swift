@@ -22,6 +22,7 @@ struct PaywallView: View {
     /// Shown as a calm inline line under the subscribe button; the
     /// purchase is never started in those cases.
     @State private var authMessage: String?
+    @State private var legalDocument: LegalDocument? = nil
     /// The header flame is a display icon; it keeps its design size
     /// and scales with Dynamic Type relative to title2 (A29).
     /// Compact so plans, the trial CTA, and Restore fit on iPhone SE.
@@ -74,6 +75,16 @@ struct PaywallView: View {
             .task {
                 if entitlements.products.isEmpty {
                     await entitlements.loadProducts()
+                }
+            }
+            .sheet(item: $legalDocument) { document in
+                NavigationStack {
+                    LegalDocumentView(document: document)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { legalDocument = nil }
+                            }
+                        }
                 }
             }
         }
@@ -334,7 +345,35 @@ struct PaywallView: View {
                     .frame(maxWidth: .infinity)
             }
 
+            if let product = selectedProduct, let subscription = product.subscription {
+                Text(LegalNotices.autoRenewalDisclosure(
+                    price: product.displayPrice,
+                    periodLabel: ProTerms.periodLabel(
+                        unit: Self.unitName(subscription.subscriptionPeriod.unit),
+                        value: subscription.subscriptionPeriod.value),
+                    trialDays: trialDays(for: product)))
+                    .font(.ff(.caption))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+
             Text("Payment is charged to your Apple account. Subscriptions are governed by Apple's standard terms (apple.com/legal/internet-services/itunes/dev/stdeula).")
+                .font(.ff(.caption))
+                .foregroundStyle(Color.ffTextSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+
+            HStack(spacing: 20) {
+                Button("Privacy Policy") { legalDocument = .privacyPolicy }
+                    .accessibilityIdentifier("paywall.privacyLink")
+                Button("Terms of Use") { legalDocument = .termsOfUse }
+                    .accessibilityIdentifier("paywall.termsLink")
+            }
+            .font(.ff(.footnote, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 44)
+
+            Text(LegalNotices.nonAffiliation)
                 .font(.ff(.caption))
                 .foregroundStyle(Color.ffTextSecondary)
                 .multilineTextAlignment(.center)

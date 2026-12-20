@@ -438,6 +438,11 @@ struct OnboardingView: View {
                         .foregroundStyle(Color.ffTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Text(LegalNotices.medicalDisclaimer)
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("onboarding.medicalDisclaimer")
                 if !HKHealthStore.isHealthDataAvailable() {
                     Text("Apple Health is not available on this device, so this step is skipped. FuelForm still works fully without it.")
                         .font(.ff(.subheadline))

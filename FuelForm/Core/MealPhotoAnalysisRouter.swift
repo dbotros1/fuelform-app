@@ -2,7 +2,7 @@ import Foundation
 
 /// Positioning line used across onboarding and the paywall.
 public enum FuelFormPositioning {
-    public static let tagline = "The True Deficit App for WHOOP & Apple Watch"
+    public static let tagline = "The True Deficit App — Works with WHOOP & Apple Watch"
     public static let detail = "Your true daily deficit, with WHOOP and Apple Watch calories counted once."
 }
 
@@ -87,5 +87,28 @@ public enum MealPhotoAnalysisRouter {
             }
         }
         return await onDevice(imageData)
+    }
+}
+
+/// Plain legal notices shown in the app. Kept in one place so the
+/// paywall, Settings, and onboarding always show the same words.
+public enum LegalNotices {
+    public static let nonAffiliation = "FuelForm is an independent app and is not affiliated with, sponsored by, or endorsed by WHOOP, Inc. or Apple Inc."
+
+    public static let medicalDisclaimer = "For informational and fitness tracking purposes only — not medical advice. Consult a healthcare professional before making diet or exercise changes."
+
+    /// Apple auto-renewal disclosure (App Review Guideline 3.1.2).
+    /// Price and period come from the StoreKit product, so the text
+    /// always matches the price the user is charged.
+    public static func autoRenewalDisclosure(
+        price: String, periodLabel: String, trialDays: Int?
+    ) -> String {
+        let lead: String
+        if let trialDays, trialDays > 0 {
+            lead = "\(trialDays)-day free trial, then \(price) per \(periodLabel)."
+        } else {
+            lead = "\(price) per \(periodLabel)."
+        }
+        return "\(lead) Payment is charged to your Apple ID account at confirmation of purchase. The subscription automatically renews unless it is canceled at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple ID Account Settings."
     }
 }

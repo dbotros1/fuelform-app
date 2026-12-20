@@ -380,3 +380,92 @@ final class StrategicUpgradeAcceptanceTests: XCTestCase {
         XCTAssertEqual(noProvider, onDevice)
     }
 }
+
+
+final class LegalSafeguardAcceptanceTests: XCTestCase {
+
+    private func repoRoot() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private func source(_ rel: String) throws -> String {
+        try String(contentsOf: repoRoot().appendingPathComponent(rel), encoding: .utf8)
+    }
+
+    static let nonAffiliation = "FuelForm is an independent app and is not affiliated with, sponsored by, or endorsed by WHOOP, Inc. or Apple Inc."
+    static let medical = "For informational and fitness tracking purposes only — not medical advice. Consult a healthcare professional before making diet or exercise changes."
+
+    // MARK: - 1. Trademark-safe wording + non-affiliation notice
+
+    func testPositioningUsesWorksWithWording() {
+        XCTAssertEqual(FuelFormPositioning.tagline, "The True Deficit App — Works with WHOOP & Apple Watch")
+        XCTAssertTrue(FuelFormPositioning.tagline.contains("Works with WHOOP & Apple Watch"))
+    }
+
+    func testNonAffiliationNoticeTextAndPlacement() throws {
+        XCTAssertEqual(LegalNotices.nonAffiliation, Self.nonAffiliation)
+        XCTAssertTrue(try source("FuelForm/Views/PaywallView.swift").contains("LegalNotices.nonAffiliation"))
+        XCTAssertTrue(try source("FuelForm/Views/ProfileViews.swift").contains("LegalNotices.nonAffiliation"))
+        XCTAssertTrue(try source("FuelForm/TermsOfUse.md").contains(Self.nonAffiliation))
+    }
+
+    // MARK: - 2. Medical disclaimer
+
+    func testMedicalDisclaimerTextAndPlacement() throws {
+        XCTAssertEqual(LegalNotices.medicalDisclaimer, Self.medical)
+        let onboarding = try source("FuelForm/Views/OnboardingView.swift")
+        let profile = try source("FuelForm/Views/ProfileViews.swift")
+        XCTAssertTrue(onboarding.contains("LegalNotices.medicalDisclaimer")
+                      || profile.contains("LegalNotices.medicalDisclaimer"),
+                      "Medical disclaimer must be visible in Onboarding or Settings")
+        XCTAssertTrue(profile.contains("LegalNotices.medicalDisclaimer"))
+        XCTAssertTrue(try source("FuelForm/TermsOfUse.md").contains(Self.medical))
+    }
+
+    // MARK: - 3. Auto-renewal disclosure + legal links
+
+    func testAutoRenewalDisclosureCoversAppleRequirements() {
+        let monthly = LegalNotices.autoRenewalDisclosure(
+            price: "$5.99", periodLabel: "month", trialDays: 14)
+        XCTAssertEqual(monthly,
+            "14-day free trial, then $5.99 per month. Payment is charged to your Apple ID account at confirmation of purchase. The subscription automatically renews unless it is canceled at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple ID Account Settings.")
+        let yearly = LegalNotices.autoRenewalDisclosure(
+            price: "$49.99", periodLabel: "year", trialDays: 14)
+        XCTAssertTrue(yearly.contains("14-day free trial, then $49.99 per year."))
+        XCTAssertTrue(yearly.contains("canceled at least 24 hours before the end of the current period"))
+        XCTAssertTrue(yearly.contains("Apple ID Account Settings"))
+        let noTrial = LegalNotices.autoRenewalDisclosure(
+            price: "$5.99", periodLabel: "month", trialDays: nil)
+        XCTAssertTrue(noTrial.hasPrefix("$5.99 per month."))
+        XCTAssertFalse(noTrial.contains("free trial"))
+    }
+
+    func testPaywallShowsAutoRenewalDisclosureAndLegalLinks() throws {
+        let paywall = try source("FuelForm/Views/PaywallView.swift")
+        XCTAssertTrue(paywall.contains("LegalNotices.autoRenewalDisclosure("))
+        XCTAssertTrue(paywall.contains("legalDocument = .privacyPolicy"))
+        XCTAssertTrue(paywall.contains("legalDocument = .termsOfUse"))
+        XCTAssertTrue(paywall.contains("LegalDocumentView(document: document)"))
+    }
+
+    func testSettingsStillLinksPrivacyAndTerms() throws {
+        let profile = try source("FuelForm/Views/ProfileViews.swift")
+        XCTAssertTrue(profile.contains("LegalDocumentView(document: .privacyPolicy)"))
+        XCTAssertTrue(profile.contains("LegalDocumentView(document: .termsOfUse)"))
+    }
+
+    // MARK: - Existing strings and copy rules preserved
+
+    func testExistingHeadlineStringsUnchangedAndLegalCopyIsPlain() throws {
+        XCTAssertTrue(try source("FuelForm/Views/OnboardingView.swift").contains("Text(\"Know your deficit.\")"))
+        XCTAssertTrue(try source("FuelForm/Views/PaywallView.swift").contains("Text(\"Know your true deficit.\")"))
+        for copy in [LegalNotices.nonAffiliation, LegalNotices.medicalDisclaimer,
+                     LegalNotices.autoRenewalDisclosure(price: "$5.99", periodLabel: "month", trialDays: 14),
+                     FuelFormPositioning.tagline] {
+            XCTAssertFalse(copy.contains("!"), copy)
+            XCTAssertFalse(copy.unicodeScalars.contains { $0.properties.isEmojiPresentation }, copy)
+        }
+    }
+}

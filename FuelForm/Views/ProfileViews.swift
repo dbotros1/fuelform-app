@@ -180,6 +180,14 @@ struct ProfileView: View {
                             Label("Help and Feedback", systemImage: "questionmark.circle.fill")
                         }
                         .accessibilityIdentifier("profile.helpRow")
+                        Text(LegalNotices.medicalDisclaimer)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                            .accessibilityIdentifier("profile.medicalDisclaimer")
+                        Text(LegalNotices.nonAffiliation)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                            .accessibilityIdentifier("profile.nonAffiliation")
                     }
                     Section {
                         Button {

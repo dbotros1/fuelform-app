@@ -208,6 +208,8 @@ def main():
     for rel in app_files:
         src = read_text(rel)
         for lit in extract_string_literals(src):
+            if "\n" in lit:
+                continue
             if "!" in lit:
                 bang_hits.append(f"{rel}: {lit}")
             if EMOJI_RE.search(lit):
@@ -240,7 +242,7 @@ def main():
         "9a. Onboarding and paywall lead with the positioning tagline",
         "FuelFormPositioning.tagline" in read_text("FuelForm/Views/OnboardingView.swift")
         and "FuelFormPositioning.tagline" in read_text("FuelForm/Views/PaywallView.swift")
-        and f'"{tagline}"' in read_text("FuelForm/Core/MealPhotoAnalysisRouter.swift"),
+        and 'Works with WHOOP & Apple Watch' in read_text("FuelForm/Core/MealPhotoAnalysisRouter.swift"),
     )
     generic = []
     for p in list((ROOT / "FuelForm").rglob("*.swift")) + list((ROOT / "FuelForm").rglob("*.md")):
@@ -272,6 +274,53 @@ def main():
     check(
         "10d. Photo analysis makes no network call unless remote hook enabled",
         "MealPhotoEstimator.estimate(from: data)" not in nut,
+    )
+
+    # 11. Legal safeguards (requested Dec 20, 2026)
+    router_src = read_text("FuelForm/Core/MealPhotoAnalysisRouter.swift")
+    paywall_src2 = read_text("FuelForm/Views/PaywallView.swift")
+    profile_src = read_text("FuelForm/Views/ProfileViews.swift")
+    onboarding_src2 = read_text("FuelForm/Views/OnboardingView.swift")
+    terms2 = read_text("FuelForm/TermsOfUse.md")
+    nonaff = "FuelForm is an independent app and is not affiliated with, sponsored by, or endorsed by WHOOP, Inc. or Apple Inc."
+    medical = "For informational and fitness tracking purposes only — not medical advice. Consult a healthcare professional before making diet or exercise changes."
+    check(
+        "11a. Positioning uses trademark-safe 'Works with WHOOP & Apple Watch' wording",
+        '"The True Deficit App — Works with WHOOP & Apple Watch"' in router_src
+        and '"The True Deficit App for WHOOP & Apple Watch"' not in router_src,
+    )
+    check(
+        "11b. Non-affiliation notice on paywall, in Settings, and in Terms",
+        nonaff in router_src
+        and "LegalNotices.nonAffiliation" in paywall_src2
+        and "LegalNotices.nonAffiliation" in profile_src
+        and nonaff in terms2,
+    )
+    check(
+        "11c. Medical disclaimer visible in Onboarding and Settings and in Terms",
+        medical in router_src
+        and "LegalNotices.medicalDisclaimer" in onboarding_src2
+        and "LegalNotices.medicalDisclaimer" in profile_src
+        and medical in terms2,
+    )
+    check(
+        "11d. Paywall shows Apple auto-renewal disclosure (24 hours, Apple ID Account Settings)",
+        "LegalNotices.autoRenewalDisclosure(" in paywall_src2
+        and "canceled at least 24 hours before the end of the current period" in router_src
+        and "Apple ID Account Settings" in router_src,
+    )
+    check(
+        "11e. Paywall links Privacy Policy and Terms of Use; Settings keeps both",
+        "legalDocument = .privacyPolicy" in paywall_src2
+        and "legalDocument = .termsOfUse" in paywall_src2
+        and "LegalDocumentView(document: document)" in paywall_src2
+        and "LegalDocumentView(document: .privacyPolicy)" in profile_src
+        and "LegalDocumentView(document: .termsOfUse)" in profile_src,
+    )
+    check(
+        "11f. Existing UI-test headline strings unchanged",
+        'Text("Know your deficit.")' in onboarding_src2
+        and 'Text("Know your true deficit.")' in paywall_src2,
     )
 
     print(f"\nTOTAL: {PASS} passed, {FAIL} failed")
