@@ -239,9 +239,7 @@ struct QuickLogSheet: View {
                     Button("Search foods") { target = .search }
                     Button("Scan barcode") { target = .scanner }
                     Button("Quick add") { target = .quickAdd }
-                    if scope == .food {
-                        Button("Log by photo") { target = .photo }
-                    }
+                    Button("Log by photo") { target = .photo }
                 }
                 if scope == .food {
                     Section("Drinks") {

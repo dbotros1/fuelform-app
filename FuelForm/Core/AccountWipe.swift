@@ -32,6 +32,7 @@ enum AccountWipe {
         standard.removeObject(forKey: "ff.health.requested")
         standard.removeObject(forKey: "ff.whoop.dataSource")
         standard.removeObject(forKey: "ff.paywall.postOnboardingShown")
+        FunnelCounter.shared.reset()
         standard.removeObject(forKey: ExerciseDatabase.customKey)
         ExerciseDatabase.shared.reloadCustom()
         // Scheduled reminders and the widget snapshot are user data

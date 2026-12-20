@@ -220,3 +220,44 @@ public enum ProTerms {
         }
     }
 }
+
+
+// MARK: - Profit-round paywall and navigation rules
+
+/// Ensures the paywall never appears at the door: a brand-new user
+/// logs their first meal and sees their first deficit number before
+/// any value-moment upgrade prompt appears.
+public enum ValueMomentPaywallGate {
+    public static func shouldShowValuePrompt(
+        hasLoggedFirstMeal: Bool,
+        hasDeficitNumber: Bool,
+        isPro: Bool
+    ) -> Bool {
+        !isPro && hasLoggedFirstMeal && hasDeficitNumber
+    }
+}
+
+/// Presentation contract for the FuelForm Pro paywall:
+/// leads with the 14-day free trial and marks Yearly as Best value.
+public enum PaywallPresentationSpec {
+    public static let defaultProductID = EntitlementResolver.yearlyProductID
+    public static let yearlyBadgeText = "Best value"
+
+    public static func trialLeadLine(trialDays: Int?) -> String {
+        let days = (trialDays ?? 14) > 0 ? (trialDays ?? 14) : 14
+        return "Start with a \(days)-day free trial. Cancel anytime."
+    }
+
+    public static func trialCTATitle(trialDays: Int?) -> String {
+        if let days = trialDays, days > 0 {
+            return "Start free trial"
+        }
+        return "Subscribe"
+    }
+}
+
+/// Navigation contract for Today screen shortcuts.
+public enum TodayNavigationContract {
+    /// Connecting WHOOP is reachable in 1 tap from Today (<= 2 taps).
+    public static let whoopTapDepthFromToday: Int = 1
+}

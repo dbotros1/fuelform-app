@@ -15,7 +15,7 @@ import LocalAuthentication
 struct PaywallView: View {
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedProductID: String = EntitlementResolver.yearlyProductID
+    @State private var selectedProductID: String = PaywallPresentationSpec.defaultProductID
     @State private var purchasing = false
     /// Set when the pre-purchase identity check stops a purchase
     /// (cancelled, not confirmed, or unavailable on this device).
@@ -90,6 +90,11 @@ struct PaywallView: View {
                 Text("Know your true deficit.")
                     .font(.ff(.title2, weight: .bold))
             }
+            Text(PaywallPresentationSpec.trialLeadLine(
+                trialDays: selectedProduct.flatMap { trialDays(for: $0) }
+            ))
+            .font(.ff(.subheadline))
+            .foregroundStyle(Color.ffTextSecondary)
             Text("FuelForm Pro connects WHOOP, reconciles every calorie source, and adapts your targets from your real trend.")
                 .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
@@ -196,9 +201,20 @@ struct PaywallView: View {
                     .font(.ff(.title2))
                     .foregroundStyle(selected ? Color.ffAccent : Color.ffTextSecondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isYearly ? "Yearly" : "Monthly")
-                        .font(.ff(.headline))
-                        .foregroundStyle(Color.ffTextPrimary)
+                    HStack(spacing: 6) {
+                        Text(isYearly ? "Yearly" : "Monthly")
+                            .font(.ff(.headline))
+                            .foregroundStyle(Color.ffTextPrimary)
+                        if isYearly {
+                            Text(PaywallPresentationSpec.yearlyBadgeText)
+                                .font(.ff(.caption, weight: .semibold))
+                                .foregroundStyle(Color.black)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.ffAccent)
+                                .clipShape(Capsule())
+                        }
+                    }
                     Text(planSubtitle(product))
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)

@@ -18,6 +18,7 @@ struct TodayView: View {
     @State private var reality: RealityCheck? = nil
     @State private var insights: [AppState.Insight] = []
     @State private var showSources = false
+    @State private var showPhotoLog = false
     @State private var showQuickLog = false
     @ObservedObject private var entitlements = EntitlementManager.shared
 
@@ -67,10 +68,23 @@ struct TodayView: View {
                         }
                         deficitHero(profile: profile)
                         eatenBurnedRow(profile: profile)
+                        if !hasLoggedAnyMeal {
+                            firstMealPromptCard
+                        }
+                        if !appState.whoopConnected {
+                            whoopConnectCard(profile: profile)
+                        }
                         morningCard(profile: profile)
                         proteinCard(profile: profile)
                         waterCard()
                         workoutsCard()
+                        if ValueMomentPaywallGate.shouldShowValuePrompt(
+                            hasLoggedFirstMeal: hasLoggedAnyMeal,
+                            hasDeficitNumber: burn != nil,
+                            isPro: entitlements.isPro
+                        ) {
+                            valueMomentProCard
+                        }
                         progressLink()
                     }
                 }
@@ -130,6 +144,9 @@ struct TodayView: View {
                     SourcesView(profile: profile, burn: burn,
                                 currentWeightKg: currentWeightKg)
                 }
+            }
+            .sheet(isPresented: $showPhotoLog) {
+                PhotoLogView()
             }
             .refreshable { await refresh() }
             .task {
@@ -249,6 +266,84 @@ struct TodayView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var hasLoggedAnyMeal: Bool {
+        allFood.contains { !$0.isWaterOnly }
+    }
+
+    private var firstMealPromptCard: some View {
+        FFCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Log your first meal")
+                    .font(.ff(.headline))
+                Text("Take a meal photo to estimate calories and see your first deficit right away.")
+                    .font(.ff(.subheadline))
+                    .foregroundStyle(Color.ffTextSecondary)
+                FFPrimaryButton(title: "Log by photo") {
+                    showPhotoLog = true
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func whoopConnectCard(profile: UserProfile) -> some View {
+        NavigationLink {
+            WhoopConnectView(profile: profile)
+        } label: {
+            FFCard {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.ff(.title3))
+                        .foregroundStyle(Color.ffAccent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Connect WHOOP")
+                            .font(.ff(.headline))
+                            .foregroundStyle(Color.ffTextPrimary)
+                        Text("Sync daily burn for your true deficit.")
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.ff(.footnote, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("today.connectWhoop")
+        .accessibilityLabel("Connect WHOOP")
+    }
+
+    private var valueMomentProCard: some View {
+        Button {
+            Analytics.track(.paywallViewed(source: "todayValue"))
+            entitlements.presentPaywall()
+        } label: {
+            FFCard {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Unlock your true deficit")
+                            .font(.ff(.headline))
+                            .foregroundStyle(Color.ffTextPrimary)
+                        Text("Connect WHOOP and see reconciled calorie sources with a 14-day free trial.")
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.ff(.footnote, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Unlock your true deficit")
     }
 
     private func morningCard(profile: UserProfile) -> some View {

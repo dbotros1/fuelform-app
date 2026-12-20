@@ -1896,6 +1896,9 @@ struct PhotoLogView: View {
     @State private var description = ""
     @FocusState private var descriptionFocused: Bool
     @State private var items: [ParsedFoodItem] = []
+    @State private var photoItems: [PhotoMealEstimateItem] = []
+    @State private var estimatingPhoto = false
+    @State private var photoEstimateNote: String? = nil
     @State private var meal: MealType = .forTime()
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
@@ -1913,7 +1916,7 @@ struct PhotoLogView: View {
     /// discard confirmation).
     private var hasUnsavedInput: Bool {
         !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !items.isEmpty || photoItem != nil || cameraPhoto != nil
+            || !items.isEmpty || !photoItems.isEmpty || photoItem != nil || cameraPhoto != nil
     }
 
     var body: some View {
@@ -1939,9 +1942,54 @@ struct PhotoLogView: View {
                         Label(photoItem == nil ? "Choose a photo" : "Photo attached",
                               systemImage: "photo")
                     }
-                    Text("FuelForm does not guess from the photo. Describe the meal below; the estimate comes from your words and you can edit every number before saving.")
+                    Text("Take or choose a meal photo to estimate foods and calories on device. Adjust grams before saving.")
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
+                    if estimatingPhoto {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Estimating meal")
+                                .font(.ff(.subheadline))
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    } else if let photoEstimateNote {
+                        Text(photoEstimateNote)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+                if !photoItems.isEmpty {
+                    Section("Photo estimate — adjust grams") {
+                        ForEach(photoItems.indices, id: \.self) { i in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(photoItems[i].name)
+                                        .font(.ff(.headline))
+                                    Spacer()
+                                    Text("\(photoItems[i].nutrients.calories.ffRounded) kcal")
+                                        .font(.ff(.subheadline, weight: .semibold))
+                                    Button("Remove") {
+                                        let doomedID = photoItems[i].id
+                                        photoItems.removeAll { $0.id == doomedID }
+                                    }
+                                    .font(.ff(.footnote, weight: .semibold))
+                                }
+                                Stepper(value: $photoItems[i].grams, in: 5...1500, step: 10) {
+                                    Text("\(Int(photoItems[i].grams.rounded())) g")
+                                        .font(.ff(.subheadline))
+                                }
+                                .accessibilityLabel("Amount in grams")
+                                Text("P \(photoItems[i].nutrients.protein.ffRounded) g · C \(photoItems[i].nutrients.carbs.ffRounded) g · F \(photoItems[i].nutrients.fat.ffRounded) g")
+                                    .font(.ff(.footnote))
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                        }
+                        if let saveError {
+                            Text(saveError).foregroundStyle(Color.ffWarning)
+                        }
+                        Button("Save meal") { savePhotoEstimate() }
+                            .font(.ff(.headline))
+                    }
                 }
                 Section("Describe the meal") {
                     TextField("grilled chicken sandwich and fries", text: $description, axis: .vertical)
@@ -2015,13 +2063,21 @@ struct PhotoLogView: View {
                 Text("Your description and edits will be lost.")
             }
             .interactiveDismissDisabled(hasUnsavedInput)
-            // After the shot, put the cursor in the description so the
-            // next step is typing what is on the plate.
-            .sheet(isPresented: $showCamera, onDismiss: {
-                if cameraPhoto != nil && description.isEmpty { descriptionFocused = true }
-            }) {
-                CameraImagePicker { data in cameraPhoto = data }
-                    .ignoresSafeArea()
+            .onChange(of: photoItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        cameraPhoto = data
+                        await runPhotoEstimate(data)
+                    }
+                }
+            }
+            .sheet(isPresented: $showCamera) {
+                CameraImagePicker { data in
+                    cameraPhoto = data
+                    Task { await runPhotoEstimate(data) }
+                }
+                .ignoresSafeArea()
             }
         }
     }
@@ -2035,6 +2091,35 @@ struct PhotoLogView: View {
             Text("g").foregroundStyle(Color.ffTextSecondary)
         }
         .font(.ff(.footnote))
+    }
+
+    @MainActor
+    private func runPhotoEstimate(_ data: Data) async {
+        estimatingPhoto = true
+        photoEstimateNote = nil
+        let estimated = await MealPhotoEstimator.estimate(from: data)
+        photoItems = estimated
+        estimatingPhoto = false
+        if estimated.isEmpty {
+            photoEstimateNote = "No foods recognized from this photo. Describe the meal below to estimate."
+        }
+    }
+
+    private func savePhotoEstimate() {
+        let valid = photoItems.filter { $0.grams > 0 && $0.nutrients.calories > 0 }
+        guard !valid.isEmpty else {
+            saveError = "Keep at least one food above 0 g before saving."
+            return
+        }
+        saveError = nil
+        let now = ffLogTimestamp(logDay)
+        for item in valid {
+            context.insert(item.makeFoodEntry(meal: meal, date: now))
+        }
+        try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
+        Haptics.success()
+        dismiss()
     }
 
     private func save() {
