@@ -90,6 +90,11 @@ struct PaywallView: View {
                 Text("Know your true deficit.")
                     .font(.ff(.title2, weight: .bold))
             }
+            Text(FuelFormPositioning.tagline)
+                .font(.ff(.subheadline, weight: .semibold))
+            Text(FuelFormPositioning.detail)
+                .font(.ff(.footnote))
+                .foregroundStyle(Color.ffTextSecondary)
             Text(PaywallPresentationSpec.trialLeadLine(
                 trialDays: selectedProduct.flatMap { trialDays(for: $0) }
             ))

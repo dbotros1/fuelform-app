@@ -76,7 +76,7 @@ struct NutritionView: View {
                     FFActionRow("Quick add", "Type calories", "square.and.pencil") {
                         showQuickAdd = true
                     }
-                    FFActionRow("Log by photo", "Describe the meal", "camera.fill") {
+                    FFActionRow("Log by photo", MealPhotoCopy.actionSubtitle, "camera.fill") {
                         showPhotoLog = true
                     }
                 }
@@ -1942,7 +1942,7 @@ struct PhotoLogView: View {
                         Label(photoItem == nil ? "Choose a photo" : "Photo attached",
                               systemImage: "photo")
                     }
-                    Text("Take or choose a meal photo to estimate foods and calories on device. Adjust grams before saving.")
+                    Text(MealPhotoCopy.onDeviceEstimate)
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
                     if estimatingPhoto {
@@ -2097,7 +2097,10 @@ struct PhotoLogView: View {
     private func runPhotoEstimate(_ data: Data) async {
         estimatingPhoto = true
         photoEstimateNote = nil
-        let estimated = await MealPhotoEstimator.estimate(from: data)
+        let estimated = await MealPhotoAnalysisRouter.analyze(
+            imageData: data,
+            isProOrTrial: EntitlementManager.shared.isPro
+        )
         photoItems = estimated
         estimatingPhoto = false
         if estimated.isEmpty {

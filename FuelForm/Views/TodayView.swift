@@ -302,7 +302,7 @@ struct TodayView: View {
                         Text("Connect WHOOP")
                             .font(.ff(.headline))
                             .foregroundStyle(Color.ffTextPrimary)
-                        Text("Sync daily burn for your true deficit.")
+                        Text("Count WHOOP and Apple Watch burn once.")
                             .font(.ff(.footnote))
                             .foregroundStyle(Color.ffTextSecondary)
                     }

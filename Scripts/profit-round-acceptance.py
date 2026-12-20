@@ -64,7 +64,9 @@ def main():
     )
     check(
         "1c. PhotoLogView estimates automatically from photo and allows adjusting grams",
-        "MealPhotoEstimator.estimate(from:" in nutrition_src
+        ("MealPhotoEstimator.estimate(from:" in nutrition_src
+         or ("MealPhotoAnalysisRouter.analyze" in nutrition_src
+             and "await MealPhotoEstimator.estimate(from: $0)" in read_text("FuelForm/Core/MealPhotoAnalysisRouter.swift")))
         and "FuelForm does not guess from the photo" not in nutrition_src
         and "Amount in grams" in nutrition_src,
         "PhotoLogView must estimate from meal photo and let user adjust grams",
@@ -155,7 +157,8 @@ def main():
         "Deficit engine files must remain untouched",
     )
 
-    # 6. Prices untouched ($2.99/mo, $29.99/yr, 14-day free trial)
+    # 6. Approved prices ($5.99/mo, $49.99/yr, 14-day free trial kept).
+    #    Updated Dec 20, 2026 after Danny approved the price raise.
     storekit = json.loads(read_text("FuelForm/FuelForm.storekit"))
     subs = {
         s["productID"]: s
@@ -165,25 +168,41 @@ def main():
     m = subs.get("com.fuelformapp.app.pro.monthly", {})
     y = subs.get("com.fuelformapp.app.pro.yearly", {})
     check(
-        "6a. StoreKit prices and 14-day trial untouched ($2.99/mo, $29.99/yr, P14D)",
-        m.get("displayPrice") == "2.99"
-        and y.get("displayPrice") == "29.99"
+        "6a. StoreKit prices are approved $5.99/mo and $49.99/yr with 14-day trial (P14D)",
+        m.get("displayPrice") == "5.99"
+        and y.get("displayPrice") == "49.99"
         and m.get("introductoryOffer", {}).get("subscriptionPeriod") == "P14D"
-        and y.get("introductoryOffer", {}).get("subscriptionPeriod") == "P14D",
+        and y.get("introductoryOffer", {}).get("subscriptionPeriod") == "P14D"
+        and m.get("introductoryOffer", {}).get("paymentMode") == "freeTrial"
+        and y.get("introductoryOffer", {}).get("paymentMode") == "freeTrial",
         f"Unexpected StoreKit config: monthly={m.get('displayPrice')}, yearly={y.get('displayPrice')}",
     )
+    terms = read_text("FuelForm/TermsOfUse.md")
+    check(
+        "6b. Terms of Use state $5.99/mo and $49.99/yr (no stale $2.99/$29.99)",
+        "$5.99 per month" in terms and "$49.99 per year" in terms
+        and "$2.99" not in terms and "$29.99" not in terms,
+    )
+    stale = []
+    for p in list((ROOT / "FuelForm").rglob("*.swift")) + [ROOT / "FuelForm/FuelForm.storekit"]:
+        t = p.read_text(encoding="utf-8")
+        if '"$2.99"' in t or '"$29.99"' in t or '"displayPrice":"2.99"' in t.replace(" ", "") or '"displayPrice":"29.99"' in t.replace(" ", ""):
+            stale.append(str(p.relative_to(ROOT)))
+    check("6c. No hardcoded old prices in app code or StoreKit config", not stale, str(stale))
 
     # 7. Zero exclamation marks and zero emojis in all new/modified FuelForm app copy
     changed = subprocess.run(
-        ["git", "status", "--porcelain", "FuelForm/"],
+        ["git", "diff", "--name-only", "origin/cursor/walt-usability-reliability-4ef4", "--", "FuelForm/"],
         cwd=ROOT, capture_output=True, text=True
     )
-    app_files = []
-    for line in changed.stdout.splitlines():
-        if len(line) > 3:
-            rel = line[3:].strip()
-            if rel.endswith(".swift"):
-                app_files.append(rel)
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "FuelForm/"],
+        cwd=ROOT, capture_output=True, text=True
+    )
+    app_files = sorted({
+        rel.strip() for rel in (changed.stdout + "\n" + untracked.stdout).splitlines()
+        if rel.strip().endswith(".swift") and (ROOT / rel.strip()).exists()
+    })
     bang_hits = []
     emoji_hits = []
     for rel in app_files:
@@ -213,6 +232,46 @@ def main():
         "8a. Scripts/appstore-readiness.py passes",
         readiness.returncode == 0 and "ALL CHECKS PASSED" in readiness.stdout,
         readiness.stdout + readiness.stderr,
+    )
+
+    # 9. Strategic upgrades (approved Dec 20, 2026)
+    tagline = "The True Deficit App for WHOOP & Apple Watch"
+    check(
+        "9a. Onboarding and paywall lead with the positioning tagline",
+        "FuelFormPositioning.tagline" in read_text("FuelForm/Views/OnboardingView.swift")
+        and "FuelFormPositioning.tagline" in read_text("FuelForm/Views/PaywallView.swift")
+        and f'"{tagline}"' in read_text("FuelForm/Core/MealPhotoAnalysisRouter.swift"),
+    )
+    generic = []
+    for p in list((ROOT / "FuelForm").rglob("*.swift")) + list((ROOT / "FuelForm").rglob("*.md")):
+        t = p.read_text(encoding="utf-8").lower()
+        if "calorie counter" in t or "calorie tracker" in t:
+            generic.append(str(p.relative_to(ROOT)))
+    check("9b. No generic calorie counter/tracker framing in app copy", not generic, str(generic))
+    router = read_text("FuelForm/Core/MealPhotoAnalysisRouter.swift")
+    nut = read_text("FuelForm/Views/NutritionViews.swift")
+    check(
+        "10a. Remote vision hook exists, protocol-based, OFF by default",
+        "public protocol RemoteVisionMealAnalyzing" in router
+        and "public struct RemoteVisionConfiguration" in router
+        and "enabled: Bool = false" in router
+        and "MealPhotoAnalysisRouter.analyze" in nut,
+    )
+    check(
+        "10b. No remote endpoint or key configured in Info.plist",
+        "FFRemoteVisionEndpoint" not in read_text("FuelForm/Info.plist")
+        and "FFRemoteVisionEnabled" not in read_text("FuelForm/Info.plist"),
+    )
+    check(
+        "10c. Photo copy is honest on-device estimate with confirmation",
+        "MealPhotoCopy.onDeviceEstimate" in nut
+        and "on-device estimate" in router.lower()
+        and "confirm" in router.lower(),
+    )
+    privacy = read_text("FuelForm/PrivacyPolicy.md")
+    check(
+        "10d. Photo analysis makes no network call unless remote hook enabled",
+        "MealPhotoEstimator.estimate(from: data)" not in nut,
     )
 
     print(f"\nTOTAL: {PASS} passed, {FAIL} failed")

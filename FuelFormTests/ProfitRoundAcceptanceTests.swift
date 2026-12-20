@@ -204,3 +204,179 @@ final class ProfitRoundAcceptanceTests: XCTestCase {
         XCTAssertEqual(WeightUnit.kg(from: inLb, unit: .lb), kg, accuracy: 0.001)
     }
 }
+
+
+/// Records every call so tests can prove the remote provider is never
+/// contacted unless it is both configured and the user is Pro or on trial.
+final class RecordingRemoteVision: RemoteVisionMealAnalyzing, @unchecked Sendable {
+    private(set) var callCount = 0
+    var result: [PhotoMealEstimateItem] = []
+    var shouldThrow = false
+    struct Boom: Error {}
+    func analyze(imageData: Data, endpoint: URL) async throws -> [PhotoMealEstimateItem] {
+        callCount += 1
+        if shouldThrow { throw Boom() }
+        return result
+    }
+}
+
+final class StrategicUpgradeAcceptanceTests: XCTestCase {
+
+    private func repoRoot() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private func source(_ rel: String) throws -> String {
+        try String(contentsOf: repoRoot().appendingPathComponent(rel), encoding: .utf8)
+    }
+
+    // MARK: - 1. Positioning: The True Deficit App for WHOOP & Apple Watch
+
+    func testPositioningTaglineIsExactAndPlainCopy() {
+        XCTAssertEqual(FuelFormPositioning.tagline, "The True Deficit App for WHOOP & Apple Watch")
+        for copy in [FuelFormPositioning.tagline, FuelFormPositioning.detail] {
+            XCTAssertFalse(copy.contains("!"), copy)
+            XCTAssertFalse(copy.unicodeScalars.contains { $0.properties.isEmojiPresentation }, copy)
+        }
+    }
+
+    func testOnboardingAndPaywallLeadWithPositioning() throws {
+        XCTAssertTrue(try source("FuelForm/Views/OnboardingView.swift").contains("FuelFormPositioning.tagline"))
+        XCTAssertTrue(try source("FuelForm/Views/PaywallView.swift").contains("FuelFormPositioning.tagline"))
+    }
+
+    func testNoGenericCalorieCounterFramingInAppCopy() throws {
+        let root = repoRoot().appendingPathComponent("FuelForm")
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
+        for case let url as URL in files where ["swift", "md"].contains(url.pathExtension) {
+            let text = try String(contentsOf: url, encoding: .utf8).lowercased()
+            XCTAssertFalse(text.contains("calorie counter"), url.lastPathComponent)
+            XCTAssertFalse(text.contains("calorie tracker"), url.lastPathComponent)
+        }
+    }
+
+    // MARK: - 2. Approved prices $5.99/mo and $49.99/yr, 14-day trial kept
+
+    func testStoreKitConfigurationCarriesApprovedPricesAndFourteenDayTrial() throws {
+        let data = try Data(contentsOf: repoRoot().appendingPathComponent("FuelForm/FuelForm.storekit"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let groups = try XCTUnwrap(json["subscriptionGroups"] as? [[String: Any]])
+        let subs = groups.flatMap { ($0["subscriptions"] as? [[String: Any]]) ?? [] }
+        let monthly = try XCTUnwrap(subs.first { $0["productID"] as? String == EntitlementResolver.monthlyProductID })
+        let yearly = try XCTUnwrap(subs.first { $0["productID"] as? String == EntitlementResolver.yearlyProductID })
+        XCTAssertEqual(monthly["displayPrice"] as? String, "5.99")
+        XCTAssertEqual(yearly["displayPrice"] as? String, "49.99")
+        for sub in [monthly, yearly] {
+            let intro = try XCTUnwrap(sub["introductoryOffer"] as? [String: Any])
+            XCTAssertEqual(intro["paymentMode"] as? String, "freeTrial")
+            XCTAssertEqual(intro["subscriptionPeriod"] as? String, "P14D")
+        }
+    }
+
+    func testTermsOfUseStateApprovedPrices() throws {
+        let terms = try source("FuelForm/TermsOfUse.md")
+        XCTAssertTrue(terms.contains("$5.99 per month"))
+        XCTAssertTrue(terms.contains("$49.99 per year"))
+        XCTAssertFalse(terms.contains("$2.99"))
+        XCTAssertFalse(terms.contains("$29.99"))
+        XCTAssertTrue(terms.contains("14-day free trial"))
+    }
+
+    // MARK: - 3. Honest on-device photo copy + trial/Pro-gated remote hook
+
+    func testPhotoLogCopyIsHonestAboutOnDeviceEstimate() throws {
+        let src = try source("FuelForm/Views/NutritionViews.swift")
+        XCTAssertTrue(src.contains(MealPhotoCopy.onDeviceEstimate))
+        XCTAssertTrue(MealPhotoCopy.onDeviceEstimate.lowercased().contains("on-device estimate"))
+        XCTAssertTrue(MealPhotoCopy.onDeviceEstimate.lowercased().contains("confirm"))
+        XCTAssertFalse(MealPhotoCopy.onDeviceEstimate.contains("!"))
+    }
+
+    func testRemoteVisionIsOffByDefault() {
+        let config = RemoteVisionConfiguration.default
+        XCTAssertFalse(config.enabled)
+        XCTAssertNil(config.endpoint)
+        XCTAssertFalse(config.isConfigured)
+        let fromEmptyInfo: [String: Any] = [:]
+        XCTAssertFalse(RemoteVisionConfiguration(infoDictionary: fromEmptyInfo).isConfigured)
+        XCTAssertFalse(RemoteVisionConfiguration(infoDictionary: [
+            "FFRemoteVisionEnabled": true,
+            "FFRemoteVisionEndpoint": "",
+        ]).isConfigured, "enabled without an endpoint is not configured")
+        XCTAssertFalse(RemoteVisionConfiguration(infoDictionary: [
+            "FFRemoteVisionEnabled": false,
+            "FFRemoteVisionEndpoint": "https://example.invalid/meal",
+        ]).isConfigured, "an endpoint without the flag stays off")
+    }
+
+    func testRemoteVisionUsedOnlyWhenConfiguredAndProOrTrial() {
+        let endpoint = URL(string: "https://example.invalid/meal")!
+        let on = RemoteVisionConfiguration(enabled: true, endpoint: endpoint)
+        let off = RemoteVisionConfiguration(enabled: false, endpoint: endpoint)
+        XCTAssertTrue(MealPhotoAnalysisRouter.shouldUseRemote(configuration: on, isProOrTrial: true))
+        XCTAssertFalse(MealPhotoAnalysisRouter.shouldUseRemote(configuration: on, isProOrTrial: false),
+                       "free tier always uses on-device Vision")
+        XCTAssertFalse(MealPhotoAnalysisRouter.shouldUseRemote(configuration: off, isProOrTrial: true))
+        XCTAssertFalse(MealPhotoAnalysisRouter.shouldUseRemote(configuration: .default, isProOrTrial: true))
+    }
+
+    private var remoteChicken: [PhotoMealEstimateItem] {
+        [PhotoMealEstimateItem(name: "Remote Chicken", grams: 120,
+                               per100g: NutrientSet(calories: 165, protein: 31, carbs: 0, fat: 3.6),
+                               confidence: 0.9)]
+    }
+
+    func testUnconfiguredOrFreeTierNeverCallsRemote() async {
+        let remote = RecordingRemoteVision()
+        remote.result = remoteChicken
+        let onDevice: [PhotoMealEstimateItem] = []
+        let endpoint = URL(string: "https://example.invalid/meal")!
+
+        let a = await MealPhotoAnalysisRouter.analyze(
+            imageData: Data([1]), isProOrTrial: true,
+            configuration: .default, remote: remote, onDevice: { _ in onDevice })
+        XCTAssertEqual(a, onDevice)
+
+        let b = await MealPhotoAnalysisRouter.analyze(
+            imageData: Data([1]), isProOrTrial: false,
+            configuration: RemoteVisionConfiguration(enabled: true, endpoint: endpoint),
+            remote: remote, onDevice: { _ in onDevice })
+        XCTAssertEqual(b, onDevice)
+        XCTAssertEqual(remote.callCount, 0, "no network call when unconfigured or on the free tier")
+    }
+
+    func testConfiguredProUsesRemoteAndFallsBackOnFailureOrEmpty() async {
+        let endpoint = URL(string: "https://example.invalid/meal")!
+        let config = RemoteVisionConfiguration(enabled: true, endpoint: endpoint)
+        let onDevice = MealPhotoEstimator.estimate(fromLabels: [("salmon", 0.9)])
+        XCTAssertFalse(onDevice.isEmpty)
+
+        let ok = RecordingRemoteVision()
+        ok.result = remoteChicken
+        let used = await MealPhotoAnalysisRouter.analyze(
+            imageData: Data([1]), isProOrTrial: true, configuration: config,
+            remote: ok, onDevice: { _ in onDevice })
+        XCTAssertEqual(used, remoteChicken)
+        XCTAssertEqual(ok.callCount, 1)
+
+        let failing = RecordingRemoteVision()
+        failing.shouldThrow = true
+        let fellBack = await MealPhotoAnalysisRouter.analyze(
+            imageData: Data([1]), isProOrTrial: true, configuration: config,
+            remote: failing, onDevice: { _ in onDevice })
+        XCTAssertEqual(fellBack, onDevice, "remote failure falls back to on-device Vision")
+
+        let empty = RecordingRemoteVision()
+        let fellBackEmpty = await MealPhotoAnalysisRouter.analyze(
+            imageData: Data([1]), isProOrTrial: true, configuration: config,
+            remote: empty, onDevice: { _ in onDevice })
+        XCTAssertEqual(fellBackEmpty, onDevice, "empty remote result falls back to on-device Vision")
+
+        let noProvider = await MealPhotoAnalysisRouter.analyze(
+            imageData: Data([1]), isProOrTrial: true, configuration: config,
+            remote: nil, onDevice: { _ in onDevice })
+        XCTAssertEqual(noProvider, onDevice)
+    }
+}
