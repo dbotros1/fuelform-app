@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import AuthenticationServices
 
 @main
 struct FuelFormApp: App {
@@ -194,6 +195,8 @@ struct FuelFormApp: App {
         if !Self.isRunningTests {
             await appState.health.refreshToday()
             await appState.importHealthWorkouts()
+            await appState.syncWhoop()
+            await appState.refreshWhoopConnectionFlag()
         }
     }
 }
@@ -218,7 +221,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let profile, profile.onboardingComplete {
+            if let profile, profile.onboardingComplete, !appState.showingFreshOnboarding {
                 mainTabs(profile: profile)
             } else {
                 OnboardingView()
@@ -245,6 +248,34 @@ struct RootView: View {
             if phase == .background {
                 try? context.save()
             }
+            // Returning from another app, or relaunching after a
+            // force-quit, must refresh Health / Watch / WHOOP.
+            // Sign-in is stored on the profile and is never cleared
+            // just because the app left the foreground.
+            if phase == .active {
+                Task { await appState.resumeFromBackground() }
+            }
+        }
+        .task { await confirmAppleSignInIfNeeded() }
+    }
+
+    /// If Sign in with Apple was revoked in iOS Settings, drop only
+    /// the account label. Logs and targets stay. A missing network
+    /// or a still-authorized credential leaves the user signed in.
+    @MainActor
+    private func confirmAppleSignInIfNeeded() async {
+        guard let profile, profile.accountKind == "apple",
+              let userID = profile.accountAppleUserID, !userID.isEmpty else { return }
+        let state: ASAuthorizationAppleIDProvider.CredentialState = await withCheckedContinuation { continuation in
+            ASAuthorizationAppleIDProvider().getCredentialState(forUserID: userID) { state, _ in
+                continuation.resume(returning: state)
+            }
+        }
+        if state == .revoked {
+            profile.accountKind = nil
+            profile.accountEmail = nil
+            profile.accountAppleUserID = nil
+            try? context.save()
         }
     }
 

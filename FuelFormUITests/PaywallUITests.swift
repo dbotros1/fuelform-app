@@ -71,6 +71,11 @@ final class PaywallUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Profile"].tap()
         let exportRow = row(app, containing: "Export CSV")
+        var swipes = 0
+        while !exportRow.exists && swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
         XCTAssertTrue(exportRow.waitForExistence(timeout: 5))
         exportRow.tap()
         assertPaywallShown(app)

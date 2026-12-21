@@ -184,10 +184,21 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
         sendToPhone(payload)
     }
 
+    /// Workouts finished before WCSession activated used to vanish.
+    /// They now wait in the app group and send as soon as the
+    /// session is ready, including after a watch relaunch.
+    private static let pendingWorkoutsKey = "ff.pendingWatchWorkouts"
+
     private func sendToPhone(_ payload: [String: Any]) {
-        guard WCSession.isSupported() else { return }
+        guard WCSession.isSupported() else {
+            enqueuePendingWorkout(payload)
+            return
+        }
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated else {
+            enqueuePendingWorkout(payload)
+            return
+        }
         // transferUserInfo is queued and delivered even if the phone app is
         // not reachable right now, so the workout is not lost.
         session.transferUserInfo(payload)
@@ -199,12 +210,39 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
         }
     }
 
+    private func enqueuePendingWorkout(_ payload: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload),
+              let defaults = UserDefaults(suiteName: Self.appGroupSuiteName) else { return }
+        var stored = defaults.array(forKey: Self.pendingWorkoutsKey) as? [Data] ?? []
+        stored.append(data)
+        defaults.set(stored, forKey: Self.pendingWorkoutsKey)
+    }
+
+    private func flushPendingWorkouts() {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated,
+              let defaults = UserDefaults(suiteName: Self.appGroupSuiteName),
+              let stored = defaults.array(forKey: Self.pendingWorkoutsKey) as? [Data],
+              !stored.isEmpty else { return }
+        defaults.removeObject(forKey: Self.pendingWorkoutsKey)
+        for data in stored {
+            guard let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+            session.transferUserInfo(payload)
+            if session.isReachable {
+                session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+            }
+        }
+    }
+
     // MARK: - WCSessionDelegate
 
     nonisolated func session(_ session: WCSession,
                              activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
         guard activationState == .activated else { return }
+        Task { @MainActor [weak self] in self?.flushPendingWorkouts() }
         if Self.isDeletionNotice(lastReceivedApplicationContext) {
             Task { @MainActor [weak self] in self?.clearAfterAccountDeletion() }
             return

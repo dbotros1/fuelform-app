@@ -243,6 +243,26 @@ public final class EntitlementManager: ObservableObject {
         products.first { $0.id == EntitlementResolver.yearlyProductID }
     }
 
+    /// Trial length from the loaded yearly (then monthly) product.
+    /// Nil when StoreKit has not loaded or the offer is not a free trial.
+    public var loadedTrialDays: Int? {
+        let product = yearlyProduct ?? monthlyProduct ?? products.first
+        guard let intro = product?.subscription?.introductoryOffer,
+              intro.paymentMode == .freeTrial else { return nil }
+        let period = intro.period
+        switch period.unit {
+        case .day: return period.value
+        case .week: return period.value * 7
+        case .month: return period.value * 30
+        case .year: return period.value * 365
+        @unknown default: return nil
+        }
+    }
+
+    public var trialOfferLabel: String {
+        ProTerms.trialOfferLabel(trialDays: loadedTrialDays)
+    }
+
     // MARK: Purchase + restore
 
     public func purchase(_ product: Product) async -> PurchaseOutcome {

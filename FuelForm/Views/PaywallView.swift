@@ -15,13 +15,14 @@ import LocalAuthentication
 struct PaywallView: View {
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedProductID: String = EntitlementResolver.yearlyProductID
+    @State private var selectedProductID: String = PaywallPresentationSpec.defaultProductID
     @State private var purchasing = false
     /// Set when the pre-purchase identity check stops a purchase
     /// (cancelled, not confirmed, or unavailable on this device).
     /// Shown as a calm inline line under the subscribe button; the
     /// purchase is never started in those cases.
     @State private var authMessage: String?
+    @State private var legalDocument: LegalDocument? = nil
     /// The header flame is a display icon; it keeps its design size
     /// and scales with Dynamic Type relative to title2 (A29).
     /// Compact so plans, the trial CTA, and Restore fit on iPhone SE.
@@ -76,6 +77,16 @@ struct PaywallView: View {
                     await entitlements.loadProducts()
                 }
             }
+            .sheet(item: $legalDocument) { document in
+                NavigationStack {
+                    LegalDocumentView(document: document)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { legalDocument = nil }
+                            }
+                        }
+                }
+            }
         }
     }
 
@@ -90,6 +101,16 @@ struct PaywallView: View {
                 Text("Know your true deficit.")
                     .font(.ff(.title2, weight: .bold))
             }
+            Text(FuelFormPositioning.tagline)
+                .font(.ff(.subheadline, weight: .semibold))
+            Text(FuelFormPositioning.detail)
+                .font(.ff(.footnote))
+                .foregroundStyle(Color.ffTextSecondary)
+            Text(PaywallPresentationSpec.trialLeadLine(
+                trialDays: selectedProduct.flatMap { trialDays(for: $0) }
+            ))
+            .font(.ff(.subheadline))
+            .foregroundStyle(Color.ffTextSecondary)
             Text("FuelForm Pro connects WHOOP, reconciles every calorie source, and adapts your targets from your real trend.")
                 .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
@@ -196,9 +217,20 @@ struct PaywallView: View {
                     .font(.ff(.title2))
                     .foregroundStyle(selected ? Color.ffAccent : Color.ffTextSecondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isYearly ? "Yearly" : "Monthly")
-                        .font(.ff(.headline))
-                        .foregroundStyle(Color.ffTextPrimary)
+                    HStack(spacing: 6) {
+                        Text(isYearly ? "Yearly" : "Monthly")
+                            .font(.ff(.headline))
+                            .foregroundStyle(Color.ffTextPrimary)
+                        if isYearly {
+                            Text(PaywallPresentationSpec.yearlyBadgeText)
+                                .font(.ff(.caption, weight: .semibold))
+                                .foregroundStyle(Color.black)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.ffAccent)
+                                .clipShape(Capsule())
+                        }
+                    }
                     Text(planSubtitle(product))
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
@@ -313,7 +345,35 @@ struct PaywallView: View {
                     .frame(maxWidth: .infinity)
             }
 
+            if let product = selectedProduct, let subscription = product.subscription {
+                Text(LegalNotices.autoRenewalDisclosure(
+                    price: product.displayPrice,
+                    periodLabel: ProTerms.periodLabel(
+                        unit: Self.unitName(subscription.subscriptionPeriod.unit),
+                        value: subscription.subscriptionPeriod.value),
+                    trialDays: trialDays(for: product)))
+                    .font(.ff(.caption))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+
             Text("Payment is charged to your Apple account. Subscriptions are governed by Apple's standard terms (apple.com/legal/internet-services/itunes/dev/stdeula).")
+                .font(.ff(.caption))
+                .foregroundStyle(Color.ffTextSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+
+            HStack(spacing: 20) {
+                Button("Privacy Policy") { legalDocument = .privacyPolicy }
+                    .accessibilityIdentifier("paywall.privacyLink")
+                Button("Terms of Use") { legalDocument = .termsOfUse }
+                    .accessibilityIdentifier("paywall.termsLink")
+            }
+            .font(.ff(.footnote, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 44)
+
+            Text(LegalNotices.nonAffiliation)
                 .font(.ff(.caption))
                 .foregroundStyle(Color.ffTextSecondary)
                 .multilineTextAlignment(.center)

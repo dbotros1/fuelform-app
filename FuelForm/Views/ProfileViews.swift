@@ -83,6 +83,7 @@ struct ProfileView: View {
     @State private var versionTaps = 0
     @State private var showDeveloper = false
     @State private var showingHealthPermission = false
+    @State private var signInError: String? = nil
     @ObservedObject private var entitlements = EntitlementManager.shared
 
     /// Sign-in labels this profile, so it must be the same
@@ -106,15 +107,7 @@ struct ProfileView: View {
                             Label("Goal and targets", systemImage: "target")
                         }
                     }
-                    Section("Reminders") {
-                        NavigationLink { RemindersView(profile: profile) } label: {
-                            Label("Reminders", systemImage: "bell.fill")
-                        }
-                    }
-                    Section("Calorie burn") {
-                        ProNavRow(title: "Burn source and conservative mode",
-                                  systemImage: "flame.fill",
-                                  feature: .trueDeficit) { BurnSettingsView(profile: profile) }
+                    Section("Connections") {
                         ProNavRow(title: "WHOOP",
                                   systemImage: "waveform.path.ecg",
                                   feature: .whoop) { WhoopConnectView(profile: profile) }
@@ -148,10 +141,13 @@ struct ProfileView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("profile.appleHealthRow")
                     }
-                    // The weekly report, weight trend, and progress
-                    // photos live on Today (Progress card): Profile
-                    // is settings only.
-                    Section("Data") {
+                    Section("More") {
+                        NavigationLink { RemindersView(profile: profile) } label: {
+                            Label("Reminders", systemImage: "bell.fill")
+                        }
+                        ProNavRow(title: "Burn source and conservative mode",
+                                  systemImage: "flame.fill",
+                                  feature: .trueDeficit) { BurnSettingsView(profile: profile) }
                         ProNavRow(title: "Export CSV",
                                   systemImage: "square.and.arrow.up.fill",
                                   feature: .csvExport) { ExportView() }
@@ -184,6 +180,14 @@ struct ProfileView: View {
                             Label("Help and Feedback", systemImage: "questionmark.circle.fill")
                         }
                         .accessibilityIdentifier("profile.helpRow")
+                        Text(LegalNotices.medicalDisclaimer)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                            .accessibilityIdentifier("profile.medicalDisclaimer")
+                        Text(LegalNotices.nonAffiliation)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                            .accessibilityIdentifier("profile.nonAffiliation")
                     }
                     Section {
                         Button {
@@ -209,6 +213,11 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
+            .task {
+                if entitlements.products.isEmpty {
+                    await entitlements.loadProducts()
+                }
+            }
             .sheet(isPresented: $showingHealthPermission) {
                 HealthPermissionView { }
                     .interactiveDismissDisabled(true)
@@ -243,7 +252,7 @@ struct ProfileView: View {
                     Label("See FuelForm Pro plans", systemImage: "flame.fill")
                         .foregroundStyle(Color.ffTextPrimary)
                     Spacer()
-                    Text("14 days free")
+                    Text(entitlements.trialOfferLabel)
                         .font(.ff(.footnote, weight: .semibold))
                         .foregroundStyle(Color.ffTextSecondary)
                 }
@@ -274,17 +283,31 @@ struct ProfileView: View {
             Button("Sign out") {
                 profile.accountKind = nil
                 profile.accountEmail = nil
+                profile.accountAppleUserID = nil
                 try? context.save()
             }
         } else {
             SignInWithAppleButton(.signIn) { request in
                 request.requestedScopes = [.email]
             } onCompletion: { result in
-                if case .success(let auth) = result,
-                   let credential = auth.credential as? ASAuthorizationAppleIDCredential {
+                switch result {
+                case .success(let auth):
+                    guard let credential = auth.credential as? ASAuthorizationAppleIDCredential else {
+                        signInError = "Sign in with Apple did not finish. Try again."
+                        return
+                    }
+                    signInError = nil
                     profile.accountKind = "apple"
-                    profile.accountEmail = credential.email
+                    profile.accountAppleUserID = credential.user
+                    // Apple sends email only on the first authorization.
+                    // A later sign-in with a nil email must not wipe
+                    // the address already stored on this profile.
+                    if let email = credential.email, !email.isEmpty {
+                        profile.accountEmail = email
+                    }
                     try? context.save()
+                case .failure:
+                    signInError = "Sign in with Apple did not finish. Nothing was changed — try again."
                 }
             }
             .signInWithAppleButtonStyle(.white)
@@ -293,9 +316,14 @@ struct ProfileView: View {
             NavigationLink { EmailSignInView(profile: profile) } label: {
                 Text("Use email instead")
             }
-            Text("There is no FuelForm server. Your profile and logs are stored on this device and in your own private iCloud, whichever way you sign in, so they stay yours and sync between your devices. Email sign-in simply labels this profile with your email address.")
+            Text("Your logs stay on this device and in your iCloud.")
                 .font(.ff(.footnote))
                 .foregroundStyle(Color.ffTextSecondary)
+            if let signInError {
+                Text(signInError)
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffWarning)
+            }
         }
     }
 }
@@ -662,27 +690,48 @@ struct WhoopConnectView: View {
                 } else if connected {
                     Label("Connected to WHOOP", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.ffAccent)
+                    if appState.whoopSyncing {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Syncing WHOOP…")
+                                .font(.ff(.subheadline))
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    } else if let synced = appState.whoopLastSyncAt {
+                        Text("Last synced \(synced.formatted(date: .omitted, time: .shortened))")
+                            .font(.ff(.subheadline))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    if let error = appState.whoopLastError {
+                        Text(error)
+                            .font(.ff(.subheadline))
+                            .foregroundStyle(Color.ffWarning)
+                    }
                     Button("Sync now") {
                         busy = true
-                        Task { await appState.syncWhoop(); busy = false }
+                        Task {
+                            await appState.syncWhoop()
+                            connected = await api.isConnected
+                            if appState.whoopLastError == nil {
+                                status = "WHOOP is up to date."
+                            } else {
+                                status = appState.whoopLastError ?? ""
+                            }
+                            busy = false
+                        }
                     }
+                    .disabled(busy || appState.whoopSyncing)
                     Button("Disconnect WHOOP", role: .destructive) {
-                        Task { await api.disconnect(); connected = false }
+                        Task {
+                            await api.disconnect()
+                            connected = false
+                            await appState.refreshWhoopConnectionFlag()
+                            status = ""
+                        }
                     }
                 } else {
-                    // What connecting adds, in plain terms, then
-                    // one full-width primary button (audit fix,
-                    // build 31): "Connect WHOOP" used to be a small
-                    // text link on an otherwise empty screen, easy
-                    // to miss entirely.
-                    Text("Connect your WHOOP to bring recovery, strain, sleep, and total daily burn into your deficit numbers.")
+                    Text("See recovery, sleep, and your real daily burn.")
                         .font(.ff(.subheadline)).foregroundStyle(Color.ffTextSecondary)
-                    Label("Recovery, strain, and sleep on Today each morning", systemImage: "heart.text.square.fill")
-                        .font(.ff(.subheadline))
-                    Label("Your real 24-hour burn in the deficit, counted once", systemImage: "flame.fill")
-                        .font(.ff(.subheadline))
-                    Label("Targets that adapt to your actual recovery", systemImage: "target")
-                        .font(.ff(.subheadline))
                     FFPrimaryButton(title: "Connect WHOOP") { connect() }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
@@ -694,7 +743,12 @@ struct WhoopConnectView: View {
             }
         }
         .navigationTitle("WHOOP")
-        .task { connected = await api.isConnected }
+        .task {
+            connected = await api.isConnected
+            await appState.refreshWhoopConnectionFlag()
+            if connected { await appState.syncWhoop() }
+            connected = await api.isConnected
+        }
     }
 
     private func connect() {
@@ -707,8 +761,12 @@ struct WhoopConnectView: View {
                 try await api.exchangeCode(authorization.code,
                                            codeVerifier: authorization.codeVerifier)
                 await appState.syncWhoop()
-                connected = true
-                status = "Connected. Your WHOOP data is syncing."
+                connected = await api.isConnected
+                if let error = appState.whoopLastError {
+                    status = error
+                } else {
+                    status = "Connected. WHOOP data is up to date."
+                }
             } catch {
                 status = "WHOOP sign-in did not finish. Nothing was changed — try again."
             }
@@ -1576,6 +1634,10 @@ struct DeleteAccountView: View {
         try? context.save()
         deleting = false
         deleted = true
+        // Leave this screen immediately. RootView watches
+        // showingFreshOnboarding and swaps to onboarding on the
+        // same turn, so the user is not left on a "restarting" line.
+        appState.beginFreshOnboarding()
     }
 }
 

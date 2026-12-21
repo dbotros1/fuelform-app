@@ -35,6 +35,10 @@ public final class UserProfile {
     /// nil before any sign-in choice.
     public var accountKind: String? = nil
     public var accountEmail: String? = nil
+    /// Sign in with Apple user identifier. Apple only returns the
+    /// email on the first authorization, so this ID is what lets a
+    /// later launch confirm the same person is still signed in.
+    public var accountAppleUserID: String? = nil
 
     public init() {}
 
@@ -88,6 +92,7 @@ extension UserProfile {
             if keep.accountKind == nil, let kind = extra.accountKind {
                 keep.accountKind = kind
                 keep.accountEmail = extra.accountEmail
+                keep.accountAppleUserID = extra.accountAppleUserID
             }
             context.delete(extra)
         }

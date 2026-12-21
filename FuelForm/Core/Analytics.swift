@@ -97,6 +97,7 @@ public enum Analytics {
     /// Report an event. Safe to call from anywhere, on any queue:
     /// delivery is fire-and-forget and never blocks the caller.
     public static func track(_ event: AnalyticsEvent) {
+        FunnelCounter.shared.record(event)
         send(name: event.name, parameters: event.parameters)
     }
 
@@ -141,5 +142,81 @@ public enum Analytics {
         // steps above are done. Events are cheap to re-derive later
         // only if call sites exist — which is why call sites are
         // wired now and this function is the single switch.
+    }
+}
+
+
+/// Snapshot of the four core conversion funnel milestones, counted
+/// locally using only UserDefaults (no third-party analytics SDK,
+/// no health data, no personal identifiers).
+public struct FunnelSnapshot: Equatable, Codable {
+    public var firstMealLogged: Int
+    public var paywallSeen: Int
+    public var trialStarted: Int
+    public var paid: Int
+
+    public init(firstMealLogged: Int, paywallSeen: Int, trialStarted: Int, paid: Int) {
+        self.firstMealLogged = firstMealLogged
+        self.paywallSeen = paywallSeen
+        self.trialStarted = trialStarted
+        self.paid = paid
+    }
+}
+
+/// Simple in-app funnel counter backed solely by UserDefaults.
+/// Tracks:
+///  1. first_meal_logged
+///  2. paywall_seen
+///  3. trial_started
+///  4. paid
+public final class FunnelCounter {
+    public static let shared = FunnelCounter()
+
+    public enum Key {
+        public static let firstMealLogged = "ff.funnel.first_meal_logged"
+        public static let paywallSeen = "ff.funnel.paywall_seen"
+        public static let trialStarted = "ff.funnel.trial_started"
+        public static let paid = "ff.funnel.paid"
+    }
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public func record(_ event: AnalyticsEvent) {
+        switch event {
+        case .firstLog(let kind) where kind == .food:
+            increment(Key.firstMealLogged)
+        case .paywallViewed:
+            increment(Key.paywallSeen)
+        case .trialStarted:
+            increment(Key.trialStarted)
+        case .trialConverted, .subscriptionStarted:
+            increment(Key.paid)
+        default:
+            break
+        }
+    }
+
+    public func snapshot() -> FunnelSnapshot {
+        FunnelSnapshot(
+            firstMealLogged: defaults.integer(forKey: Key.firstMealLogged),
+            paywallSeen: defaults.integer(forKey: Key.paywallSeen),
+            trialStarted: defaults.integer(forKey: Key.trialStarted),
+            paid: defaults.integer(forKey: Key.paid)
+        )
+    }
+
+    public func reset() {
+        defaults.removeObject(forKey: Key.firstMealLogged)
+        defaults.removeObject(forKey: Key.paywallSeen)
+        defaults.removeObject(forKey: Key.trialStarted)
+        defaults.removeObject(forKey: Key.paid)
+    }
+
+    private func increment(_ key: String) {
+        defaults.set(defaults.integer(forKey: key) + 1, forKey: key)
     }
 }

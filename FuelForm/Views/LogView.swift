@@ -108,7 +108,9 @@ struct OneTapMealsSection: View {
         try? context.save()
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
-        let message = "\(name) added to today."
+        let dayWord = logDay.map { Calendar.current.isDateInToday($0) } ?? true
+            ? "today" : "this day"
+        let message = "\(name) added to \(dayWord)."
         addedMessage = message
         Task {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -237,9 +239,7 @@ struct QuickLogSheet: View {
                     Button("Search foods") { target = .search }
                     Button("Scan barcode") { target = .scanner }
                     Button("Quick add") { target = .quickAdd }
-                    if scope == .food {
-                        Button("Log by photo") { target = .photo }
-                    }
+                    Button("Log by photo") { target = .photo }
                 }
                 if scope == .food {
                     Section("Drinks") {
@@ -370,6 +370,7 @@ struct QuickAddView: View {
                 }
             }
             .navigationTitle("Quick add")
+            .ffKeyboardDone()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
@@ -481,6 +482,7 @@ struct QuickAddView: View {
 struct WaterLogView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.ffLogDay) private var logDay
     @EnvironmentObject private var appState: AppState
     @State private var ml: Double = 250
     /// Double-tap guard: one tap, one entry.
@@ -500,9 +502,10 @@ struct WaterLogView: View {
                 FFPrimaryButton(title: "Add water") {
                     guard !added else { return }
                     added = true
+                    let now = ffLogTimestamp(logDay)
                     let e = FoodEntry()
-                    e.date = Date()
-                    e.dayStart = Calendar.current.startOfDay(for: Date())
+                    e.date = now
+                    e.dayStart = Calendar.current.startOfDay(for: now)
                     e.mealRaw = MealType.snack.rawValue
                     e.name = "Water"
                     e.setNutrients(NutrientSet(waterML: ml))
@@ -511,7 +514,7 @@ struct WaterLogView: View {
                     try? context.save()
                     if Analytics.claimFirstLog(.water) { Analytics.track(.firstLog(kind: .water)) }
                     Haptics.success()
-                    Task { await appState.health.saveWater(ml: ml, date: Date()) }
+                    Task { await appState.health.saveWater(ml: ml, date: now) }
                     dismiss()
                 }
             }
@@ -544,7 +547,7 @@ struct LogWeightView: View {
     /// Double-tap guard: one tap, one entry.
     @State private var saved = false
 
-    private var unit: WeightUnit { profiles.first?.unit ?? .lb }
+    private var unit: WeightUnit { UserProfile.canonical(from: profiles)?.unit ?? .lb }
 
     /// Typed values must never vanish silently: leaving with input
     /// present asks first (the same pattern as the live workout
@@ -578,6 +581,7 @@ struct LogWeightView: View {
                 }
             }
             .navigationTitle("Log weight")
+            .ffKeyboardDone()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {

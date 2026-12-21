@@ -21,6 +21,8 @@ struct NutritionView: View {
     /// The meal being named, and the name as typed.
     @State private var namingMeal: MealType? = nil
     @State private var mealName = ""
+    @State private var mealNameError = false
+    @State private var copyMessage: String? = nil
 
     private var entries: [FoodEntry] {
         allFood.filter { Calendar.current.isDate($0.dayStart, inSameDayAs: day) }
@@ -65,16 +67,16 @@ struct NutritionView: View {
                 // Every way to log food, at the top of the Food tab
                 // (these were the old Log tab's food rows).
                 Section("Add food") {
-                    FFActionRow("Search foods", "USDA and Open Food Facts", "magnifyingglass") {
+                    FFActionRow("Search foods", "Find a food and log it", "magnifyingglass") {
                         showSearch = true
                     }
                     FFActionRow("Scan barcode", "Packaged foods", "barcode.viewfinder") {
                         showScanner = true
                     }
-                    FFActionRow("Quick add", "Type calories and macros", "square.and.pencil") {
+                    FFActionRow("Quick add", "Type calories", "square.and.pencil") {
                         showQuickAdd = true
                     }
-                    FFActionRow("Log by photo", "Describe a meal for an estimate", "camera.fill") {
+                    FFActionRow("Log by photo", MealPhotoCopy.actionSubtitle, "camera.fill") {
                         showPhotoLog = true
                     }
                 }
@@ -137,20 +139,19 @@ struct NutritionView: View {
                         }
                     }
                 }
-                Section("Library") {
-                    NavigationLink { CustomFoodsView() } label: {
-                        Label("Custom foods", systemImage: "plus.square.fill")
-                    }
-                    NavigationLink { RecipesView() } label: {
-                        Label("Recipes", systemImage: "book.pages.fill")
-                    }
-                    NavigationLink { SavedMealsView(day: day) } label: {
-                        Label("Saved meals", systemImage: "bookmark.fill")
-                    }
+                Section {
                     Button {
                         copyYesterday()
                     } label: {
                         Label("Copy yesterday's meals", systemImage: "doc.on.doc.fill")
+                    }
+                    if let copyMessage {
+                        Text(copyMessage)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                    NavigationLink { FoodLibraryView(day: day) } label: {
+                        Label("Library", systemImage: "books.vertical.fill")
                     }
                 }
             }
@@ -187,12 +188,22 @@ struct NutritionView: View {
                 set: { if !$0 { namingMeal = nil } })) {
                 TextField("Usual breakfast", text: $mealName)
                 Button("Save") {
-                    if let meal = namingMeal { nameMeal(meal, mealName) }
+                    let trimmed = mealName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty {
+                        mealNameError = true
+                        let meal = namingMeal
+                        namingMeal = nil
+                        DispatchQueue.main.async { namingMeal = meal }
+                        return
+                    }
+                    if let meal = namingMeal { nameMeal(meal, trimmed) }
                     namingMeal = nil
                 }
                 Button("Cancel", role: .cancel) { namingMeal = nil }
             } message: {
-                Text("It is kept in Saved meals, so you can add it on any day. Changes to these foods today update it automatically.")
+                Text(mealNameError
+                     ? "Enter a name to save this meal."
+                     : "It is kept in Saved meals, so you can add it on any day.")
             }
             .onAppear { syncNamedMeals() }
             .onChange(of: entrySignature) { _, _ in syncNamedMeals() }
@@ -266,6 +277,11 @@ struct NutritionView: View {
     private func copyYesterday() {
         guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: day) else { return }
         let source = allFood.filter { Calendar.current.isDate($0.dayStart, inSameDayAs: yesterday) }
+        guard !source.isEmpty else {
+            copyMessage = "Nothing logged yesterday."
+            return
+        }
+        copyMessage = nil
         for e in source {
             let copy = FoodEntry()
             copy.date = day.addingTimeInterval(e.date.timeIntervalSince(e.dayStart))
@@ -280,6 +296,27 @@ struct NutritionView: View {
         try? context.save()
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
+    }
+}
+
+/// Custom foods, recipes, and saved meals. Kept off the Food tab
+/// so today's meals and Search stay on the first screen.
+struct FoodLibraryView: View {
+    let day: Date
+
+    var body: some View {
+        List {
+            NavigationLink { CustomFoodsView() } label: {
+                Label("Custom foods", systemImage: "plus.square.fill")
+            }
+            NavigationLink { RecipesView() } label: {
+                Label("Recipes", systemImage: "book.pages.fill")
+            }
+            NavigationLink { SavedMealsView(day: day) } label: {
+                Label("Saved meals", systemImage: "bookmark.fill")
+            }
+        }
+        .navigationTitle("Library")
     }
 }
 
@@ -308,11 +345,11 @@ struct EditFoodEntryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     private let entry: FoodEntry
-    private let baseServings: Double
+    private let baseGrams: Double
     private let baseNutrients: NutrientSet
     @State private var name: String
     @State private var meal: MealType
-    @State private var servings: Double
+    @State private var grams: Double
     @State private var calories: String
     @State private var protein: String
     @State private var carbs: String
@@ -324,11 +361,14 @@ struct EditFoodEntryView: View {
 
     init(entry: FoodEntry) {
         self.entry = entry
-        self.baseServings = entry.servings > 0 ? entry.servings : 1
+        let recovered = FoodAPI.loggedGrams(
+            servings: entry.servings,
+            nutrients: entry.nutrients)
+        self.baseGrams = recovered > 0 ? recovered : 100
         self.baseNutrients = entry.nutrients
         _name = State(initialValue: entry.name)
         _meal = State(initialValue: entry.meal)
-        _servings = State(initialValue: entry.servings > 0 ? entry.servings : 1)
+        _grams = State(initialValue: recovered > 0 ? recovered : 100)
         _calories = State(initialValue: Self.text(entry.calories))
         _protein = State(initialValue: Self.text(entry.protein))
         _carbs = State(initialValue: Self.text(entry.carbs))
@@ -341,7 +381,7 @@ struct EditFoodEntryView: View {
     }
 
     private var hasChanges: Bool {
-        name != entry.name || meal != entry.meal || abs(servings - baseServings) > 0.001
+        name != entry.name || meal != entry.meal || abs(grams - baseGrams) > 0.5
             || calories != Self.text(entry.calories) || protein != Self.text(entry.protein)
             || carbs != Self.text(entry.carbs) || fat != Self.text(entry.fat)
     }
@@ -353,14 +393,15 @@ struct EditFoodEntryView: View {
                     TextField("Food name", text: $name)
                 }
                 Section {
-                    Stepper(value: $servings, in: 0.25...50, step: 0.25) {
-                        Text("Servings \(Self.text(servings))")
+                    Stepper(value: $grams, in: 1...2000, step: 5) {
+                        Text("\(Int(grams.rounded())) g")
                     }
-                    .onChange(of: servings) { _, newValue in rescale(to: newValue) }
+                    .onChange(of: grams) { _, newValue in rescale(to: newValue) }
+                    .accessibilityLabel("Amount in grams")
                 } header: {
                     Text("Amount")
                 } footer: {
-                    Text("Changing servings rescales calories and macros.")
+                    Text("Changing grams rescales calories and macros.")
                 }
                 Section("For the amount you ate") {
                     numField("Calories (kcal)", $calories)
@@ -391,6 +432,7 @@ struct EditFoodEntryView: View {
             }
             .navigationTitle("Edit food")
             .navigationBarTitleDisplayMode(.inline)
+            .ffKeyboardDone()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Back") {
@@ -429,8 +471,8 @@ struct EditFoodEntryView: View {
         }
     }
 
-    private func rescale(to newServings: Double) {
-        let f = newServings / baseServings
+    private func rescale(to newGrams: Double) {
+        let f = newGrams / baseGrams
         calories = Self.text(baseNutrients.calories * f)
         protein = Self.text(baseNutrients.protein * f)
         carbs = Self.text(baseNutrients.carbs * f)
@@ -460,10 +502,11 @@ struct EditFoodEntryView: View {
             return
         }
         // Fiber, sugar, sodium, and water follow the amount.
-        let f = servings / baseServings
+        let f = grams / baseGrams
         entry.name = trimmed
         entry.mealRaw = meal.rawValue
-        entry.servings = servings
+        // Store grams/100 so Recent recovers the same portion.
+        entry.servings = grams / 100.0
         entry.calories = cal
         entry.protein = pro
         entry.carbs = carb
@@ -496,6 +539,7 @@ struct FoodSearchView: View {
     /// cleared, floating over the returning Recent list).
     @State private var showNoMatches = false
     @State private var creatingCustomFood = false
+    @State private var searchTask: Task<Void, Never>? = nil
 
     /// One row of the Recent section: the food as an add-food
     /// result, plus the calories of one serving as last logged,
@@ -560,6 +604,10 @@ struct FoodSearchView: View {
         NavigationStack {
             List {
                 if searching { ProgressView("Searching USDA and Open Food Facts…") }
+                if query.trimmingCharacters(in: .whitespaces).isEmpty && recentItems.isEmpty && !searching {
+                    Text("Type a food name to search.")
+                        .foregroundStyle(Color.ffTextSecondary)
+                }
                 if query.trimmingCharacters(in: .whitespaces).isEmpty && !recentItems.isEmpty {
                     Section("Recent") {
                         ForEach(recentItems) { item in
@@ -603,7 +651,12 @@ struct FoodSearchView: View {
                         .accessibilityLabel("Create a custom food")
                     }
                 } else if let errorText {
-                    Text(errorText).foregroundStyle(Color.ffWarning)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(errorText).foregroundStyle(Color.ffWarning)
+                        Button("Try again") { Task { await runSearch() } }
+                            .font(.ff(.callout, weight: .semibold))
+                            .frame(minHeight: 44)
+                    }
                 }
                 ForEach(results) { r in
                     Button { selected = r } label: {
@@ -640,11 +693,20 @@ struct FoodSearchView: View {
                 // it (audit fix, build 31): no stale "No matches"
                 // message and no stale results over the Recent
                 // list that comes back.
+                searchTask?.cancel()
                 if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
                     showNoMatches = false
                     errorText = nil
                     results = []
                     searching = false
+                    return
+                }
+                // Search as the user types so logging a food does
+                // not need a second tap on the keyboard Search key.
+                searchTask = Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard !Task.isCancelled else { return }
+                    await runSearch()
                 }
             }
             .toolbar {
@@ -702,6 +764,7 @@ struct AddFoodView: View {
     @State private var unit: AmountUnit = .grams
     @State private var amountText: String
     @State private var confirmDiscard = false
+    @State private var saveError: String? = nil
     private let initialGrams: Double
     @FocusState private var amountFocused: Bool
     /// Typeable amount field width; scales with Dynamic Type (A29)
@@ -879,6 +942,7 @@ struct AddFoodView: View {
     /// or the field loses focus.
     private func applyTypedAmount(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: ",", with: ".")
         guard let value = Double(trimmed), value > 0 else { return }
         grams = clampedGrams(value * gramsPerUnit)
     }
@@ -992,6 +1056,13 @@ struct AddFoodView: View {
                         }
                     }
                 }
+                if let saveError {
+                    Section {
+                        Text(saveError)
+                            .font(.ff(.subheadline))
+                            .foregroundStyle(Color.ffWarning)
+                    }
+                }
                 Section {
                     FFPrimaryButton(title: "Add to \(meal.displayName)") { save() }
                         .listRowInsets(EdgeInsets())
@@ -999,6 +1070,7 @@ struct AddFoodView: View {
                 }
             }
             .navigationTitle("Add food")
+            .ffKeyboardDone()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
@@ -1049,7 +1121,13 @@ struct AddFoodView: View {
         e.source = result.barcode != nil ? "barcode" : "search"
         e.barcode = result.barcode
         context.insert(e)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.delete(e)
+            saveError = "Couldn't save this food. Try Add again."
+            return
+        }
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
         Task {
@@ -1075,6 +1153,7 @@ struct BarcodeScannerView: View {
     /// The food saved from a label photo, handed to the amount
     /// editor once the label sheet has closed.
     @State private var pendingResult: FoodSearchResult? = nil
+    @State private var showSearchInstead = false
 
     var body: some View {
         NavigationStack {
@@ -1095,6 +1174,8 @@ struct BarcodeScannerView: View {
                     VStack(spacing: 10) {
                         Text(message)
                         if !labelCode.isEmpty {
+                            Button("Search instead") { showSearchInstead = true }
+                                .font(.ff(.headline))
                             Button("Photo of label") { showLabelPhoto = true }
                                 .font(.ff(.headline))
                             Text("Take a photo of the nutrition label and save the food with this barcode.")
@@ -1116,6 +1197,7 @@ struct BarcodeScannerView: View {
                 }
             }
             .sheet(item: $found) { r in AddFoodView(result: r) }
+            .sheet(isPresented: $showSearchInstead) { FoodSearchView() }
             .sheet(isPresented: $showLabelPhoto, onDismiss: {
                 if let pendingResult {
                     found = pendingResult
@@ -1814,6 +1896,9 @@ struct PhotoLogView: View {
     @State private var description = ""
     @FocusState private var descriptionFocused: Bool
     @State private var items: [ParsedFoodItem] = []
+    @State private var photoItems: [PhotoMealEstimateItem] = []
+    @State private var estimatingPhoto = false
+    @State private var photoEstimateNote: String? = nil
     @State private var meal: MealType = .forTime()
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
@@ -1831,7 +1916,7 @@ struct PhotoLogView: View {
     /// discard confirmation).
     private var hasUnsavedInput: Bool {
         !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !items.isEmpty || photoItem != nil || cameraPhoto != nil
+            || !items.isEmpty || !photoItems.isEmpty || photoItem != nil || cameraPhoto != nil
     }
 
     var body: some View {
@@ -1857,9 +1942,54 @@ struct PhotoLogView: View {
                         Label(photoItem == nil ? "Choose a photo" : "Photo attached",
                               systemImage: "photo")
                     }
-                    Text("FuelForm does not guess from the photo. Describe the meal below; the estimate comes from your words and you can edit every number before saving.")
+                    Text(MealPhotoCopy.onDeviceEstimate)
                         .font(.ff(.footnote))
                         .foregroundStyle(Color.ffTextSecondary)
+                    if estimatingPhoto {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Estimating meal")
+                                .font(.ff(.subheadline))
+                                .foregroundStyle(Color.ffTextSecondary)
+                        }
+                    } else if let photoEstimateNote {
+                        Text(photoEstimateNote)
+                            .font(.ff(.footnote))
+                            .foregroundStyle(Color.ffTextSecondary)
+                    }
+                }
+                if !photoItems.isEmpty {
+                    Section("Photo estimate — adjust grams") {
+                        ForEach(photoItems.indices, id: \.self) { i in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(photoItems[i].name)
+                                        .font(.ff(.headline))
+                                    Spacer()
+                                    Text("\(photoItems[i].nutrients.calories.ffRounded) kcal")
+                                        .font(.ff(.subheadline, weight: .semibold))
+                                    Button("Remove") {
+                                        let doomedID = photoItems[i].id
+                                        photoItems.removeAll { $0.id == doomedID }
+                                    }
+                                    .font(.ff(.footnote, weight: .semibold))
+                                }
+                                Stepper(value: $photoItems[i].grams, in: 5...1500, step: 10) {
+                                    Text("\(Int(photoItems[i].grams.rounded())) g")
+                                        .font(.ff(.subheadline))
+                                }
+                                .accessibilityLabel("Amount in grams")
+                                Text("P \(photoItems[i].nutrients.protein.ffRounded) g · C \(photoItems[i].nutrients.carbs.ffRounded) g · F \(photoItems[i].nutrients.fat.ffRounded) g")
+                                    .font(.ff(.footnote))
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                        }
+                        if let saveError {
+                            Text(saveError).foregroundStyle(Color.ffWarning)
+                        }
+                        Button("Save meal") { savePhotoEstimate() }
+                            .font(.ff(.headline))
+                    }
                 }
                 Section("Describe the meal") {
                     TextField("grilled chicken sandwich and fries", text: $description, axis: .vertical)
@@ -1890,20 +2020,22 @@ struct PhotoLogView: View {
                                     Spacer()
                                     if items[i].confidence == 0 {
                                         Text("unknown").foregroundStyle(Color.ffTextSecondary)
-                                    } else {
-                                        TextField("kcal", value: $items[i].nutrients.calories, format: .number)
-                                            .keyboardType(.decimalPad)
-                                            .multilineTextAlignment(.trailing)
-                                            .frame(width: kcalFieldWidth)
-                                        Text("kcal").foregroundStyle(Color.ffTextSecondary)
                                     }
+                                    TextField("kcal", value: $items[i].nutrients.calories, format: .number)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                        .frame(width: kcalFieldWidth)
+                                    Text("kcal").foregroundStyle(Color.ffTextSecondary)
+                                    Button("Remove") {
+                                        let doomed = items[i]
+                                        items.removeAll { $0 == doomed }
+                                    }
+                                        .font(.ff(.footnote, weight: .semibold))
                                 }
-                                if items[i].confidence > 0 {
-                                    HStack(spacing: 12) {
-                                        macroField("P", $items[i].nutrients.protein)
-                                        macroField("C", $items[i].nutrients.carbs)
-                                        macroField("F", $items[i].nutrients.fat)
-                                    }
+                                HStack(spacing: 12) {
+                                    macroField("P", $items[i].nutrients.protein)
+                                    macroField("C", $items[i].nutrients.carbs)
+                                    macroField("F", $items[i].nutrients.fat)
                                 }
                             }
                         }
@@ -1916,6 +2048,7 @@ struct PhotoLogView: View {
                 }
             }
             .navigationTitle("Log by photo")
+            .ffKeyboardDone()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
@@ -1930,13 +2063,21 @@ struct PhotoLogView: View {
                 Text("Your description and edits will be lost.")
             }
             .interactiveDismissDisabled(hasUnsavedInput)
-            // After the shot, put the cursor in the description so the
-            // next step is typing what is on the plate.
-            .sheet(isPresented: $showCamera, onDismiss: {
-                if cameraPhoto != nil && description.isEmpty { descriptionFocused = true }
-            }) {
-                CameraImagePicker { data in cameraPhoto = data }
-                    .ignoresSafeArea()
+            .onChange(of: photoItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        cameraPhoto = data
+                        await runPhotoEstimate(data)
+                    }
+                }
+            }
+            .sheet(isPresented: $showCamera) {
+                CameraImagePicker { data in
+                    cameraPhoto = data
+                    Task { await runPhotoEstimate(data) }
+                }
+                .ignoresSafeArea()
             }
         }
     }
@@ -1952,14 +2093,46 @@ struct PhotoLogView: View {
         .font(.ff(.footnote))
     }
 
-    private func save() {
-        guard items.contains(where: { $0.confidence > 0 }) else {
-            saveError = "Nothing here has nutrition yet. Describe a food FuelForm knows, or use search instead."
+    @MainActor
+    private func runPhotoEstimate(_ data: Data) async {
+        estimatingPhoto = true
+        photoEstimateNote = nil
+        let estimated = await MealPhotoAnalysisRouter.analyze(
+            imageData: data,
+            isProOrTrial: EntitlementManager.shared.isPro
+        )
+        photoItems = estimated
+        estimatingPhoto = false
+        if estimated.isEmpty {
+            photoEstimateNote = "No foods recognized from this photo. Describe the meal below to estimate."
+        }
+    }
+
+    private func savePhotoEstimate() {
+        let valid = photoItems.filter { $0.grams > 0 && $0.nutrients.calories > 0 }
+        guard !valid.isEmpty else {
+            saveError = "Keep at least one food above 0 g before saving."
             return
         }
         saveError = nil
         let now = ffLogTimestamp(logDay)
-        for item in items where item.confidence > 0 {
+        for item in valid {
+            context.insert(item.makeFoodEntry(meal: meal, date: now))
+        }
+        try? context.save()
+        if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
+        Haptics.success()
+        dismiss()
+    }
+
+    private func save() {
+        guard items.contains(where: { $0.nutrients.calories > 0 }) else {
+            saveError = "Add calories for at least one food, or remove the unknown lines."
+            return
+        }
+        saveError = nil
+        let now = ffLogTimestamp(logDay)
+        for item in items where item.nutrients.calories > 0 {
             let e = FoodEntry()
             e.date = now
             e.dayStart = Calendar.current.startOfDay(for: now)

@@ -11,8 +11,13 @@ adaptive targets, and WHOOP-derived values) are informational only.
 FuelForm is not a medical device and does not provide medical advice.
 Talk to a qualified professional about health decisions.
 
+For informational and fitness tracking purposes only — not medical advice. Consult a healthcare professional before making diet or exercise changes.
+
+## Trademarks
+FuelForm is an independent app and is not affiliated with, sponsored by, or endorsed by WHOOP, Inc. or Apple Inc. WHOOP is a trademark of WHOOP, Inc. Apple Watch and Apple Health are trademarks of Apple Inc. References to these products describe compatibility only.
+
 ## FuelForm Pro subscription
-- Plans: monthly at $2.99 per month, yearly at $29.99 per year.
+- Plans: monthly at $5.99 per month, yearly at $49.99 per year.
   Prices are in US dollars for the US storefront and may vary by
   region; the price shown in the app at purchase is the price charged.
 - Free trial: both plans include a 14-day free trial for new

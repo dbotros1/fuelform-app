@@ -250,6 +250,24 @@ public extension View {
             .toolbarBackground(.visible, for: .tabBar)
             .onAppear { FFChrome.applyOpaqueTabBarAppearance() }
     }
+
+    /// Decimal pads have no Done key. Without this, Continue and
+    /// Add can sit under the keyboard with no way forward.
+    func ffKeyboardDone() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    #if canImport(UIKit)
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil)
+                    #endif
+                }
+                .font(.ff(.headline))
+            }
+        }
+    }
 }
 
 public extension Double {

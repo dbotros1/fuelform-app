@@ -116,6 +116,9 @@ final class ScreenshotTests: XCTestCase {
     func testCaptureWeeklyReportAndWorkouts() {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 15))
+        let progress = app.buttons["Progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        progress.tap()
         let reportRow = row(app, containing: "Weekly report")
         var swipes = 0
         while !(reportRow.exists && reportRow.isHittable) && swipes < 10 {

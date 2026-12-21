@@ -44,6 +44,7 @@ struct OnboardingView: View {
     /// action keep the stored goal — and therefore the calorie
     /// target — in agreement with what the user sees selected.
     @State private var goalSelection: GoalType? = nil
+    @FocusState private var weightFocused: Bool
     /// Display pieces keep their design sizes and scale with
     /// Dynamic Type relative to a text style (A29): the step header
     /// icons, the hero headline, and the permissions headline.
@@ -103,6 +104,9 @@ struct OnboardingView: View {
                         .accessibilityHidden(true)
                     Text("Know your deficit.")
                         .font(.system(size: heroTitleSize, weight: .bold))
+                    Text(FuelFormPositioning.tagline)
+                        .font(.ff(.subheadline, weight: .semibold))
+                        .foregroundStyle(Color.ffTextSecondary)
                     Text("What is your goal?")
                         .font(.ff(.title2, weight: .semibold))
                     Text("Your goal sets your daily calorie target.")
@@ -248,7 +252,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("What do you weigh?")
                         .font(.ff(.title2, weight: .bold))
-                    Text("Your targets are calculated from your weight. It stays on your device.")
+                    Text("Used for your calorie target. Stays on this device.")
                         .font(.ff(.subheadline))
                         .foregroundStyle(Color.ffTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -276,6 +280,7 @@ struct OnboardingView: View {
                 .font(.ff(.title3, weight: .semibold))
                 .accessibilityLabel("Current weight")
                 .accessibilityIdentifier("onboarding.weightField")
+                .focused($weightFocused)
                 .onChange(of: weightText) { _, _ in weightError = "" }
             }
             Section("Units") {
@@ -335,17 +340,18 @@ struct OnboardingView: View {
             } header: {
                 Text("About you")
             } footer: {
-                Text("Used for your calorie and protein targets. Activity level can be set later in Profile.")
+                Text("Needed for calorie and protein targets.")
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
             Section {
-                Text("Everything here can be changed later in Profile.")
+                Text("You can change this later.")
                     .font(.ff(.footnote))
                     .foregroundStyle(Color.ffTextSecondary)
             }
         }
         .scrollContentBackground(.hidden)
+        .ffKeyboardDone()
     }
 
     /// A binding to one profile field that saves on every change,
@@ -432,6 +438,11 @@ struct OnboardingView: View {
                         .foregroundStyle(Color.ffTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Text(LegalNotices.medicalDisclaimer)
+                    .font(.ff(.footnote))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("onboarding.medicalDisclaimer")
                 if !HKHealthStore.isHealthDataAvailable() {
                     Text("Apple Health is not available on this device, so this step is skipped. FuelForm still works fully without it.")
                         .font(.ff(.subheadline))
@@ -524,6 +535,7 @@ struct OnboardingView: View {
         VStack(spacing: 8) {
             if step < Self.stepCount - 1 {
                 FFPrimaryButton(title: "Continue") {
+                    weightFocused = false
                     advance(profile: profile)
                 }
             }
@@ -617,6 +629,7 @@ struct OnboardingView: View {
         profile.healthPromptShown = true
         profile.onboardingComplete = true
         try? context.save()
+        appState.finishFreshOnboarding()
         Haptics.success()
         Analytics.track(.onboardingCompleted(
             durationSeconds: Int(Date().timeIntervalSince(startedAt)),

@@ -990,7 +990,10 @@ final class ProofRecordingsUITests: XCTestCase {
         pause(3)
         shot(app, "Proof15-Sources")
         goBack(app)
-        // Weekly Report (via Today's Progress card).
+        // Weekly Report (via Today's Progress screen).
+        let progress = app.buttons["Progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        progress.tap()
         let reportRow = row(app, containing: "Weekly report")
         reveal(reportRow, in: app, maxSwipes: 10)
         XCTAssertTrue(reportRow.waitForExistence(timeout: 5))
