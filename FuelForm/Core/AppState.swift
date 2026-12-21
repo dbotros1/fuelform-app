@@ -17,10 +17,10 @@ public final class AppState: ObservableObject {
     /// WHOOP connection and last sync, shown on the WHOOP screen
     /// and as a one-line Today banner when a sync fails. Last
     /// saved WhoopDay rows stay on screen when a refresh fails.
-    @Published public private(set) var whoopConnected = false
-    @Published public private(set) var whoopSyncing = false
-    @Published public private(set) var whoopLastSyncAt: Date?
-    @Published public private(set) var whoopLastError: String?
+    @Published public internal(set) var whoopConnected = false
+    @Published public internal(set) var whoopSyncing = false
+    @Published public internal(set) var whoopLastSyncAt: Date?
+    @Published public internal(set) var whoopLastError: String?
     /// Set after Delete account so RootView shows onboarding on
     /// the same frame, without waiting for the Profile stack to
     /// notice the wiped query.
