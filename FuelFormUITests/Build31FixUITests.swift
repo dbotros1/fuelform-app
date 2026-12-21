@@ -144,15 +144,15 @@ final class Build31FixUITests: XCTestCase {
     }
 
     /// Items 14 + 6: Profile and Help both show the full version
-    /// with build, read from the bundle ("1.0 (32)"), and Help
+    /// with build, read from the bundle ("1.0 (33)"), and Help
     /// prints the support email as visible text.
     func testVersionAndSupportEmailAreVisibleText() {
         let app = launch(["-seedHistory"])
         app.tabBars.buttons["Profile"].tap()
         // The footer row is a combined accessibility element
-        // (not a button); its label is "FuelForm version 1.0 (32)".
+        // (not a button); its label is "FuelForm version 1.0 (33)".
         let versionRow = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (33)")).firstMatch
         reveal(versionRow, in: app)
         XCTAssertTrue(versionRow.waitForExistence(timeout: 5),
                       "Profile must show the full version with build")
@@ -167,7 +167,7 @@ final class Build31FixUITests: XCTestCase {
         XCTAssertTrue(email.waitForExistence(timeout: 5),
                       "Help must print the support email as visible text")
         let helpVersion = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (33)")).firstMatch
         reveal(helpVersion, in: app, maxSwipes: 8)
         XCTAssertTrue(helpVersion.waitForExistence(timeout: 5),
                       "Help must show the same full version")

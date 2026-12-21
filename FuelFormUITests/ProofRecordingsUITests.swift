@@ -84,7 +84,7 @@ final class ProofRecordingsUITests: XCTestCase {
     }
 
     /// Profile → Help and Feedback, held on screen: its FuelForm
-    /// section shows the version as "1.0 (32)". Since build 31
+    /// section shows the version as "1.0 (33)". Since build 31
     /// the Profile footer shows the same full version (item 14);
     /// Help is still where every journey proves it on camera.
     private func showVersionInHelp(_ app: XCUIApplication,
@@ -96,7 +96,7 @@ final class ProofRecordingsUITests: XCTestCase {
                       "Profile must offer Help and Feedback", file: file, line: line)
         help.tap()
         let version = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (33)")).firstMatch
         // The FuelForm section sits low in the Help form; its
         // rows are not in the tree until scrolled toward. Scroll
         // and re-check in a loop: a single reveal() can return
@@ -109,7 +109,7 @@ final class ProofRecordingsUITests: XCTestCase {
             attempts += 1
         }
         XCTAssertTrue(version.exists,
-                      "Help must show version 1.0 (32)", file: file, line: line)
+                      "Help must show version 1.0 (33)", file: file, line: line)
         pause(5)
         shot(app, "Version-1.0-31")
     }
@@ -837,7 +837,7 @@ final class ProofRecordingsUITests: XCTestCase {
 
         // Help: since build 31 the support email is printed
         // as visible text under Contact support (item 6) — the
-        // version row reads 1.0 (32), and the Pro FAQ states
+        // version row reads 1.0 (33), and the Pro FAQ states
         // what is free.
         let help = app.buttons["profile.helpRow"]
         reveal(help, in: app)
@@ -896,7 +896,7 @@ final class ProofRecordingsUITests: XCTestCase {
             shot(app, "Proof14-HelpProFAQ")
         }
         let version = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "1.0 (32)")).firstMatch
+            NSPredicate(format: "label CONTAINS %@", "1.0 (33)")).firstMatch
         reveal(version, in: app, maxSwipes: 8)
         _ = version.waitForExistence(timeout: 5)
         pause(4)
