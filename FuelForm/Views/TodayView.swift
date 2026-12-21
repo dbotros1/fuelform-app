@@ -71,9 +71,7 @@ struct TodayView: View {
                         if !hasLoggedAnyMeal {
                             firstMealPromptCard
                         }
-                        if !appState.whoopConnected {
-                            whoopConnectCard(profile: profile)
-                        }
+                        whoopStatusChip(profile: profile)
                         morningCard(profile: profile)
                         proteinCard(profile: profile)
                         waterCard()
@@ -288,35 +286,60 @@ struct TodayView: View {
         }
     }
 
-    private func whoopConnectCard(profile: UserProfile) -> some View {
-        NavigationLink {
+    /// Compact WHOOP status, always visible on Today so a glance
+    /// answers whether the WHOOP is connected. Connected shows a
+    /// green dot and the last sync time; not connected says so and
+    /// invites one tap, which opens the WHOOP screen to link it (or
+    /// the Pro unlock if WHOOP is still locked).
+    private func whoopStatusChip(profile: UserProfile) -> some View {
+        let connected = appState.whoopConnected
+        return NavigationLink {
             WhoopConnectView(profile: profile)
         } label: {
-            FFCard {
-                HStack(spacing: 12) {
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.ff(.title3))
-                        .foregroundStyle(Color.ffAccent)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Connect WHOOP")
-                            .font(.ff(.headline))
-                            .foregroundStyle(Color.ffTextPrimary)
-                        Text("Count WHOOP and Apple Watch burn once.")
-                            .font(.ff(.footnote))
-                            .foregroundStyle(Color.ffTextSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(connected ? Color.ffAccent : Color.ffWarning)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(whoopStatusText(connected: connected))
+                    .font(.ff(.footnote, weight: .semibold))
+                    .foregroundStyle(Color.ffTextPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 8)
+                if !connected {
+                    Text(entitlements.isUnlocked(.whoop) ? "Link" : "Pro")
                         .font(.ff(.footnote, weight: .semibold))
-                        .foregroundStyle(Color.ffTextSecondary)
-                        .accessibilityHidden(true)
+                        .foregroundStyle(Color.ffAccent)
                 }
+                Image(systemName: "chevron.right")
+                    .font(.ff(.caption, weight: .semibold))
+                    .foregroundStyle(Color.ffTextSecondary)
+                    .accessibilityHidden(true)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .background(Color.ffSurface)
+            .clipShape(Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("today.connectWhoop")
-        .accessibilityLabel("Connect WHOOP")
+        .accessibilityIdentifier("today.whoopStatus")
+        // Not connected keeps the "Connect WHOOP" label the UI
+        // tests already look for on Today.
+        .accessibilityLabel(connected
+            ? "WHOOP connected"
+            : "Connect WHOOP")
+    }
+
+    private func whoopStatusText(connected: Bool) -> String {
+        guard connected else { return "WHOOP Not Connected · Tap to link" }
+        if appState.whoopSyncing { return "WHOOP Connected · Syncing…" }
+        if let synced = appState.whoopLastSyncAt {
+            return "WHOOP Connected · Synced \(synced.formatted(date: .omitted, time: .shortened))"
+        }
+        return "WHOOP Connected"
     }
 
     private var valueMomentProCard: some View {
@@ -711,6 +734,7 @@ struct TodayView: View {
         }
         await appState.importHealthWorkouts()
         await appState.syncWhoop()
+        await appState.refreshWhoopConnectionFlag()
         guard let loaded = await appState.todayBurnIfStoreReady(
             profile: profile, currentWeightKg: currentWeightKg) else { return }
         burn = loaded
@@ -946,6 +970,28 @@ struct SourcesView: View {
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+                }
+                Section("WHOOP") {
+                    NavigationLink {
+                        WhoopConnectView(profile: profile)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(appState.whoopConnected ? Color.ffAccent : Color.ffWarning)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                            Text(appState.whoopConnected ? "WHOOP Connected" : "WHOOP Not Connected")
+                            Spacer()
+                            if !appState.whoopConnected {
+                                Text("Tap to link")
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            } else if let synced = appState.whoopLastSyncAt {
+                                Text("Synced \(synced.formatted(date: .omitted, time: .shortened))")
+                                    .foregroundStyle(Color.ffTextSecondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("sources.whoopStatus")
                 }
                 Section("Today's burn") {
                     if let burn {

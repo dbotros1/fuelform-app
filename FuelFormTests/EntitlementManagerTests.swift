@@ -152,4 +152,61 @@ final class EntitlementManagerTests: XCTestCase {
         await manager.refresh()
         XCTAssertEqual(manager.status, .free)
     }
+
+    /// A verified purchase unlocks Pro immediately, and a refresh
+    /// that still reads no entitlement (StoreKit lag right after
+    /// purchase) must not flip the user back to free.
+    @MainActor
+    func testVerifiedPurchaseUnlocksProAndSurvivesLaggingRefresh() async {
+        let source = FakeSource()
+        let manager = EntitlementManager(source: source)
+        await manager.refresh()
+        XCTAssertFalse(manager.isPro)
+
+        manager.noteVerifiedPurchase(activeMonthly(trial: true))
+        XCTAssertTrue(manager.isPro, "purchase result itself must unlock Pro")
+        guard case .trial = manager.status else {
+            return XCTFail("introductory purchase should read as trial, got \(manager.status)")
+        }
+
+        await manager.refresh()
+        XCTAssertTrue(manager.isPro, "lagging empty entitlement read must not undo the purchase")
+        XCTAssertTrue(manager.isUnlocked(.weeklyReport))
+
+        // StoreKit catches up: the held purchase is released.
+        source.set([activeMonthly(trial: true)])
+        await manager.refresh()
+        XCTAssertTrue(manager.isPro)
+    }
+
+    /// Once StoreKit reports the purchased subscription refunded,
+    /// the held purchase no longer keeps Pro on.
+    @MainActor
+    func testRefundOfHeldPurchaseLocksProAgain() async {
+        let source = FakeSource()
+        let manager = EntitlementManager(source: source)
+        await manager.refresh()
+        let bought = activeMonthly()
+        manager.noteVerifiedPurchase(bought)
+        XCTAssertTrue(manager.isPro)
+
+        var refunded = bought
+        refunded.revocationDate = Date()
+        source.set([refunded])
+        await manager.refresh()
+        XCTAssertFalse(manager.isPro, "refund must end Pro")
+    }
+
+    /// An expired held purchase does not keep Pro on.
+    @MainActor
+    func testExpiredHeldPurchaseDoesNotKeepPro() async {
+        let source = FakeSource()
+        let manager = EntitlementManager(source: source)
+        await manager.refresh()
+        var ended = activeMonthly()
+        ended.expirationDate = Date().addingTimeInterval(-60)
+        manager.noteVerifiedPurchase(ended)
+        await manager.refresh()
+        XCTAssertFalse(manager.isPro)
+    }
 }

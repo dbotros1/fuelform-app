@@ -254,6 +254,10 @@ struct RootView: View {
             // just because the app left the foreground.
             if phase == .active {
                 Task { await appState.resumeFromBackground() }
+                // Re-read FuelForm Pro on every return to the app,
+                // so a purchase, renewal, or refund that landed
+                // while the app was away is reflected right away.
+                Task { await EntitlementManager.shared.refresh() }
             }
         }
         .task { await confirmAppleSignInIfNeeded() }

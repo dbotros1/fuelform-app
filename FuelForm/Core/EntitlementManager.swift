@@ -64,8 +64,23 @@ public struct StoreKitEntitlementSource: EntitlementSource {
     public func snapshotUpdates() -> AsyncStream<[TransactionSnapshot]> {
         AsyncStream { continuation in
             let task = Task {
-                for await _ in Transaction.updates {
-                    let snapshots = await self.currentSnapshots()
+                for await update in Transaction.updates {
+                    var snapshots = await self.currentSnapshots()
+                    // Include the transaction StoreKit just delivered.
+                    // Its entitlement reads can lag behind the update
+                    // (for example right after a purchase, an Ask to
+                    // Buy approval, or a renewal), and dropping it
+                    // would resolve "free" for a paying user.
+                    if case .verified(let transaction) = update,
+                       EntitlementResolver.proProductIDs.contains(transaction.productID) {
+                        let delivered = Self.snapshot(from: transaction, grace: false)
+                        let alreadyActive = snapshots.contains {
+                            $0.productID == delivered.productID && $0.isActive(now: Date())
+                        }
+                        if delivered.isActive(now: Date()), !alreadyActive {
+                            snapshots.append(delivered)
+                        }
+                    }
                     continuation.yield(snapshots)
                 }
                 continuation.finish()
@@ -119,6 +134,14 @@ public final class EntitlementManager: ObservableObject {
     private let source: EntitlementSource
     private let appliesPersonaOverride: Bool
     private var updatesTask: Task<Void, Never>? = nil
+    /// A just-completed purchase, held until StoreKit's own
+    /// entitlement reads report it. Right after `product.purchase()`
+    /// returns, `Transaction.currentEntitlements` and the
+    /// subscription status can still lag (common in sandbox and
+    /// TestFlight), and a refresh in that window used to resolve
+    /// "free" and undo the purchase. While this is held, refreshes
+    /// merge it in, so Pro stays on.
+    private var recentPurchase: TransactionSnapshot? = nil
 
     public init(source: EntitlementSource, appliesPersonaOverride: Bool = false) {
         self.source = source
@@ -150,7 +173,7 @@ public final class EntitlementManager: ObservableObject {
         updatesTask = Task { [weak self] in
             guard let self else { return }
             for await snapshots in self.source.snapshotUpdates() {
-                self.applyStatus(from: snapshots)
+                self.applyResolved(snapshots)
             }
         }
     }
@@ -161,7 +184,54 @@ public final class EntitlementManager: ObservableObject {
             return
         }
         let snapshots = await source.currentSnapshots()
-        applyStatus(from: snapshots)
+        applyResolved(snapshots)
+    }
+
+    /// Resolves status from StoreKit's current snapshots, merged
+    /// with a purchase (or transaction update) StoreKit has not
+    /// reported yet. A held purchase is dropped once StoreKit lists
+    /// it, once it expires, or once StoreKit reports that product
+    /// revoked, so refunds and expirations still lock Pro again.
+    private func applyResolved(_ snapshots: [TransactionSnapshot]) {
+        let now = Date()
+        var merged = snapshots
+
+        func storeReportsActive(_ productID: String) -> Bool {
+            snapshots.contains {
+                $0.productID == productID && $0.isActive(now: now)
+            }
+        }
+        func storeReportsRevoked(_ held: TransactionSnapshot) -> Bool {
+            // Same product and same period end: this is the held
+            // purchase itself, refunded. An older revoked period
+            // has a different end date and does not count.
+            snapshots.contains {
+                $0.productID == held.productID && $0.revocationDate != nil
+                    && $0.expirationDate == held.expirationDate
+            }
+        }
+
+        if let held = recentPurchase {
+            if storeReportsActive(held.productID) || !held.isActive(now: now)
+                || storeReportsRevoked(held) {
+                recentPurchase = nil
+            } else {
+                merged.append(held)
+            }
+        }
+        applyStatus(from: merged)
+    }
+
+    /// Records the verified transaction returned by
+    /// `product.purchase()` and flips Pro on immediately, without
+    /// waiting for StoreKit's entitlement reads to catch up.
+    func noteVerifiedPurchase(_ snapshot: TransactionSnapshot) {
+        guard EntitlementResolver.proProductIDs.contains(snapshot.productID) else { return }
+        recentPurchase = snapshot
+        let resolved = EntitlementResolver.status(from: [snapshot], now: Date())
+        if resolved.isPro {
+            status = resolved
+        }
     }
 
     /// Applies a resolver status computed from StoreKit snapshots
@@ -274,6 +344,14 @@ public final class EntitlementManager: ObservableObject {
             case .success(let verification):
                 switch verification {
                 case .verified(let transaction):
+                    // Unlock Pro from the purchase result itself,
+                    // before finishing and re-reading StoreKit, so
+                    // the paywall, Today, and Progress update the
+                    // moment the trial or subscription starts.
+                    if !(appliesPersonaOverride && Self.testPersonaOverride() != nil) {
+                        noteVerifiedPurchase(
+                            StoreKitEntitlementSource.snapshot(from: transaction, grace: false))
+                    }
                     await transaction.finish()
                     await refresh()
                     purchasePhase = .idle
