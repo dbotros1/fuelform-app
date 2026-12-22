@@ -189,7 +189,15 @@ struct WorkoutsView: View {
                         // just the most recent one: swipe a history row
                         // to repeat that day (the last chest day, say)
                         // with its weights and reps carried over.
-                        .swipeActions(edge: .trailing) {
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                context.delete(s)
+                                try? context.save()
+                                Haptics.tap()
+                                AppState.shared.showToast("Workout deleted")
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
                             Button {
                                 liveDraft = LiveDraft.repeatLast(from: s)
                             } label: {
@@ -706,6 +714,7 @@ struct LiveWorkoutView: View {
         LiveDraftStore.clear()
         if Analytics.claimFirstLog(.workout) { Analytics.track(.firstLog(kind: .workout)) }
         Haptics.success()
+        appState.showToast("Workout saved")
         Task {
             if let uuid = await appState.health.saveWorkout(
                 activityName: session.title, start: session.startDate,
@@ -993,7 +1002,10 @@ struct SessionDetailView: View {
     var onRepeat: (() -> Void)? = nil
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
     @State private var name = ""
+    @State private var confirmDelete = false
     @FocusState private var nameFocused: Bool
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
@@ -1048,12 +1060,27 @@ struct SessionDetailView: View {
             Section("Source") {
                 Text(session.source.capitalized + (session.mergedFrom.map { " (merged: \($0))" } ?? ""))
             }
+            Section {
+                Button("Delete this workout", role: .destructive) {
+                    confirmDelete = true
+                }
+            }
         }
         .navigationTitle(session.title)
         .onAppear { name = session.title }
         // Saved as you type, so leaving the screen never loses it.
         .onChange(of: name) { _, _ in saveName() }
         .onDisappear { saveName() }
+        .confirmationDialog("Delete this workout?", isPresented: $confirmDelete) {
+            Button("Delete workout", role: .destructive) {
+                context.delete(session)
+                try? context.save()
+                Haptics.tap()
+                appState.showToast("Workout deleted")
+                dismiss()
+            }
+            Button("Keep it") {}
+        }
     }
 
     /// An empty name is not saved: the last real name stays.

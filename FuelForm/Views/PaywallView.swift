@@ -294,7 +294,11 @@ struct PaywallView: View {
                     case .confirmed:
                         let outcome = await entitlements.purchase(product)
                         purchasing = false
-                        if outcome == .success { dismiss() }
+                        if outcome == .success {
+                            Haptics.success()
+                            AppState.shared.showToast("FuelForm Pro unlocked!")
+                            dismiss()
+                        }
                     case .cancelled:
                         purchasing = false
                         authMessage = "The identity check was cancelled, so the purchase did not go ahead. Nothing was charged."
@@ -413,7 +417,13 @@ struct PaywallView: View {
     private var restoreRow: some View {
         VStack(spacing: 8) {
             Button("Restore purchases") {
-                Task { await entitlements.restorePurchases() }
+                Task {
+                    await entitlements.restorePurchases()
+                    if entitlements.isPro {
+                        Haptics.success()
+                        AppState.shared.showToast("FuelForm Pro restored!")
+                    }
+                }
             }
             .font(.ff(.callout, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 44)

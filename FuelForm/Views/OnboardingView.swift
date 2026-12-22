@@ -631,6 +631,7 @@ struct OnboardingView: View {
         try? context.save()
         appState.finishFreshOnboarding()
         Haptics.success()
+        appState.showToast("Profile saved")
         Analytics.track(.onboardingCompleted(
             durationSeconds: Int(Date().timeIntervalSince(startedAt)),
             skippedStepCount: skippedSteps.count))

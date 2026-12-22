@@ -103,6 +103,50 @@ public struct SampleDataBanner: View {
     }
 }
 
+/// Brief floating confirmation/error pill shown above the tab bar
+/// whenever the user saves, deletes, unlocks Pro, or syncs a source.
+public struct FFToastOverlay: View {
+    public let toast: AppState.ToastMessage?
+
+    public init(toast: AppState.ToastMessage?) {
+        self.toast = toast
+    }
+
+    public var body: some View {
+        VStack {
+            Spacer()
+            if let toast {
+                HStack(spacing: 8) {
+                    Image(systemName: toast.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(toast.isError ? Color.ffWarning : Color.ffAccent)
+                        .accessibilityHidden(true)
+                    Text(toast.text)
+                        .font(.ff(.subheadline, weight: .semibold))
+                        .foregroundStyle(Color.ffTextPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.ffSurfaceRaised)
+                .overlay(
+                    Capsule()
+                        .strokeBorder(toast.isError ? Color.ffWarning.opacity(0.5) : Color.ffAccent.opacity(0.4), lineWidth: 1)
+                )
+                .clipShape(Capsule())
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 64)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("ff.toast")
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: toast?.id)
+        .allowsHitTesting(false)
+    }
+}
+
 public struct FFPrimaryButton: View {
     public let title: String
     public let action: () -> Void

@@ -84,44 +84,99 @@ struct FuelFormApp: App {
     /// Normal-launch fallback chain: CloudKit → on-disk local →
     /// in-memory, so a store problem degrades persistence instead of
     /// crashing the app at launch.
+    /// Determines how SwiftData persists the app store for a given launch.
+    /// Extracted as a pure function so unit tests can verify that TestFlight
+    /// and App Store device builds (which strip embedded.mobileprovision)
+    /// ALWAYS choose durable on-disk storage instead of in-memory.
+    enum StorePersistenceStrategy: Equatable {
+        case inMemory
+        case cloudKitThenLocalOnDisk
+        case localOnDisk
+    }
+
+    nonisolated static func containerStrategy(
+        isSimulator: Bool,
+        isRunningTests: Bool,
+        hasEmbeddedProvisioningProfile: Bool,
+        onDiskStoreRequested: Bool
+    ) -> StorePersistenceStrategy {
+        if isRunningTests && !onDiskStoreRequested {
+            return .inMemory
+        }
+        // Every real iOS device build (Xcode dev, Ad Hoc, TestFlight,
+        // App Store) is signed and MUST persist durably on disk.
+        // App Store and TestFlight distribution strip
+        // embedded.mobileprovision, so real devices must NEVER gate
+        // persistence on hasEmbeddedProvisioningProfile.
+        if !isSimulator {
+            return .cloudKitThenLocalOnDisk
+        }
+        if hasEmbeddedProvisioningProfile {
+            return .cloudKitThenLocalOnDisk
+        }
+        if onDiskStoreRequested {
+            return .localOnDisk
+        }
+        return .inMemory
+    }
+
     private static func makeContainer(schema: Schema) -> ModelContainer {
         let onDiskStoreRequested = ProcessInfo.processInfo.arguments.contains("-ffOnDiskStore")
-        if isRunningTests && !onDiskStoreRequested {
-            let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        #if targetEnvironment(simulator)
+        let isSimulator = true
+        #else
+        let isSimulator = false
+        #endif
+
+        let strategy = containerStrategy(
+            isSimulator: isSimulator,
+            isRunningTests: isRunningTests,
+            hasEmbeddedProvisioningProfile: hasEmbeddedProvisioningProfile,
+            onDiskStoreRequested: onDiskStoreRequested
+        )
+
+        switch strategy {
+        case .inMemory:
+            let memoryConfig = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: true,
+                cloudKitDatabase: .none)
             if let c = try? ModelContainer(for: schema, configurations: [memoryConfig]) {
                 return c
             }
-        } else if hasEmbeddedProvisioningProfile {
+        case .cloudKitThenLocalOnDisk:
             let cloudConfig = ModelConfiguration(
                 schema: schema,
+                isStoredInMemoryOnly: false,
                 cloudKitDatabase: .private("iCloud.com.fuelform.app"))
             if let c = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
                 return c
             }
-            // Fall back to local-only storage (e.g. CloudKit unavailable).
-            let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            // Explicit cloudKitDatabase: .none is critical here: omitting
+            // it defaults to .automatic, which still tries CloudKit when
+            // the CloudKit entitlement is present and would fail for the
+            // exact same reason, dropping the user into an in-memory store.
+            let localConfig = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: false,
+                cloudKitDatabase: .none)
+            if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
+                return c
+            }
+        case .localOnDisk:
+            let localConfig = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: false,
+                cloudKitDatabase: .none)
             if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
                 return c
             }
         }
-        if !hasEmbeddedProvisioningProfile && onDiskStoreRequested {
-            // The -ffOnDiskStore seam on an unsigned launch: there
-            // is no CloudKit entitlement to trap on, and a plain
-            // local store needs none, so take the on-disk store.
-            // This is what lets the check-03 recording keep its
-            // data across a terminate-and-relaunch (build 31) —
-            // the same local configuration the signed fallback
-            // above uses when CloudKit is unavailable.
-            let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            if let c = try? ModelContainer(for: schema, configurations: [localConfig]) {
-                return c
-            }
-        }
-        // Last resort: an in-memory container has no file or CloudKit
-        // dependency, so creating one cannot fail for a valid schema.
-        // The app launches fully functional; data just does not
-        // persist for this run.
-        let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        // Absolute last resort if disk storage is unavailable.
+        let memoryConfig = ModelConfiguration(
+            schema: schema,
+            isStoredInMemoryOnly: true,
+            cloudKitDatabase: .none)
         return try! ModelContainer(for: schema, configurations: [memoryConfig])
     }
 
@@ -158,6 +213,7 @@ struct FuelFormApp: App {
         // profile, so the stray can never be mistaken for the user
         // (the Dec 13, 2026 sign-in gate failure).
         UserProfile.repairDuplicates(context: context)
+        appState.hasBootstrapped = true
         SeedData.seedTemplatesIfNeeded(context: context)
         if ProcessInfo.processInfo.arguments.contains("-seedHistory") {
             SeedData.seedHistory(context: context)
@@ -223,9 +279,18 @@ struct RootView: View {
         Group {
             if let profile, profile.onboardingComplete, !appState.showingFreshOnboarding {
                 mainTabs(profile: profile)
+            } else if !appState.hasBootstrapped && profiles.isEmpty {
+                ZStack {
+                    Color.ffBackground.ignoresSafeArea()
+                    ProgressView()
+                        .tint(Color.ffAccent)
+                }
             } else {
                 OnboardingView()
             }
+        }
+        .overlay(alignment: .bottom) {
+            FFToastOverlay(toast: appState.toast)
         }
         .sheet(isPresented: $showHealthPrompt) {
             HealthPermissionView { }

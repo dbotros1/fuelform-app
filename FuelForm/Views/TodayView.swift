@@ -548,10 +548,14 @@ struct TodayView: View {
         }
     }
 
+    private var todayWaterEntries: [FoodEntry] {
+        todayFood.filter(\.isWaterOnly)
+    }
+
     private func waterCard() -> some View {
         let ml = eaten.waterML
         return FFCard {
-            HStack {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Water").font(.ff(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.ffTextSecondary)
@@ -559,6 +563,20 @@ struct TodayView: View {
                         .font(.ff(.title2, weight: .bold))
                 }
                 Spacer()
+                if !todayWaterEntries.isEmpty {
+                    Button {
+                        undoLastWater()
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.ff(.subheadline, weight: .semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(Color.ffSurfaceRaised)
+                            .clipShape(Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Undo last water entry")
+                }
                 Button {
                     addWater(250)
                 } label: {
@@ -711,7 +729,17 @@ struct TodayView: View {
         try? context.save()
         if Analytics.claimFirstLog(.water) { Analytics.track(.firstLog(kind: .water)) }
         Haptics.success()
+        appState.showToast("Added \(Int(ml.rounded())) ml water")
         Task { await appState.health.saveWater(ml: ml, date: Date()) }
+    }
+
+    private func undoLastWater() {
+        guard let last = todayWaterEntries.max(by: { $0.date < $1.date }) else { return }
+        let removed = Int(last.waterML.rounded())
+        context.delete(last)
+        try? context.save()
+        Haptics.tap()
+        appState.showToast("Removed \(removed) ml water")
     }
 
     private func refresh() async {
@@ -992,6 +1020,27 @@ struct SourcesView: View {
                         }
                     }
                     .accessibilityIdentifier("sources.whoopStatus")
+                }
+                Section("Apple Health") {
+                    HStack(spacing: 10) {
+                        let hasHealthData = appState.health.snapshot.activeEnergyKcal > 0
+                            || appState.health.snapshot.basalEnergyKcal > 0
+                            || appState.health.snapshot.steps > 0
+                        Circle()
+                            .fill(hasHealthData ? Color.ffAccent : Color.ffTextSecondary)
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        Text(hasHealthData ? "Apple Health Active" : "Apple Health")
+                        Spacer()
+                        Button("Refresh") {
+                            Task {
+                                await appState.health.refreshToday()
+                                await appState.importHealthWorkouts()
+                                appState.showToast("Apple Health refreshed")
+                            }
+                        }
+                        .font(.ff(.subheadline, weight: .semibold))
+                    }
                 }
                 Section("Today's burn") {
                     if let burn {

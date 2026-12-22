@@ -121,6 +121,8 @@ struct NutritionView: View {
                         .onDelete { idx in
                             idx.map { mealEntries[$0] }.forEach { context.delete($0) }
                             try? context.save()
+                            Haptics.tap()
+                            AppState.shared.showToast("Food deleted")
                         }
                         // Name the meal to keep it as a saved meal
                         // for any other day; it stays in step with
@@ -450,6 +452,8 @@ struct EditFoodEntryView: View {
                 Button("Delete food", role: .destructive) {
                     context.delete(entry)
                     try? context.save()
+                    Haptics.tap()
+                    AppState.shared.showToast("Food deleted")
                     dismiss()
                 }
                 Button("Keep it") {}
@@ -517,6 +521,7 @@ struct EditFoodEntryView: View {
         entry.waterML = baseNutrients.waterML * f
         try? context.save()
         Haptics.success()
+        AppState.shared.showToast("Food updated")
         dismiss()
     }
 }
@@ -1130,6 +1135,7 @@ struct AddFoodView: View {
         }
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
+        appState.showToast("Added \(result.name)")
         Task {
             await appState.health.saveFood(calories: nutrients.calories, protein: nutrients.protein,
                                            carbs: nutrients.carbs, fat: nutrients.fat, date: now)

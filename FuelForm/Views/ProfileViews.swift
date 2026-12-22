@@ -285,6 +285,8 @@ struct ProfileView: View {
                 profile.accountEmail = nil
                 profile.accountAppleUserID = nil
                 try? context.save()
+                Haptics.tap()
+                AppState.shared.showToast("Signed out")
             }
         } else {
             SignInWithAppleButton(.signIn) { request in
@@ -306,6 +308,8 @@ struct ProfileView: View {
                         profile.accountEmail = email
                     }
                     try? context.save()
+                    Haptics.success()
+                    AppState.shared.showToast("Signed in with Apple")
                 case .failure:
                     signInError = "Sign in with Apple did not finish. Nothing was changed — try again."
                 }
@@ -360,6 +364,8 @@ struct EmailSignInView: View {
                     profile.accountKind = "email"
                     profile.accountEmail = email
                     try? context.save()
+                    Haptics.success()
+                    AppState.shared.showToast("Email profile saved")
                     dismiss()
                 }
                 .listRowInsets(EdgeInsets())
@@ -569,16 +575,21 @@ struct GoalsEditorView: View {
         // an unsaved edit away entirely — the same failure as the
         // onboarding goal bug. Write-through: persist each change
         // as it is made.
-        .onChange(of: profile.age) { _, _ in try? context.save() }
-        .onChange(of: profile.sexRaw) { _, _ in try? context.save() }
-        .onChange(of: profile.heightCm) { _, _ in try? context.save() }
-        .onChange(of: profile.activityRaw) { _, _ in try? context.save() }
-        .onChange(of: profile.goalRaw) { _, _ in try? context.save() }
-        .onChange(of: profile.unitRaw) { _, _ in try? context.save() }
-        .onChange(of: profile.calorieTargetOverride) { _, _ in try? context.save() }
-        .onChange(of: profile.proteinTargetOverride) { _, _ in try? context.save() }
-        .onChange(of: profile.adaptiveEnabled) { _, _ in try? context.save() }
+        .onChange(of: profile.age) { _, _ in persistGoalChange() }
+        .onChange(of: profile.sexRaw) { _, _ in persistGoalChange() }
+        .onChange(of: profile.heightCm) { _, _ in persistGoalChange() }
+        .onChange(of: profile.activityRaw) { _, _ in persistGoalChange() }
+        .onChange(of: profile.goalRaw) { _, _ in persistGoalChange() }
+        .onChange(of: profile.unitRaw) { _, _ in persistGoalChange() }
+        .onChange(of: profile.calorieTargetOverride) { _, _ in persistGoalChange() }
+        .onChange(of: profile.proteinTargetOverride) { _, _ in persistGoalChange() }
+        .onChange(of: profile.adaptiveEnabled) { _, _ in persistGoalChange() }
         .navigationTitle("Goal and targets")
+    }
+
+    private func persistGoalChange() {
+        try? context.save()
+        appState.showToast("Settings saved")
     }
 
     private func row(_ l: String, _ v: String) -> some View {
@@ -712,10 +723,15 @@ struct WhoopConnectView: View {
                         Task {
                             await appState.syncWhoop()
                             connected = await api.isConnected
+                            await appState.refreshWhoopConnectionFlag()
                             if appState.whoopLastError == nil {
                                 status = "WHOOP is up to date."
+                                Haptics.success()
+                                appState.showToast("WHOOP synced")
                             } else {
-                                status = appState.whoopLastError ?? ""
+                                let msg = appState.whoopLastError ?? "WHOOP sync failed."
+                                status = msg
+                                appState.showToast(msg, isError: true)
                             }
                             busy = false
                         }
@@ -727,6 +743,8 @@ struct WhoopConnectView: View {
                             connected = false
                             await appState.refreshWhoopConnectionFlag()
                             status = ""
+                            Haptics.tap()
+                            appState.showToast("WHOOP disconnected")
                         }
                     }
                 } else {
@@ -760,15 +778,35 @@ struct WhoopConnectView: View {
                 let authorization = try await coordinator.connectWithPKCE()
                 try await api.exchangeCode(authorization.code,
                                            codeVerifier: authorization.codeVerifier)
+                await appState.refreshWhoopConnectionFlag()
                 await appState.syncWhoop()
                 connected = await api.isConnected
+                await appState.refreshWhoopConnectionFlag()
                 if let error = appState.whoopLastError {
                     status = error
+                    appState.showToast(error, isError: true)
                 } else {
                     status = "Connected. WHOOP data is up to date."
+                    Haptics.success()
+                    appState.showToast("WHOOP connected")
                 }
+            } catch WhoopAuthCoordinator.AuthError.cancelled {
+                status = "WHOOP sign-in was cancelled."
+            } catch WhoopError.notConfigured {
+                status = "WHOOP connection is not configured on this build."
+                appState.showToast(status, isError: true)
+            } catch WhoopError.unauthorized {
+                status = "WHOOP authorization was rejected. Tap Connect WHOOP to try again."
+                appState.showToast(status, isError: true)
+            } catch WhoopError.rateLimited {
+                status = "WHOOP is rate-limiting requests right now. Try again in a minute."
+                appState.showToast(status, isError: true)
+            } catch WhoopError.network {
+                status = "Could not reach WHOOP. Check your connection and try again."
+                appState.showToast(status, isError: true)
             } catch {
                 status = "WHOOP sign-in did not finish. Nothing was changed — try again."
+                appState.showToast(status, isError: true)
             }
             busy = false
         }
@@ -973,14 +1011,20 @@ struct TrendsView: View {
                 .onDelete { idx in
                     idx.map { weightHistory[$0] }.forEach { context.delete($0) }
                     try? context.save()
+                    Haptics.tap()
+                    AppState.shared.showToast("Weigh-in deleted")
                 }
             } header: {
                 Text("Weight history")
             } footer: {
                 if !weights.isEmpty { Text("Tap to edit. Swipe left to delete.") }
             }
-            Section("Recent measurements") {
-                ForEach(measurements.prefix(12), id: \.id) { m in
+            Section {
+                let recentMeasurements = Array(measurements.prefix(12))
+                if recentMeasurements.isEmpty {
+                    Text("No measurements yet.").foregroundStyle(Color.ffTextSecondary)
+                }
+                ForEach(recentMeasurements, id: \.id) { m in
                     HStack {
                         Text(m.kind.capitalized)
                         Spacer()
@@ -990,6 +1034,17 @@ struct TrendsView: View {
                             .font(.ff(.footnote)).foregroundStyle(Color.ffTextSecondary)
                     }
                 }
+                .onDelete { idx in
+                    let recentMeasurements = Array(measurements.prefix(12))
+                    idx.map { recentMeasurements[$0] }.forEach { context.delete($0) }
+                    try? context.save()
+                    Haptics.tap()
+                    AppState.shared.showToast("Measurement deleted")
+                }
+            } header: {
+                Text("Recent measurements")
+            } footer: {
+                if !measurements.isEmpty { Text("Swipe left to delete.") }
             }
         }
         .navigationTitle("Trends")
@@ -1056,6 +1111,8 @@ struct EditWeightView: View {
                     Button("Delete this weigh-in", role: .destructive) {
                         context.delete(entry)
                         try? context.save()
+                        Haptics.tap()
+                        AppState.shared.showToast("Weigh-in deleted")
                         dismiss()
                     }
                 }
@@ -1101,6 +1158,7 @@ struct EditWeightView: View {
         entry.date = date
         try? context.save()
         Haptics.success()
+        AppState.shared.showToast("Weigh-in updated")
         dismiss()
     }
 }
@@ -1109,6 +1167,7 @@ struct ProgressPhotosView: View {
     @Query(sort: \ProgressPhoto.date, order: .reverse) private var photos: [ProgressPhoto]
     @Environment(\.modelContext) private var context
     @State private var pickerItem: PhotosPickerItem? = nil
+    @State private var photoToDelete: ProgressPhoto? = nil
 
     private let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
 
@@ -1124,6 +1183,12 @@ struct ProgressPhotosView: View {
                         .background(Color.ffAccent).foregroundStyle(Color.black)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
+                if !photos.isEmpty {
+                    Text("Tap any photo to delete it.")
+                        .font(.ff(.footnote))
+                        .foregroundStyle(Color.ffTextSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(photos, id: \.id) { p in
                         if let data = p.imageData, let img = UIImage(data: data) {
@@ -1131,7 +1196,15 @@ struct ProgressPhotosView: View {
                                 .resizable().scaledToFill()
                                 .frame(height: 110)
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .contentShape(RoundedRectangle(cornerRadius: 12))
+                                .onTapGesture { photoToDelete = p }
+                                .contextMenu {
+                                    Button("Delete photo", systemImage: "trash", role: .destructive) {
+                                        deletePhoto(p)
+                                    }
+                                }
                                 .accessibilityLabel("Progress photo from \(p.date.formatted(date: .abbreviated, time: .omitted))")
+                                .accessibilityHint("Tap to delete")
                         }
                     }
                 }
@@ -1140,17 +1213,43 @@ struct ProgressPhotosView: View {
         }
         .ffScreen()
         .navigationTitle("Progress photos")
+        .confirmationDialog(
+            "Delete this progress photo?",
+            isPresented: Binding(
+                get: { photoToDelete != nil },
+                set: { if !$0 { photoToDelete = nil } }
+            )
+        ) {
+            Button("Delete photo", role: .destructive) {
+                if let target = photoToDelete {
+                    deletePhoto(target)
+                }
+                photoToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { photoToDelete = nil }
+        }
         .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
             Task {
-                if let data = try? await item?.loadTransferable(type: Data.self) {
+                if let data = try? await item.loadTransferable(type: Data.self) {
                     let p = ProgressPhoto()
                     p.date = Date()
                     p.imageData = data
                     context.insert(p)
                     try? context.save()
+                    Haptics.success()
+                    AppState.shared.showToast("Progress photo saved")
                 }
+                pickerItem = nil
             }
         }
+    }
+
+    private func deletePhoto(_ photo: ProgressPhoto) {
+        context.delete(photo)
+        try? context.save()
+        Haptics.tap()
+        AppState.shared.showToast("Photo deleted")
     }
 }
 

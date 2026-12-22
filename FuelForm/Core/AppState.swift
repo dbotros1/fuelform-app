@@ -25,6 +25,38 @@ public final class AppState: ObservableObject {
     /// the same frame, without waiting for the Profile stack to
     /// notice the wiped query.
     @Published public var showingFreshOnboarding = false
+    /// Flips true once bootstrap() has attached the SwiftData store
+    /// and repaired any duplicate profiles, preventing a first-frame
+    /// flash of Onboarding on relaunch.
+    @Published public internal(set) var hasBootstrapped = false
+
+    public struct ToastMessage: Equatable, Identifiable {
+        public let id: UUID
+        public let text: String
+        public let isError: Bool
+
+        public init(id: UUID = UUID(), text: String, isError: Bool = false) {
+            self.id = id
+            self.text = text
+            self.isError = isError
+        }
+    }
+
+    @Published public private(set) var toast: ToastMessage? = nil
+    private var toastDismissTask: Task<Void, Never>?
+
+    /// Shows a brief, non-blocking confirmation (or error) pill so
+    /// every key action gives unmistakable visual feedback.
+    public func showToast(_ text: String, isError: Bool = false) {
+        toastDismissTask?.cancel()
+        let item = ToastMessage(text: text, isError: isError)
+        toast = item
+        toastDismissTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard !Task.isCancelled, self?.toast?.id == item.id else { return }
+            self?.toast = nil
+        }
+    }
 
     public func beginFreshOnboarding() {
         showingFreshOnboarding = true

@@ -471,6 +471,7 @@ struct QuickAddView: View {
         try? context.save()
         if Analytics.claimFirstLog(.food) { Analytics.track(.firstLog(kind: .food)) }
         Haptics.success()
+        appState.showToast("Added \(e.name)")
         Task {
             await appState.health.saveFood(calories: nutrients.calories, protein: nutrients.protein,
                                            carbs: nutrients.carbs, fat: nutrients.fat, date: now)
@@ -514,6 +515,7 @@ struct WaterLogView: View {
                     try? context.save()
                     if Analytics.claimFirstLog(.water) { Analytics.track(.firstLog(kind: .water)) }
                     Haptics.success()
+                    appState.showToast("Added \(Int(ml.rounded())) ml water")
                     Task { await appState.health.saveWater(ml: ml, date: now) }
                     dismiss()
                 }
@@ -631,6 +633,7 @@ struct LogWeightView: View {
         try? context.save()
         if Analytics.claimFirstLog(.weight) { Analytics.track(.firstLog(kind: .weight)) }
         Haptics.success()
+        appState.showToast("Weigh-in saved")
         Task { await appState.health.saveWeight(kg: kg, date: Date()) }
         dismiss()
     }
