@@ -795,7 +795,7 @@ struct WhoopConnectView: View {
             } catch WhoopError.notConfigured {
                 status = "WHOOP connection is not configured on this build."
                 appState.showToast(status, isError: true)
-            } catch WhoopError.unauthorized {
+            } catch WhoopError.http(401) {
                 status = "WHOOP authorization was rejected. Tap Connect WHOOP to try again."
                 appState.showToast(status, isError: true)
             } catch WhoopError.rateLimited {

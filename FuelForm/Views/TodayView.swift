@@ -1023,8 +1023,8 @@ struct SourcesView: View {
                 }
                 Section("Apple Health") {
                     HStack(spacing: 10) {
-                        let hasHealthData = appState.health.snapshot.activeEnergyKcal > 0
-                            || appState.health.snapshot.basalEnergyKcal > 0
+                        let hasHealthData = appState.health.snapshot.activeCalories > 0
+                            || appState.health.snapshot.restingCalories > 0
                             || appState.health.snapshot.steps > 0
                         Circle()
                             .fill(hasHealthData ? Color.ffAccent : Color.ffTextSecondary)

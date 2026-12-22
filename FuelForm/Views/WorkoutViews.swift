@@ -5,6 +5,7 @@ import Combine
 
 struct WorkoutsView: View {
     @Query(sort: \WorkoutSession.startDate, order: .reverse) private var sessions: [WorkoutSession]
+    @Environment(\.modelContext) private var context
     @Query(sort: \WorkoutTemplate.createdAt) private var templates: [WorkoutTemplate]
     @State private var liveDraft: LiveDraft? = nil
     @State private var showPlanBuilder = false
