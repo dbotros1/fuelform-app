@@ -1,10 +1,6 @@
 import XCTest
 @testable import FuelForm
 
-/// FuelForm Pro gate rules: the resolver that turns App Store
-/// transaction facts into one entitlement status, the feature gate
-/// on top of it, the free-tier 14-day history window, and the
-/// paywall renewal copy. All pure — no StoreKit, no sandbox.
 final class PremiumGateTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15T08:00Z

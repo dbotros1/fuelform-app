@@ -1,16 +1,5 @@
 import XCTest
 
-/// FuelForm Pro paywall UI tests. The free persona is selected with
-/// the -ffFreeTier launch argument (see EntitlementManager's test
-/// persona seam); the seeded-history persona without it runs as Pro
-/// and is covered by the existing suites.
-///
-/// Paywall detection uses markers that exist only on the paywall
-/// (its headline and Restore button) — the words "FuelForm Pro" also
-/// appear in Profile's section header and Today's upsell card, so
-/// they cannot prove the paywall is up. Gated Profile rows carry a
-/// "Pro" badge next to their label, so row queries match on
-/// CONTAINS rather than the exact button label.
 final class PaywallUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -44,9 +33,6 @@ final class PaywallUITests: XCTestCase {
                       "Restore purchases must be on the paywall", file: file, line: line)
     }
 
-    /// Free user taps the WHOOP row in Profile: the paywall appears
-    /// instead of the WHOOP screen, with both plans loaded from the
-    /// StoreKit configuration.
     func testFreeUserTappingWhoopShowsPaywall() {
         let app = launchFree()
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
@@ -82,9 +68,6 @@ final class PaywallUITests: XCTestCase {
                       "Dismissing the paywall should return to Profile")
     }
 
-    /// Free user taps Sources on Today: the reconciliation breakdown
-    /// is Pro, so the paywall appears — and Today stays usable
-    /// behind it.
     func testFreeUserSourcesButtonShowsPaywall() {
         let app = launchFree()
         XCTAssertTrue(app.buttons["Calorie sources"].waitForExistence(timeout: 15))
@@ -131,10 +114,6 @@ final class PaywallUITests: XCTestCase {
                       "Food logging is free and must work end to end")
     }
 
-    /// A free user's workout history is limited to the last 14 days:
-    /// seeded history spans 90 days, so the Pro lock row for older
-    /// workouts must be present on the Workouts tab, and tapping it
-    /// presents the paywall.
     func testFreeUserWorkoutHistoryIsWindowed() {
         let app = launchFree()
         XCTAssertTrue(app.tabBars.buttons["Workouts"].waitForExistence(timeout: 10))

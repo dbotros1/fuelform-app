@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// FuelForm watchOS companion app.
-///
-/// Self-contained: it shares no code with the iOS app, only the
-/// WatchConnectivity message contract documented in
-/// WatchConnectivityManager.
 @main
 struct FuelFormWatchApp: App {
 

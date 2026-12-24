@@ -86,9 +86,6 @@ struct ReportBugView: View {
     }
 }
 
-/// Minimal UIActivityViewController wrapper. The user picks the
-/// destination (Mail, Messages, Files, AirDrop); cancelling sends
-/// nothing and loses nothing — the report stays on screen.
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 

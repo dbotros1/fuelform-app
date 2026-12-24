@@ -1,9 +1,6 @@
 import Foundation
 import SwiftData
 
-/// Builds CSV exports of the user's own data and writes them to a
-/// temporary file for sharing. Data never leaves the device except
-/// through the user's own share action.
 public enum CSVExport {
 
     private static func esc(_ s: String) -> String {
@@ -89,10 +86,6 @@ public enum CSVExport {
     }
 }
 
-/// Subscription architecture placeholder. Premium is OFF: every feature
-/// is available, no paywall exists in the app, and nothing is charged.
-/// When Danny decides to monetize, wire StoreKit 2 entitlement checks
-/// into `hasPremium` and gate only the premium insights features.
 public final class SubscriptionManager: ObservableObject {
     public static let shared = SubscriptionManager()
     @Published public private(set) var hasPremium: Bool = false

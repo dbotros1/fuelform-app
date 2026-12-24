@@ -1,17 +1,8 @@
 import XCTest
 @testable import FuelForm
 
-/// Tests for the burn reconciliation engine. The prime directive under
-/// test: calories from WHOOP, Apple Watch / HealthKit and manual logs
-/// must never be counted twice for the same day.
 final class ReconciliationTests: XCTestCase {
 
-    // MARK: - Hand-verified 10-day scenario table
-    //
-    // Every expected total below was computed by hand from the rules;
-    // the arithmetic is shown next to each row. The table test asserts
-    // total, active, resting, source label, and that the breakdown
-    // lines sum to the total.
 
     private struct Scenario {
         let name: String
@@ -26,9 +17,6 @@ final class ReconciliationTests: XCTestCase {
 
     private var scenarios: [Scenario] {
         [
-            // Day 1 — Watch only.
-            // netActive = 600 − 0 = 600; netResting = 1600 − 0 = 1600.
-            // total = 600 + 1600 + 0 (manual) = 2200.
             Scenario(name: "watch only",
                      inputs: BurnInputs(watchActiveKcal: 600, watchRestingKcal: 1600,
                                         estimatedRestingKcal: 1600),
@@ -36,9 +24,6 @@ final class ReconciliationTests: XCTestCase {
                      expectedTotal: 2200, expectedActive: 600, expectedResting: 1600,
                      expectedLabel: "Apple Watch"),
 
-            // Day 2 — WHOOP only, full coverage.
-            // coverage 1.0 is not < 0.5, so no manual is added (manual = 0 anyway).
-            // total = 2500. resting = min(1600, 2500) = 1600; active = 2500 − 1600 = 900.
             Scenario(name: "whoop only full coverage",
                      inputs: BurnInputs(whoopTotalKcal: 2500, whoopCoverageFraction: 1.0,
                                         estimatedRestingKcal: 1600),
@@ -57,12 +42,6 @@ final class ReconciliationTests: XCTestCase {
                      expectedTotal: 2600, expectedActive: 950, expectedResting: 1650,
                      expectedLabel: "Smart Blend · WHOOP"),
 
-            // Day 4 — Watch mode with WHOOP-sourced HealthKit samples.
-            // The 300 active + 200 resting that WHOOP wrote into
-            // HealthKit must vanish, and the WHOOP total (2400) is not
-            // used in Watch mode at all.
-            // netActive = 900 − 300 = 600; netResting = 1800 − 200 = 1600.
-            // total = 600 + 1600 = 2200 (NOT 2700, NOT 5100).
             Scenario(name: "whoop-sourced HealthKit samples vanish",
                      inputs: BurnInputs(whoopTotalKcal: 2400, whoopCoverageFraction: 1.0,
                                         watchActiveKcal: 900, watchRestingKcal: 1800,
@@ -87,9 +66,6 @@ final class ReconciliationTests: XCTestCase {
                      expectedTotal: 2450, expectedActive: 825, expectedResting: 1625,
                      expectedLabel: "Smart Blend · WHOOP + Watch"),
 
-            // Day 6 — WHOOP mode with nil WHOOP total: Watch fallback.
-            // total = 500 + 1550 + 50 (manual) = 2100.
-            // active = 500 + 50 = 550; resting = 1550.
             Scenario(name: "whoop mode fallback",
                      inputs: BurnInputs(whoopTotalKcal: nil, whoopCoverageFraction: 0,
                                         watchActiveKcal: 500, watchRestingKcal: 1550,
@@ -98,20 +74,12 @@ final class ReconciliationTests: XCTestCase {
                      expectedTotal: 2100, expectedActive: 550, expectedResting: 1550,
                      expectedLabel: "Apple Watch (WHOOP unavailable)"),
 
-            // Day 7 — Conservative 0.75 on Watch mode.
-            // Pre-adjustment: active 800, resting 1600, total 2400.
-            // Adjusted active = 800 × 0.75 = 600; delta = −200.
-            // total = 1600 + 600 = 2200. Resting is untouched.
             Scenario(name: "conservative 0.75 watch",
                      inputs: BurnInputs(watchActiveKcal: 800, watchRestingKcal: 1600),
                      mode: .watch, fraction: 0.75,
                      expectedTotal: 2200, expectedActive: 600, expectedResting: 1600,
                      expectedLabel: "Apple Watch"),
 
-            // Day 8 — Conservative 0.8 on WHOOP mode.
-            // Pre-adjustment: resting = min(1600, 2800) = 1600; active = 1200.
-            // Adjusted active = 1200 × 0.8 = 960; delta = −240.
-            // total = 1600 + 960 = 2560.
             Scenario(name: "conservative 0.8 whoop",
                      inputs: BurnInputs(whoopTotalKcal: 2800, whoopCoverageFraction: 1.0,
                                         estimatedRestingKcal: 1600),
@@ -209,9 +177,6 @@ final class ReconciliationTests: XCTestCase {
     // MARK: - WHOOP mode manual rule
 
     func testWhoopModeAddsManualOnlyBelowHalfCoverage() {
-        // Coverage 0.4 (< 0.5): WHOOP missed most of the day, so the
-        // manual workout is probably not in its total.
-        // total = 1200 + 200 = 1400; resting = min(1000, 1400) = 1000; active = 400.
         let lowCoverage = BurnInputs(whoopTotalKcal: 1200, whoopCoverageFraction: 0.4,
                                      manualUnmatchedKcal: 200, estimatedRestingKcal: 1000)
         let added = Reconciliation.dailyBurn(lowCoverage, mode: .whoop, conservativeFraction: 1)

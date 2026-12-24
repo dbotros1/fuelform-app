@@ -4,18 +4,6 @@ import Foundation
 import SwiftUI
 import UIKit
 
-// MARK: - WHOOP OAuth coordinator
-//
-// Runs the WHOOP OAuth 2.0 authorization-code flow in an
-// ASWebAuthenticationSession and returns the authorization code.
-// Feed the code to WhoopAPI.exchangeCode(_:) to get tokens.
-//
-// The authorize URL and client ID come from WhoopConfig, so the same
-// flow works against the live WHOOP servers and the FuelForm mock
-// server (WhoopConfig.dataSource). The redirect URI
-// "fuelform://whoop-callback" must be registered for the app in the
-// WHOOP Developer Dashboard (live) — the URL scheme "fuelform" must
-// also be declared in the app's Info.plist.
 
 public final class WhoopAuthCoordinator: NSObject,
     ASWebAuthenticationPresentationContextProviding {
@@ -36,29 +24,16 @@ public final class WhoopAuthCoordinator: NSObject,
         super.init()
     }
 
-    /// The outcome of a completed authorization: the authorization
-    /// code plus the PKCE code verifier that must accompany it to
-    /// the token exchange (WhoopAPI.exchangeCode(_:codeVerifier:)).
     public struct AuthorizationResult {
         public let code: String
         public let codeVerifier: String
     }
 
-    /// Presents WHOOP sign-in and returns just the authorization
-    /// code. Prefer connectWithPKCE() — the token exchange needs
-    /// the verifier too. Kept for callers that only need the code.
     @MainActor
     public func connect() async throws -> String {
         try await connectWithPKCE().code
     }
 
-    /// Presents WHOOP sign-in and returns the authorization code
-    /// together with the PKCE code verifier generated for this
-    /// flow. The authorize request carries the S256 challenge of
-    /// that verifier (RFC 7636), so the code can only be redeemed
-    /// by the party holding the verifier — this app.
-    /// Throws WhoopError.notConfigured when the active data source
-    /// has no credentials.
     @MainActor
     public func connectWithPKCE() async throws -> AuthorizationResult {
         guard WhoopConfig.isConfigured,

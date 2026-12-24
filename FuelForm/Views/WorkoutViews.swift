@@ -20,14 +20,6 @@ struct WorkoutsView: View {
 
     private var hasOlderSessions: Bool { visibleSessions.count < sessions.count }
 
-    /// One of the start actions at the top of the page. A
-    /// default-style button paints its whole label in the tab tint
-    /// (the accent lime), which cannot be read on the light list
-    /// rows in light mode — the owner's contrast rule (Dec 6,
-    /// 2026): green text only on a black or dark backing. So these
-    /// rows follow the Templates rows below and the Log tab's
-    /// rows: plain style, accent icon, primary text, and the whole
-    /// row as the tap target.
     private func startRow(_ title: String, systemImage: String,
                           headline: Bool = false,
                           action: @escaping () -> Void) -> some View {
@@ -77,31 +69,11 @@ struct WorkoutsView: View {
                                     .foregroundStyle(Color.ffTextSecondary)
                                     .accessibilityHidden(true)
                             }
-                            // The whole row is the tap target, not
-                            // just its texts: with the plain style
-                            // the empty middle of the row (the
-                            // Spacer) is not hit-testable, so a tap
-                            // there did nothing — build 38's test
-                            // recording shows a template tap landing
-                            // mid-row and the logger never opening.
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                // The plan builder sits below Templates on purpose.
-                // It launched in the Dec 6, 2026 batch as a third
-                // row in the start section above, and at the
-                // largest Dynamic Type those three stacked rows
-                // each grow to two text lines, which pushes the
-                // whole Templates section past the first screen —
-                // a List only realizes rows near the visible
-                // region, so the templates were not in the
-                // accessibility tree until scrolled to (build 49's
-                // AccessibilityUITests failure). Starting and
-                // repeating stay on top as the primary actions;
-                // the plan builder is a secondary start path and
-                // keeps its own card here.
                 Section {
                     startRow("Build a plan for you", systemImage: "list.bullet.clipboard") {
                         showPlanBuilder = true
@@ -135,18 +107,10 @@ struct WorkoutsView: View {
                                     .foregroundStyle(Color.ffTextSecondary)
                             }
                         }
-                        // Any past session can seed a new workout, not
-                        // just the most recent one: swipe a history row
-                        // to repeat that day (the last chest day, say)
-                        // with its weights and reps carried over.
                         .swipeActions(edge: .trailing) {
                             Button {
                                 liveDraft = LiveDraft.repeatLast(from: s)
                             } label: {
-                                // The swipe fill is the accent lime;
-                                // its label takes black, the pairing
-                                // FFPrimaryButton uses, instead of
-                                // the default white on lime.
                                 Label("Repeat", systemImage: "arrow.clockwise")
                                     .foregroundStyle(Color.black)
                             }
@@ -193,10 +157,6 @@ public struct DraftSet: Identifiable, Equatable {
     public var reps: Int = 8
     public var weightKg: Double = 0
     public var rpe: Double? = nil
-    /// What this set was in the session the draft was repeated from.
-    /// The entry fields start from those values and change as the
-    /// user types, so the previous numbers are kept separately and
-    /// stay on screen as a "Last time" reference for the whole set.
     public var previousReps: Int? = nil
     public var previousWeightKg: Double? = nil
 }
@@ -222,12 +182,6 @@ public struct LiveDraft: Identifiable {
         })
     }
 
-    /// Builds a new draft from any past session — the "Repeat last
-    /// workout" shortcut passes the most recent one, and History
-    /// passes whichever session the user picked. Each set starts
-    /// from that session's values and also remembers them as its
-    /// previous values, so the live logger can keep "last time"
-    /// visible next to the new numbers.
     public static func repeatLast(from s: WorkoutSession) -> LiveDraft {
         var order: [String] = []
         var grouped: [String: [DraftSet]] = [:]
@@ -250,9 +204,6 @@ struct LiveWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
-    /// Past sessions, newest first: the source for "last time"
-    /// reference values and tips when the draft did not come from
-    /// repeating a session (template starts, picked exercises).
     @Query(sort: \WorkoutSession.startDate, order: .reverse) private var pastSessions: [WorkoutSession]
     @State private var draft: LiveDraft
     @State private var showPicker = false
@@ -298,11 +249,6 @@ struct LiveWorkoutView: View {
                                     }
                                     .accessibilityLabel("Reps for \(exercise.name)")
                                     Spacer()
-                                    // Optional value: a fresh set (0 kg)
-                                    // shows an EMPTY field, not a literal
-                                    // "0" — typing in front of that zero
-                                    // appends to it, turning 60 into 600
-                                    // (build 39's recording and readback).
                                     TextField("Weight", value: Binding(
                                         get: { set.weightKg == 0 ? nil : WeightUnit.display(fromKg: set.weightKg, unit: unit) },
                                         set: { set.weightKg = $0.map { WeightUnit.kg(from: $0, unit: unit) } ?? 0 }),
@@ -314,9 +260,6 @@ struct LiveWorkoutView: View {
                                     Text(unit == .lb ? "lb" : "kg")
                                         .foregroundStyle(Color.ffTextSecondary)
                                 }
-                                // Last time's numbers stay visible
-                                // under the fields while the new ones
-                                // are typed over them.
                                 if let idx = exercise.sets.firstIndex(where: { $0.id == set.id }),
                                    let caption = previousCaption(for: exercise, at: idx) {
                                     Text(caption)
@@ -328,10 +271,6 @@ struct LiveWorkoutView: View {
                         .onDelete { idx in exercise.sets.remove(atOffsets: idx) }
                         Button("Add set") {
                             var next = exercise.sets.last ?? DraftSet()
-                            // A fresh identity (the old code appended
-                            // the last set unchanged, duplicating its
-                            // id) and no "last time" of its own: this
-                            // set did not happen last time.
                             next.id = UUID()
                             next.previousReps = nil
                             next.previousWeightKg = nil
@@ -389,20 +328,8 @@ struct LiveWorkoutView: View {
                 RestTimerView()
                     .presentationDetents([.medium])
             }
-            // A swipe down must not silently drop a draft either:
-            // with exercises present, leaving goes through Cancel
-            // and its discard confirmation above.
             .interactiveDismissDisabled(!draft.exercises.isEmpty)
         }
-        // Everything in this sheet that takes the tint — the
-        // Cancel button, Add set, Add exercise, the steppers, and
-        // the confirmation-dialog buttons — would otherwise render
-        // in the accent lime inherited from the tab bar, which
-        // cannot be read on the light bars and dialogs in light
-        // mode (owner's contrast rule, Dec 6, 2026: green text
-        // only on a black or dark backing). Scoping the tint to
-        // the primary text color keeps every one of them readable
-        // on its actual backing in both modes.
         .tint(Color.ffTextPrimary)
     }
 
@@ -455,10 +382,6 @@ struct LiveWorkoutView: View {
 
     // MARK: - Last time, beside this time
 
-    /// The reference sets for an exercise: what was done last time.
-    /// A draft repeated from a session carries them on its own sets;
-    /// for a workout started any other way (template, picker) they
-    /// come from the most recent past session with that exercise.
     private func referenceSets(for exercise: DraftExercise) -> [(reps: Int, weightKg: Double)] {
         if exercise.sets.contains(where: { $0.previousReps != nil || $0.previousWeightKg != nil }) {
             return exercise.sets.map {
@@ -483,9 +406,6 @@ struct LiveWorkoutView: View {
         return "Last time: \(p.reps) reps, bodyweight"
     }
 
-    /// One calm suggestion per exercise, from last time's top set —
-    /// the same progressive-overload idea as Insights, shown while
-    /// the workout is being logged instead of only after it.
     private func tip(for exercise: DraftExercise) -> String? {
         let ref = referenceSets(for: exercise).filter { $0.reps > 0 }
         guard let top = ref.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }) else { return nil }
@@ -537,19 +457,6 @@ struct ExercisePickerView: View {
                             Text(info.equipment).font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
-                        // The whole row is the tap target, not just
-                        // its texts: with the plain style the empty
-                        // middle of the row (the Spacer) is not
-                        // hit-testable, so a tap there did nothing —
-                        // the same bug build 38 fixed in
-                        // FoodSearchView. On the largest iPhone the
-                        // row's centre falls in that gap, so every
-                        // centre tap landed on dead space and the
-                        // picker never dismissed (builds 43–45,
-                        // largest iPhone only; build 45's recordings
-                        // show both the first tap and the conditional
-                        // retry tap landing with the keyboard already
-                        // down and the picker never moving).
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -563,10 +470,6 @@ struct ExercisePickerView: View {
                 }
             }
         }
-        // The Cancel button takes the tint; keep it the primary
-        // text color, not the accent lime, so it reads on the
-        // light navigation bar in light mode (owner's contrast
-        // rule, Dec 6, 2026).
         .tint(Color.ffTextPrimary)
     }
 
@@ -618,10 +521,6 @@ struct RestTimerView: View {
         }
         .padding(24)
         .ffScreen()
-        // The Start/Pause and Done buttons take the tint; on this
-        // screen's light backing in light mode the accent lime
-        // cannot be read, so the tint here is the primary text
-        // color (owner's contrast rule, Dec 6, 2026).
         .tint(Color.ffTextPrimary)
         .onReceive(timer) { _ in
             if running && secondsLeft > 0 {
@@ -652,13 +551,6 @@ struct SessionDetailView: View {
                     Button {
                         onRepeat()
                     } label: {
-                        // Plain style with an accent icon and
-                        // primary text, like the start rows on
-                        // the Workouts page: a default-style label
-                        // renders all in the accent lime, which
-                        // cannot be read on the light row in
-                        // light mode (owner's contrast rule,
-                        // Dec 6, 2026).
                         HStack(spacing: 12) {
                             Image(systemName: "arrow.clockwise")
                                 .foregroundStyle(Color.ffAccent)
@@ -751,9 +643,6 @@ struct WorkoutInsightsView: View {
                         .foregroundStyle(Color.ffTextSecondary)
                 } else {
                     Chart(weekVolume, id: \.group) { item in
-                        // Totals are summed in kg; the axis shows
-                        // the user's own unit, converted at
-                        // display time.
                         BarMark(x: .value(unit == .lb ? "Volume lb" : "Volume kg",
                                           WeightUnit.display(fromKg: item.volume, unit: unit)),
                                 y: .value("Muscle group", item.group))
@@ -978,10 +867,6 @@ struct PlanMealSplit: Identifiable {
     var id: String { meal.rawValue }
 }
 
-/// A day's nutrition plan: the daily targets plus a simple split
-/// of them across the day's meals. All of it comes from
-/// NutritionMath, so the numbers are the same ones Today shows for
-/// the same goal and pace.
 struct DailyPlanNutrition {
     let calories: Double
     let protein: Double
@@ -989,11 +874,6 @@ struct DailyPlanNutrition {
     let fat: Double
     let meals: [PlanMealSplit]
 
-    /// Breakfast a quarter of the day, lunch just under a third,
-    /// dinner a little over a third, snacks the rest — a plain
-    /// split a person can actually follow. Each meal is rounded to
-    /// a friendly number and dinner takes the rounding difference,
-    /// so the meals add up to the daily totals exactly.
     static func split(calories: Double, protein: Double) -> [PlanMealSplit] {
         let shares: [(MealType, Double)] = [(.breakfast, 0.25), (.lunch, 0.30),
                                             (.dinner, 0.35), (.snack, 0.10)]
@@ -1015,11 +895,6 @@ struct DailyPlanNutrition {
     }
 }
 
-/// Builds starter training days from a goal. Each day is a list of
-/// slots; a slot names the exercises to prefer, in order, and the
-/// first one the user's equipment allows wins. If none of the named
-/// exercises fit, any strength exercise from the same muscle group
-/// that fits the equipment is used instead.
 enum PlanBuilder {
     struct Slot {
         let group: String
@@ -1077,10 +952,6 @@ enum PlanBuilder {
         }
     }
 
-    /// The eating half of a plan, from the same target math the
-    /// rest of the app uses: Mifflin-St Jeor burn, then the goal
-    /// shift at the plan's pace. `rateMagnitude` is kg per week,
-    /// unsigned; NutritionMath applies the direction from the goal.
     static func nutrition(sex: SexType, age: Int, heightCm: Double,
                           activity: ActivityLevel, weightKg: Double,
                           goal: GoalType, rateMagnitude: Double) -> DailyPlanNutrition {
@@ -1228,9 +1099,6 @@ struct PlanBuilderView: View {
     @State private var experience: PlanExperience = .someExperience
     @State private var equipment: PlanEquipment = .fullGym
     @State private var didPrefillGoal = false
-    /// The target as typed: an amount in the user's own unit, and
-    /// the weeks to reach it in. Kept as text so the number can be
-    /// typed exactly, and never overwritten once typed.
     @State private var targetAmountText = ""
     @State private var targetWeeks = 4
     /// Amount entry field width; scales with Dynamic Type (A29) so
@@ -1245,18 +1113,10 @@ struct PlanBuilderView: View {
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
     private var unitName: String { unit == .lb ? "lb" : "kg" }
 
-    /// The weight the nutrition math runs on: the latest logged
-    /// weight, else the Health snapshot, else the same fallback
-    /// Today uses.
     private var currentWeightKg: Double {
         weights.first?.weightKg ?? appState.health.snapshot.weightKg ?? 80
     }
 
-    /// The typed target worked out as a weekly pace. `raw` is the
-    /// pace the typed amount and timeframe ask for; `rate` is that
-    /// pace clamped to the range onboarding allows, 0.1 to 1.0 kg
-    /// per week — the pace the plan is actually built at. Nil when
-    /// no usable target is typed (or the goal has no target).
     private var target: (amountKg: Double, raw: Double, rate: Double)? {
         guard goal == .lose || goal == .gain,
               let amount = Double(targetAmountText), amount > 0, targetWeeks > 0
@@ -1266,11 +1126,6 @@ struct PlanBuilderView: View {
         return (amountKg, raw, min(1.0, max(0.1, raw)))
     }
 
-    /// The pace the plan is built at, as an unsigned kg per week:
-    /// the clamped target pace when a target is typed, else the
-    /// pace already on the profile for this goal, else the pace
-    /// onboarding starts from. Zero for maintain and recomp, whose
-    /// targets do not shift with a pace.
     private var planRate: Double {
         if let target { return target.rate }
         guard goal == .lose || goal == .gain else { return 0 }
@@ -1424,18 +1279,11 @@ struct PlanBuilderView: View {
                     didPrefillGoal = true
                     if let g = profiles.first?.goal { goal = g }
                 }
-                // A sensible starting target, filled in only
-                // while the field is empty — anything typed is
-                // never overwritten.
                 if targetAmountText.isEmpty {
                     targetAmountText = unit == .lb ? "10" : "5"
                 }
             }
         }
-        // Cancel and the Goal picker's value take the tint; keep
-        // it the primary text color so neither renders as green
-        // text on a light backing in light mode (owner's contrast
-        // rule, Dec 6, 2026).
         .tint(Color.ffTextPrimary)
     }
 
@@ -1450,15 +1298,6 @@ struct PlanBuilderView: View {
             t.createdAt = now.addingTimeInterval(Double(index))
             context.insert(t)
         }
-        // The eating half of the plan lives on the profile: the
-        // goal and pace are what Today's target math reads, so the
-        // daily calorie and protein numbers in the preview become
-        // the numbers Today shows, and reopening this builder shows
-        // the same plan again. Any custom calorie or protein
-        // target set before is cleared, so the plan's targets are
-        // the ones in use. The pace is stored the way onboarding
-        // stores it: negative for losing, positive for gaining,
-        // zero for maintain and recomp.
         if let profile = profiles.first {
             profile.goalRaw = goal.rawValue
             profile.rateKgPerWeek = goal == .lose ? -planRate

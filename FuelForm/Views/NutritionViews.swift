@@ -160,18 +160,12 @@ struct FoodSearchView: View {
     @State private var errorText: String? = nil
     @State private var selected: FoodSearchResult? = nil
 
-    /// One row of the Recent section: the food as an add-food
-    /// result, plus the calories of one serving as last logged,
-    /// which is what the row shows.
     private struct RecentFood: Identifiable {
         let result: FoodSearchResult
         let servingKcal: Double
         var id: String { result.id }
     }
 
-    /// The most recently logged foods, newest first, one row per
-    /// food. Water-only logs are not foods and never appear. A tap
-    /// reopens the amount editor for that food.
     private var recentItems: [RecentFood] {
         var seen = Set<String>()
         var items: [RecentFood] = []
@@ -186,20 +180,12 @@ struct FoodSearchView: View {
     }
 
     private func recentItem(for entry: FoodEntry) -> RecentFood {
-        // A food saved on the device (quick add, label photo)
-        // carries exact serving data, so prefer it when the
-        // entry's barcode matches one.
         if let barcode = entry.barcode,
            let custom = customFoods.first(where: { $0.barcode == barcode }) {
             let result = FoodSearchResult(customFood: custom)
             let servingKcal = custom.per100g.calories * ((custom.servingGrams ?? 100) / 100)
             return RecentFood(result: result, servingKcal: servingKcal)
         }
-        // A log entry does not keep the food's serving weight, so
-        // the last logged serving becomes the result's serving:
-        // its per-serving nutrients ride as the per-100 g values
-        // with a 100 g serving, which makes the amount editor open
-        // on exactly the amount logged last time.
         let servings = max(entry.servings, 0.0001)
         let perServing = entry.nutrients / servings
         let result = FoodSearchResult(
@@ -258,13 +244,6 @@ struct FoodSearchView: View {
                                 .font(.ff(.footnote))
                                 .foregroundStyle(Color.ffTextSecondary)
                         }
-                        // The whole row is the tap target, not just
-                        // its texts: with the plain style the empty
-                        // middle of the row (the Spacer) is not
-                        // hit-testable, so a tap there did nothing —
-                        // build 38's test recording shows result taps
-                        // landing mid-row and the Add sheet never
-                        // opening.
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -312,9 +291,6 @@ struct AddFoodView: View {
     /// so digits never clip at large text sizes.
     @ScaledMetric(relativeTo: .body) private var amountFieldWidth: CGFloat = 80
 
-    /// The units the amount editor can work in. Grams stay the
-    /// stored truth underneath; ounces and servings are display
-    /// conversions, so the save math never changes.
     private enum AmountUnit: String, CaseIterable {
         case grams, ounces, servings
         var displayName: String {
@@ -361,9 +337,6 @@ struct AddFoodView: View {
         }
     }
 
-    /// The stepper works in the selected unit and writes back
-    /// through grams, clamped to the same 1...2000 g the editor
-    /// has always allowed.
     private var amountBinding: Binding<Double> {
         Binding(
             get: { displayAmount },
@@ -396,11 +369,6 @@ struct AddFoodView: View {
         return text
     }
 
-    /// Typing an exact amount works in every unit: the text is
-    /// read as the selected unit and converted back to grams.
-    /// While the user is typing, their text is left alone — it is
-    /// reformatted only when the unit changes, the stepper moves,
-    /// or the field loses focus.
     private func applyTypedAmount(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard let value = Double(trimmed), value > 0 else { return }
@@ -579,9 +547,6 @@ struct BarcodeScannerView: View {
 
     private func lookup(_ code: String) async {
         guard !looking else { return }
-        // A food saved on the device (quick add, label photo)
-        // carries its barcode, so the next scan of the same
-        // package finds it here without any network lookup.
         if let custom = customFoods.first(where: { $0.barcode == code }) {
             found = FoodSearchResult(customFood: custom)
             message = nil
@@ -640,19 +605,11 @@ struct ScannerRepresentable: UIViewControllerRepresentable {
 
 // MARK: - Label photo (barcode not found)
 
-/// The values one label read produces. Everything printed on a
-/// nutrition label is per serving, so that is what the fields of
-/// LabelPhotoView hold.
 struct LabelValues {
     var name: String? = nil
     var servingDescription: String? = nil
     var servingGrams: Double? = nil
     var perServing: NutrientSet = NutrientSet()
-    /// The nutrients the read actually found printed on the
-    /// label. A nutrient missing here was not on the label (or
-    /// could not be read) and stays 0 in `perServing`;
-    /// LabelPhotoView prefills only the found ones and leaves
-    /// the rest empty for typing rather than showing a guess.
     var foundFields: Set<LabelField> = []
 }
 
@@ -662,26 +619,12 @@ enum LabelField: Hashable {
     case calories, protein, carbs, fat, fiber, sugar, sodium
 }
 
-/// Reads nutrition facts from a photo of a label.
-///
-/// The read runs entirely on device: Vision's text recognition
-/// (VNRecognizeTextRequest at the accurate level) pulls the
-/// printed lines off the photo, and LabelTextParser reads the
-/// standard Nutrition Facts fields out of those lines. No
-/// network, and the parse is deterministic — the same photo
-/// always reads the same way. LabelPhotoView prefills its
-/// fields from whatever this returns, and only with the fields
-/// the read actually found.
 enum LabelReader {
     static func readLabel(from imageData: Data) async -> LabelValues? {
         guard let lines = await recognizeLines(in: imageData) else { return nil }
         return LabelTextParser.parse(lines)
     }
 
-    /// Runs text recognition over the photo and returns the
-    /// recognized lines, top candidate only, in reading order.
-    /// Nil when the data is not a readable image or recognition
-    /// fails outright.
     private static func recognizeLines(in imageData: Data) async -> [String]? {
         guard let image = UIImage(data: imageData),
               let cgImage = image.cgImage else { return nil }
@@ -704,18 +647,6 @@ enum LabelReader {
     }
 }
 
-/// Reads the standard Nutrition Facts fields out of recognized
-/// label lines.
-///
-/// First match wins for every field, which is what "prefer the
-/// per serving column" comes down to: on a two-column label
-/// the per serving value is printed first on the line, and a
-/// second, per container block lower on the label never
-/// overwrites the per serving one. Each value is read starting
-/// from its own field name, so a second field recognized onto
-/// the same line is never read as this field's value. A field
-/// that is not found stays out of `foundFields` entirely —
-/// never estimated from other fields.
 private enum LabelTextParser {
     static func parse(_ rawLines: [String]) -> LabelValues? {
         let lines = rawLines
@@ -729,10 +660,6 @@ private enum LabelTextParser {
         for (index, line) in lines.enumerated() {
             let lower = line.lowercased()
 
-            // Serving size: "Serving size 1 bar (60g)". The
-            // description is kept as printed; the gram weight
-            // comes from the weight printed with it. ("Servings
-            // per container" never matches: it has no "size".)
             if values.servingDescription == nil,
                let captured = firstCapture(pattern: "serving\\s*size[:\\s]+(.+)$", in: line) {
                 let description = captured.trimmingCharacters(in: .whitespaces)
@@ -743,10 +670,6 @@ private enum LabelTextParser {
                 continue
             }
 
-            // Calories: "Calories 230". A two-column label
-            // prints "Calories 230 460"; the first number is
-            // the per serving one. The old "Calories from fat"
-            // line is not the calorie count.
             if !found.contains(.calories), lower.contains("calories"),
                !lower.contains("from fat") {
                 if let tail = tail(afterKeyword: "calories", in: line),
@@ -762,19 +685,12 @@ private enum LabelTextParser {
                 }
             }
 
-            // Total fat: "Total Fat 8g 10%". Saturated and trans
-            // fat are their own lines and contain no "total
-            // fat", so they are never read as the total. Plain
-            // "Fat" at the start of a line is the older form.
             if !found.contains(.fat),
                let grams = unitValue(afterAnyOf: ["total fat", "^fat\\b"], in: line, unit: "g") {
                 values.perServing.fat = grams
                 found.insert(.fat)
             }
 
-            // Sodium: "Sodium 160mg 7%". A label that prints
-            // sodium in grams (some non-US labels) is converted
-            // to the milligrams NutrientSet stores.
             if !found.contains(.sodium), lower.contains("sodium") {
                 if let mg = unitValue(afterAnyOf: ["sodium"], in: line, unit: "mg") {
                     values.perServing.sodium = mg
@@ -785,9 +701,6 @@ private enum LabelTextParser {
                 }
             }
 
-            // Total carbohydrate: "Total Carbohydrate 37g
-            // 13%", also printed "Total Carbohydrates" or just
-            // "Carbohydrate".
             if !found.contains(.carbs),
                let grams = unitValue(afterAnyOf: ["carbohydrate", "total carbs"], in: line, unit: "g") {
                 values.perServing.carbs = grams
@@ -802,12 +715,6 @@ private enum LabelTextParser {
                 found.insert(.fiber)
             }
 
-            // Total sugars: "Total Sugars 12g". The "Includes
-            // 10g Added Sugars" line under it is not the total:
-            // a line whose only sugar mention is the added one
-            // is skipped, and where both print on one recognized
-            // line the value at "Total Sugars" is read first,
-            // which is the total.
             if !found.contains(.sugar),
                lower.contains("total sugar") || !lower.contains("added"),
                let grams = unitValue(afterAnyOf: ["total sugars?", "sugars?"], in: line, unit: "g") {
@@ -823,9 +730,6 @@ private enum LabelTextParser {
             }
         }
 
-        // Some labels print the energy only as "230 kcal" (an
-        // "Energy" line). Take that before giving up on
-        // calories.
         if !found.contains(.calories) {
             for line in lines {
                 if let captured = firstCapture(pattern: "(\\d[\\d,]*(?:\\.\\d+)?)\\s*kcal", in: line),
@@ -846,11 +750,6 @@ private enum LabelTextParser {
 
     // MARK: - Line pieces
 
-    /// The gram weight of one serving, from the serving line:
-    /// the parenthesized weight when printed ("1 bar (60g)"),
-    /// otherwise a gram amount in the description itself
-    /// ("100g"). A volume in parentheses ("1 cup (240ml)") is
-    /// not a weight and does not count.
     private static func servingWeight(in description: String) -> Double? {
         if let captured = firstCapture(pattern: "\\((\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:g|grams?)\\)", in: description) {
             return number(captured)
@@ -858,11 +757,6 @@ private enum LabelTextParser {
         return unitValue(in: description, unit: "g")
     }
 
-    /// The first number printed with the given unit at or after
-    /// the first of the keyword patterns. Reading from the
-    /// field's own name onward keeps a second field recognized
-    /// onto the same line from being read as this field's
-    /// value.
     private static func unitValue(afterAnyOf patterns: [String], in line: String, unit: String) -> Double? {
         for pattern in patterns {
             if let tail = tail(afterKeyword: pattern, in: line),
@@ -935,9 +829,6 @@ private enum LabelTextParser {
 
 struct LabelPhotoView: View {
     let barcode: String
-    /// Called with the saved food as an add-food result when the
-    /// user saves; the scanner then opens the amount editor so
-    /// the food can be logged straight away.
     let onSaved: (FoodSearchResult) -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -962,9 +853,6 @@ struct LabelPhotoView: View {
     /// so digits never clip at large text sizes.
     @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
 
-    /// A photo or any typed value must never vanish silently:
-    /// leaving with input present asks first (the same pattern as
-    /// the custom food editor's discard confirmation).
     private var hasUnsavedInput: Bool {
         photoData != nil
             || ![name, serving, servingGramsText, calories, protein,
@@ -1075,11 +963,6 @@ struct LabelPhotoView: View {
         }
     }
 
-    /// Runs the label read over the chosen photo and prefills
-    /// the fields with whatever it finds. Only the fields the
-    /// read actually found are filled; the rest stay empty for
-    /// typing. When the read finds nothing at all, a note says
-    /// so plainly.
     private func applyRead() async {
         guard let photoData else { return }
         reading = true
@@ -1101,9 +984,6 @@ struct LabelPhotoView: View {
         reading = false
     }
 
-    /// Parses one numeric field. Empty means 0; anything else must
-    /// be a real non-negative number (the custom food editor's
-    /// rule: a typo must never silently become a 0-calorie food).
     private func parseField(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return 0 }
@@ -1126,10 +1006,6 @@ struct LabelPhotoView: View {
         saveError = nil
         let perServing = NutrientSet(calories: cal, protein: pro, carbs: carb,
                                      fat: fatV, fiber: fib, sugar: sug, sodium: sod)
-        // Custom foods store nutrients per 100 g. With a printed
-        // serving weight the conversion is exact; without one, the
-        // label serving itself becomes the stored serving, so one
-        // serving in the amount editor always matches the label.
         let food = CustomFood()
         food.name = name.trimmingCharacters(in: .whitespaces)
         food.barcode = barcode
@@ -1150,9 +1026,6 @@ struct LabelPhotoView: View {
     }
 }
 
-/// Camera capture for the label photo, for devices with a
-/// camera. The library path (PhotosPicker) stays available
-/// either way.
 struct CameraImagePicker: UIViewControllerRepresentable {
     let onImage: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -1209,10 +1082,6 @@ struct PhotoLogView: View {
     @ScaledMetric(relativeTo: .body) private var kcalFieldWidth: CGFloat = 80
     @ScaledMetric(relativeTo: .body) private var macroFieldWidth: CGFloat = 48
 
-    /// A description, parsed items, edited numbers, or an attached
-    /// photo must never vanish silently: leaving with input present
-    /// asks first (the same pattern as the live workout logger's
-    /// discard confirmation).
     private var hasUnsavedInput: Bool {
         !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !items.isEmpty || photoItem != nil
@@ -1238,12 +1107,6 @@ struct PhotoLogView: View {
                     Picker("Meal", selection: $meal) {
                         ForEach(MealType.allCases, id: \.self) { m in Text(m.displayName).tag(m) }
                     }
-                    // Estimating ends typing: drop the keyboard so
-                    // the estimate section below is on screen, not
-                    // rendered underneath it (build 38's test
-                    // recording shows the parsed items ghosting
-                    // through the keyboard with no way to scroll
-                    // them into view).
                     Button("Estimate") {
                         descriptionFocused = false
                         items = FoodParser.parse(description)
@@ -1396,9 +1259,6 @@ struct CustomFoodEditor: View {
     /// so digits never clip at large text sizes.
     @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
 
-    /// Entered values must never vanish silently: leaving with any
-    /// field changed from its starting value asks first (the same
-    /// pattern as the live workout logger's discard confirmation).
     private var fieldSnapshot: String {
         [name, serving, calories, protein, carbs, fat, fiber, sugar, sodium]
             .joined(separator: "\u{1}")
@@ -1477,9 +1337,6 @@ struct CustomFoodEditor: View {
         }
     }
 
-    /// Parses one numeric field. Empty means 0; anything else must be
-    /// a real non-negative number — a typo must never silently become
-    /// a 0-calorie food.
     private func parseField(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return 0 }
@@ -1565,10 +1422,6 @@ struct RecipeEditor: View {
     @State private var saveError: String? = nil
     @State private var confirmDiscard = false
 
-    /// Entered values must never vanish silently: leaving with a
-    /// name, an ingredient, or a half-typed ingredient present asks
-    /// first (the same pattern as the live workout logger's discard
-    /// confirmation).
     private var hasUnsavedInput: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
             || !ingredients.isEmpty

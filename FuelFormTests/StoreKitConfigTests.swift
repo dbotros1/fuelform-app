@@ -3,17 +3,6 @@ import StoreKit
 import StoreKitTest
 @testable import FuelForm
 
-/// Integration tests against the local StoreKit configuration
-/// (FuelForm.storekit, shipped in the app bundle and selected by
-/// the scheme). These run the real StoreKit 2 code paths — product
-/// loading, purchase, expiry, refund — in the local test
-/// environment, with no App Store and no network.
-///
-/// The pure decision rules these flows feed (which status a set of
-/// transaction facts produces) are pinned separately in
-/// PremiumGateTests; here the contract under test is that StoreKit
-/// itself delivers the facts and that buying, expiring, and
-/// refunding move the manager's status the way a user would see.
 final class StoreKitConfigTests: XCTestCase {
 
     private func makeSession() throws -> SKTestSession {
@@ -66,9 +55,6 @@ final class StoreKitConfigTests: XCTestCase {
         XCTAssertFalse(manager.productsLoadFailed)
         let monthly = try XCTUnwrap(manager.monthlyProduct)
 
-        // StoreKit asks apps to listen for transaction updates
-        // around a purchase; do it here so the purchase below is
-        // observed (and the compiler stays quiet about it).
         let transactionListener = Task {
             for await _ in Transaction.updates {}
         }
@@ -99,11 +85,6 @@ final class StoreKitConfigTests: XCTestCase {
                       "expected expired (or free if the status API dropped it), got \(manager.status)")
     }
 
-    /// Reinstall semantics: a brand-new manager (no in-memory
-    /// state, like a fresh install) that refreshes against the
-    /// same StoreKit account must come back Pro, and the explicit
-    /// Restore Purchases path must keep it Pro with a confirmation
-    /// message — this is the flow App Review exercises.
     @MainActor
     func testRestoreAfterReinstallKeepsPro() async throws {
         let session = try makeSession()
@@ -146,9 +127,6 @@ final class StoreKitConfigTests: XCTestCase {
                        "once the period ends without renewal, Pro access must end")
     }
 
-    /// Buying the other plan while subscribed (an upgrade) must
-    /// leave exactly one live entitlement and a clean Pro state —
-    /// no double-charge confusion in what the app believes.
     @MainActor
     func testSecondPurchaseWhileSubscribedStaysPro() async throws {
         let session = try makeSession()

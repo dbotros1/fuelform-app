@@ -2,13 +2,6 @@ import XCTest
 import SwiftData
 @testable import FuelForm
 
-/// Day-one readiness coverage (Dec 2, 2026): the conditions a real
-/// user's first week throws at the app that the feature-focused
-/// suites do not — DST and time-zone boundaries, a WHOOP sync that
-/// dies halfway and must leave no trace, food lookups with the
-/// network down, drafts that survive a kill, an on-disk store that
-/// survives a relaunch, a deletion wipe that leaves nothing behind,
-/// and the bundled legal documents App Review reads.
 
 private func nyCalendar() -> Calendar {
     var calendar = Calendar(identifier: .gregorian)
@@ -59,10 +52,6 @@ final class DayBoundaryTests: XCTestCase {
     }
 
     func testTimezoneChangeMovesTheDayBoundary() {
-        // 2026-09-03T02:30Z is Sep 3 in UTC but still Sep 2 in
-        // New York: the same instant belongs to different days
-        // depending on the calendar's time zone, which is exactly
-        // what happens when a user flies across zones.
         let instant = utc("2026-09-03T02:30:00Z")
         XCTAssertEqual(DateHelpers.startOfDay(instant, calendar: utcCalendar()),
                        utc("2026-09-03T00:00:00Z"))
@@ -178,9 +167,6 @@ final class WhoopSyncResilienceTests: XCTestCase {
         return try ModelContainer(for: schema, configurations: [config])
     }
 
-    /// Signal loss halfway through pagination: the fetch is atomic,
-    /// so the store must be exactly as it was; the retry then lands
-    /// both days, and a third sync changes nothing (no duplicates).
     @MainActor
     func testMidPaginationFailureLeavesStoreUntouchedThenRetryDedupes() async throws {
         await tokenStore.save(accessToken: "seed-access",
@@ -268,9 +254,6 @@ final class FoodLookupFailureTests: XCTestCase {
         FoodAPI.session = URLSession(configuration: config)
     }
 
-    /// Airplane mode: both providers unreachable. Search must throw
-    /// (the search UI answers a throw with its manual-entry path) —
-    /// never return fabricated results and never hang.
     func testSearchThrowsWhenBothProvidersAreDown() async {
         useMockSession()
         MockURLProtocol.handler = { _ in
@@ -310,11 +293,6 @@ final class FoodLookupFailureTests: XCTestCase {
 
 final class InputAbuseTests: XCTestCase {
 
-    /// In many locales "1,5" means one and a half — but in this
-    /// parser the comma is a list separator, so the text reads as
-    /// two chunks: "1" (no food, dropped) and "5 kg" (an unknown
-    /// food named Kg, quantity 5, zero nutrients — never invented
-    /// numbers, never a crash).
     func testCommaDecimalParsesByTheListRule() {
         let items = FoodParser.parse("1,5 kg")
         XCTAssertEqual(items.count, 1)
@@ -324,9 +302,6 @@ final class InputAbuseTests: XCTestCase {
         XCTAssertEqual(items.first?.nutrients.calories, 0)
     }
 
-    /// Emoji wrapped around real food: the food is still found; the
-    /// leading emoji blocks the quantity scan, so the quantity
-    /// falls back to 1 rather than absorbing the "2".
     func testEmojiAroundFoodStillFindsTheFood() throws {
         let items = FoodParser.parse("🍕 2 eggs 🍕")
         XCTAssertEqual(items.count, 1)
@@ -390,9 +365,6 @@ final class PersistenceTests: XCTestCase {
         ])
     }
 
-    /// The store one launch writes must reopen under a brand-new
-    /// container with identical counts — the unit-level stand-in
-    /// for "my data survived the update / relaunch".
     @MainActor
     func testOnDiskStoreReopensWithIdenticalCounts() throws {
         let dir = FileManager.default.temporaryDirectory
@@ -423,12 +395,6 @@ final class PersistenceTests: XCTestCase {
                        ["Persisted 0", "Persisted 1", "Persisted 2"])
     }
 
-    /// The editor screens (Goals, Burn settings, Reminders) write
-    /// straight into the profile and now save on every change; this
-    /// is the unit-level stand-in for "my edit survived": write the
-    /// fields those screens own exactly the way they write them —
-    /// mutate, then save — reopen the store under a new container,
-    /// and read the values back.
     @MainActor
     func testEditorProfileWritesPersistAcrossReopen() throws {
         let dir = FileManager.default.temporaryDirectory
@@ -485,9 +451,6 @@ final class PersistenceTests: XCTestCase {
         XCTAssertTrue(read.weeklyReportReminderEnabled)
     }
 
-    /// A saved meal remembers the meal it was captured from, so
-    /// re-logging files it under that meal; a meal saved before the
-    /// field existed keeps the historical behavior (lunch).
     @MainActor
     func testSavedMealMealRawPersistsAcrossReopen() throws {
         let dir = FileManager.default.temporaryDirectory

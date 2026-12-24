@@ -34,12 +34,6 @@ struct LogView: View {
                 if !savedMeals.isEmpty || !recipes.isEmpty {
                     Section("Meals and recipes") {
                         if let addedMessage {
-                            // Accent checkmark, primary text: the
-                            // whole line in the accent lime could
-                            // not be read on the light row in light
-                            // mode (owner's contrast rule, Dec 6,
-                            // 2026) — the same split the rows in
-                            // this view already use.
                             HStack(spacing: 8) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(Color.ffAccent)
@@ -78,9 +72,6 @@ struct LogView: View {
         }
     }
 
-    /// One tap logs the meal or recipe for today — no editor, no
-    /// detour. The confirmation line in the section says what was
-    /// added; a wrong tap can be deleted from the Nutrition tab.
     private func mealRow(name: String, detail: String, kcal: Double,
                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -204,25 +195,12 @@ struct QuickLogSheet: View {
                 }
             }
         }
-        // This is the sheet the floating plus button opens, and
-        // the owner's original report (Dec 6, 2026): every row and
-        // the Close button took the tab tint, the accent lime, and
-        // rendered as green text on the sheet's light backing in
-        // light mode — unreadable. The owner's rule: green text
-        // only on a black or dark backing. A List's backing cannot
-        // be darkened reliably, so the tint in this sheet is the
-        // primary text color, which reads in both modes.
         .tint(Color.ffTextPrimary)
     }
 }
 
 // MARK: - Quick add
 
-/// The fastest manual entry: a name and the macro numbers for
-/// the amount eaten, saved in seconds — no search, no scan.
-/// Saving logs the food for today and keeps it as a custom food
-/// (one serving = the amount entered), so it can be logged again
-/// from Custom foods or the Recent list.
 struct QuickAddView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -242,9 +220,6 @@ struct QuickAddView: View {
     /// so digits never clip at large text sizes.
     @ScaledMetric(relativeTo: .body) private var numFieldWidth: CGFloat = 90
 
-    /// Typed values must never vanish silently: leaving with
-    /// input present asks first (the same pattern as the weight
-    /// logger's discard confirmation).
     private var hasUnsavedInput: Bool {
         ![name, calories, protein, carbs, fat, fiber]
             .allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -300,10 +275,6 @@ struct QuickAddView: View {
             }
             .interactiveDismissDisabled(hasUnsavedInput)
         }
-        // Cancel, the Meal picker's value, and the dialog's
-        // buttons take the tint; keep it the primary text color so
-        // none of them render as green text on a light backing in
-        // light mode (owner's contrast rule, Dec 6, 2026).
         .tint(Color.ffTextPrimary)
     }
 
@@ -319,9 +290,6 @@ struct QuickAddView: View {
         }
     }
 
-    /// Parses one numeric field. Empty means 0; anything else must
-    /// be a real non-negative number (the custom food editor's
-    /// rule: a typo must never silently become a 0-calorie food).
     private func parseField(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return 0 }
@@ -350,9 +318,6 @@ struct QuickAddView: View {
         let nutrients = NutrientSet(calories: cal, protein: pro, carbs: carb,
                                     fat: fatV, fiber: fib)
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        // Keep the food for next time: one custom-food serving is
-        // exactly the amount entered here (stored per 100 g with a
-        // 100 g serving, so the numbers carry over unchanged).
         let custom = CustomFood()
         custom.name = trimmedName
         custom.servingDescription = "1 serving"
@@ -426,10 +391,6 @@ struct WaterLogView: View {
                 }
             }
         }
-        // Cancel takes the tint; keep it the primary text color so
-        // it reads on the light bar in light mode (owner's
-        // contrast rule, Dec 6, 2026). The slider keeps its own
-        // explicit accent tint — a filled track, not text.
         .tint(Color.ffTextPrimary)
     }
 }
@@ -448,9 +409,6 @@ struct LogWeightView: View {
 
     private var unit: WeightUnit { profiles.first?.unit ?? .lb }
 
-    /// Typed values must never vanish silently: leaving with input
-    /// present asks first (the same pattern as the live workout
-    /// logger's discard confirmation).
     private var hasUnsavedInput: Bool {
         !weightText.trimmingCharacters(in: .whitespaces).isEmpty
             || !bodyFatText.trimmingCharacters(in: .whitespaces).isEmpty
@@ -495,10 +453,6 @@ struct LogWeightView: View {
             }
             .interactiveDismissDisabled(hasUnsavedInput)
         }
-        // Cancel and the dialog's buttons take the tint; keep it
-        // the primary text color so none of them render as green
-        // text on a light backing in light mode (owner's contrast
-        // rule, Dec 6, 2026).
         .tint(Color.ffTextPrimary)
     }
 

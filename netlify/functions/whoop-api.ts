@@ -110,9 +110,6 @@ function authenticate(req: Request): AuthResult {
   return { ok: true, token };
 }
 
-// ---------------------------------------------------------------------------
-// Collection handling
-// ---------------------------------------------------------------------------
 
 interface PageParams {
   startMs: number | null;
@@ -138,11 +135,6 @@ function parsePageParams(url: URL): PageParams | Response {
   }
 
   let offset = 0;
-  // The WHOOP v2 collection responses carry the continuation value in
-  // the "next_token" field, but the request query parameter that
-  // consumes it is "nextToken" (the iOS client sends exactly that).
-  // Accept the legacy "next_token" spelling too so older clients and
-  // hand-written test calls keep working.
   const nextToken =
     url.searchParams.get("nextToken") ?? url.searchParams.get("next_token");
   if (nextToken) {
@@ -178,9 +170,6 @@ function collectionResponse<T>(
   return json({ records: page, next_token: nextToken });
 }
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
 
 export default async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
@@ -221,11 +210,6 @@ export default async (req: Request): Promise<Response> => {
   const params = parsePageParams(url);
   if (params instanceof Response) return params;
 
-  // Bound on-demand generation: the requested window, padded by a day on
-  // each side so records that start just outside UTC midnight boundaries
-  // (e.g. a sleep that began the previous evening) are not missed before
-  // the instant-level filter runs. Default window is the full 90-day
-  // dataset (day 0 = 2026-09-03 through day 89).
   let fromIndex = 0;
   let toIndex = 89;
   if (params.startMs !== null) {

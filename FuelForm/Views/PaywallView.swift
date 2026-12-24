@@ -2,22 +2,11 @@ import SwiftUI
 import StoreKit
 import LocalAuthentication
 
-/// FuelForm Pro paywall. Shown after onboarding (once) and whenever
-/// a free user taps a Pro feature. Calm by design: both plans side by
-/// side, the trial terms in full under the button, restore one tap
-/// away, close always visible. No countdowns, no strikethrough
-/// pricing, no preselected upsells beyond the yearly plan being the
-/// default selection (it is the cheaper plan per month, and the
-/// monthly plan is one tap away).
 struct PaywallView: View {
     @ObservedObject private var entitlements = EntitlementManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var selectedProductID: String = EntitlementResolver.yearlyProductID
     @State private var purchasing = false
-    /// Set when the pre-purchase identity check stops a purchase
-    /// (cancelled, not confirmed, or unavailable on this device).
-    /// Shown as a calm inline line under the subscribe button; the
-    /// purchase is never started in those cases.
     @State private var authMessage: String?
     /// The header flame is a display icon; it keeps its design size
     /// and scales with Dynamic Type relative to largeTitle (A29).
@@ -206,11 +195,6 @@ struct PaywallView: View {
         .accessibilityLabel(isYearly ? "Yearly plan" : "Monthly plan")
     }
 
-    /// Trial length comes from the product's own introductory
-    /// offer (StoreKit / App Store Connect), never a hardcoded
-    /// number: the plans carry a 14-day free trial, and if that
-    /// ever changes in App Store Connect the paywall follows
-    /// automatically.
     private func trialDays(for product: Product) -> Int? {
         guard let intro = product.subscription?.introductoryOffer,
               intro.paymentMode == .freeTrial else { return nil }
@@ -239,9 +223,6 @@ struct PaywallView: View {
                 purchasing = true
                 authMessage = nil
                 Task {
-                    // Identity first: Face ID (or the device
-                    // passcode when biometrics are unavailable)
-                    // must confirm before StoreKit sees the tap.
                     switch await Self.checkIdentity() {
                     case .confirmed:
                         let outcome = await entitlements.purchase(product)
@@ -346,9 +327,6 @@ struct PaywallView: View {
 
     // MARK: - Identity check before purchase
 
-    /// Outcome of the pre-purchase identity check. Anything other
-    /// than `confirmed` stops the purchase before StoreKit is
-    /// involved, so a cancelled or failed check never charges.
     private enum IdentityCheck {
         case confirmed
         case cancelled
@@ -356,12 +334,6 @@ struct PaywallView: View {
         case unavailable
     }
 
-    /// Confirms the person holding the device before a purchase.
-    /// Face ID (biometrics) is tried first; when the device has no
-    /// biometrics available or they are locked out, the check
-    /// falls back to the device passcode instead of blocking the
-    /// purchase outright. `unavailable` means the device has
-    /// neither biometrics nor a passcode set up.
     private static func checkIdentity() async -> IdentityCheck {
         let reason = "Confirm it is you before subscribing"
         let biometrics = LAContext()
@@ -399,9 +371,6 @@ struct PaywallView: View {
     }
 }
 
-/// Shown in place of a Pro screen's content when a free user reaches
-/// it anyway (deep navigation, a lapsed subscription). The feature is
-/// not rendered at all behind this — the lock is the content.
 struct ProLockView: View {
     let feature: ProFeature
     @ObservedObject private var entitlements = EntitlementManager.shared
@@ -409,11 +378,6 @@ struct ProLockView: View {
     /// scales with Dynamic Type relative to largeTitle (A29).
     @ScaledMetric(relativeTo: .largeTitle) private var lockIconSize: CGFloat = 30
 
-    /// Analytics source token for the locked feature's own screen
-    /// (the lock view replaces that screen's content). Features
-    /// without their own taxonomy token count under the surface
-    /// they live on: True Deficit and the reality check under
-    /// todaySources, adaptive targets under profile.
     private static func paywallSource(for feature: ProFeature) -> String {
         switch feature {
         case .whoop: return "whoop"

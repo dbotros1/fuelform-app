@@ -33,10 +33,6 @@ final class FirstRunUITests: XCTestCase {
     func testFirstRunWalkthroughAndEmptyStates() {
         let app = launch(["-seedNoHealth"])
 
-        // Onboarding, step by step, with valid typed input. The
-        // 3-step flow asks Goal, then Weight, then Permissions;
-        // height, age, and activity start from defaults and are
-        // fine-tuned later in Profile.
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
 
@@ -98,9 +94,6 @@ final class FirstRunUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
     }
 
-    /// The re-request path the onboarding screen promises
-    /// ("connect later in Settings"): Profile's Apple Health row
-    /// presents the permission flow, and Not now returns cleanly.
     func testHealthReRequestFromProfile() {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))

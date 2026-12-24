@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// In-app legal documents. The full text of the privacy policy and
-/// the terms of use ships inside the app bundle (copies of the
-/// published documents), so both screens work offline with no
-/// hosting dependency and no network fetch — App Review and users
-/// without a connection see exactly the same words.
 enum LegalDocument: CaseIterable {
     case privacyPolicy
     case termsOfUse
@@ -23,10 +18,6 @@ enum LegalDocument: CaseIterable {
         }
     }
 
-    /// The document's full text, loaded from the app bundle. Returns
-    /// nil only if the bundled copy is missing (a build error the
-    /// unit tests catch); the view then says so plainly instead of
-    /// rendering a blank screen.
     var text: String? {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: "md"),
               let raw = try? String(contentsOf: url, encoding: .utf8) else {
@@ -36,10 +27,6 @@ enum LegalDocument: CaseIterable {
     }
 }
 
-/// Renders one bundled legal document: "# " lines are the title,
-/// "## " lines are section headers, "- " lines are bullets, and
-/// everything else is body text with inline **bold** preserved via
-/// markdown parsing per line.
 struct LegalDocumentView: View {
     let document: LegalDocument
     /// The document title keeps its design size and scales with
@@ -74,9 +61,6 @@ struct LegalDocumentView: View {
         case paragraph(String)
     }
 
-    /// Splits the markdown source into renderable blocks. Wrapped
-    /// lines are joined into their paragraph (or bullet) so the text
-    /// reads as prose, not as the raw file.
     private static func blocks(from text: String) -> [Block] {
         var blocks: [Block] = []
         var current: Block? = nil

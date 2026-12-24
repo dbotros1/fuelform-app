@@ -1,9 +1,6 @@
 import Foundation
 import WatchConnectivity
 
-/// Phone side of WatchConnectivity. Receives finished workouts from the
-/// Watch and publishes today's remaining calories/protein (which the
-/// Watch caches into the shared App Group for its complications).
 @MainActor
 public final class PhoneConnectivityManager: NSObject, ObservableObject {
     public var onWatchWorkout: (([String: Any]) -> Void)?
@@ -38,10 +35,6 @@ public final class PhoneConnectivityManager: NSObject, ObservableObject {
         }
     }
 
-    /// Account deletion: removes the shared App Group nutrition values
-    /// on this phone and tells the Watch to clear its mirrored copies
-    /// and cancel any queued workout transfers, so nothing from the
-    /// deleted account survives on either device.
     public func sendAccountDeletedContext() {
         let defaults = UserDefaults(suiteName: "group.com.fuelform.app")
         for key in ["ff.caloriesLeft", "ff.proteinLeft", "ff.caloriesGoal", "ff.proteinGoal"] {

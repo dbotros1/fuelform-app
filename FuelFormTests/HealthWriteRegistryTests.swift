@@ -2,12 +2,6 @@ import XCTest
 import HealthKit
 @testable import FuelForm
 
-/// A35: account deletion removes the HealthKit samples FuelForm
-/// wrote. That deletion is only as good as the write registry, so
-/// the registry's bookkeeping is pinned here: registration,
-/// de-duplication, malformed-entry tolerance, and removal. The
-/// HealthKit calls themselves need a device and stay untested, the
-/// same seam the audit accepted for DeleteAccountView.
 final class HealthWriteRegistryTests: XCTestCase {
 
     private var suiteName: String!
@@ -97,9 +91,6 @@ final class HealthWriteRegistryTests: XCTestCase {
     }
 
     func testWorkoutIdentifierIsStable() {
-        // DeleteAccountView and the registry share this string; if it
-        // ever changed, previously registered workouts would become
-        // undeletable.
         XCTAssertEqual(HealthWriteRegistry.workoutIdentifier, "workout")
     }
 }

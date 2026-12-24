@@ -2,24 +2,10 @@ import SwiftUI
 import StoreKit
 import UIKit
 
-/// Where support mail goes.
-///
-/// Set Dec 3, 2026 (Danny's explicit choice): his own inbox,
-/// daniel.samir1@gmail.com. Muse monitors that inbox for FuelForm
-/// support mail. "Contact support" in Help opens a mail draft to
-/// this address.
 public enum SupportContact {
     public static let email: String? = "daniel.samir1@gmail.com"
 }
 
-/// Help and Feedback: answers first, then one-tap ways to reach a
-/// human or report a problem.
-///
-/// The rating prompt rules live here too: the automatic prompt can
-/// only appear after a weekly logging goal was reached (see
-/// RatePrompt.swift), never on first launch, and at most once in
-/// 120 days. The "Rate FuelForm" row is separate — a user who taps
-/// it asked to rate, so it always opens the system rating flow.
 struct HelpFeedbackView: View {
     @Environment(\.requestReview) private var requestReview
     @State private var bugScreenshot: UIImage?
@@ -113,10 +99,6 @@ struct HelpFeedbackView: View {
             ShareSheet(items: [Self.contactMessage(context: context)])
         }
         .task {
-            // The automatic prompt: only after a positive moment,
-            // only within the policy's caps, and opening Help is a
-            // calm place for it — the user is already thinking
-            // about the app. See RatePrompt.swift for the rules.
             if RatePromptTracker.shared.shouldPromptNow() {
                 requestReview()
                 RatePromptTracker.shared.markPrompted()

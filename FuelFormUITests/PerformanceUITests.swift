@@ -1,13 +1,5 @@
 import XCTest
 
-/// Performance measurements (day-one readiness). No baselines are
-/// stored in the repo, so these record measurements without
-/// failing on them: the launch metric proves the app launches
-/// repeatedly under measurement without crashing, and the memory
-/// metric captures the footprint of rendering Today and walking
-/// the tabs with 90 days of seeded history — the heaviest data
-/// state a real user reaches. True on-device launch time and
-/// frame rate need a physical device (see the launch report).
 final class PerformanceUITests: XCTestCase {
 
     override func setUpWithError() throws {

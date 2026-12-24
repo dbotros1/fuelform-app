@@ -2,22 +2,6 @@ import SwiftUI
 import SwiftData
 import HealthKit
 
-/// First-run setup, rebuilt for the launch bar: three screens, then
-/// the app. Goal → weight → permissions, one ask per screen, a
-/// one-line reason under each ask, and every screen skippable — a
-/// new user can be logging their first meal in well under a minute.
-///
-/// What is deliberately not asked here: age, sex, height, and
-/// activity level. The profile carries sensible defaults for those
-/// and they are editable any time in Profile → Goals; asking them
-/// up front cost more drop-off than the extra precision was worth.
-/// Weight is asked because targets are calculated from it — and it
-/// is still skippable: Today works without it (it falls back until
-/// the first weight is logged) and the Log tab takes a weight in two
-/// taps.
-///
-/// State for every step lives in this view (not in the steps), so
-/// going Back never deletes anything the user typed.
 struct OnboardingView: View {
     @Query(sort: \UserProfile.createdAt) private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
@@ -29,22 +13,7 @@ struct OnboardingView: View {
     @State private var healthHandled = false
     @State private var startedAt = Date()
     @State private var skippedSteps: Set<Int> = []
-    /// The goal step's selection, held by this view and written
-    /// through to the profile on every tap. The checkmark renders
-    /// from this state, not from a read-back of the model: on a
-    /// real device the profile lives in a CloudKit-backed store,
-    /// and a sync pass reconciling the store can land between the
-    /// tap and the row's re-render, leaving the checkmark on the
-    /// old goal even though the user tapped a new one (tester
-    /// report, Dec 5, 2026: "Gain muscle" would not select and
-    /// "Maintain" stayed checked). View state cannot be reconciled
-    /// away, and the write-through plus immediate save in the tap
-    /// action keep the stored goal — and therefore the calorie
-    /// target — in agreement with what the user sees selected.
     @State private var goalSelection: GoalType? = nil
-    /// Display pieces keep their design sizes and scale with
-    /// Dynamic Type relative to a text style (A29): the step header
-    /// icons, the hero headline, and the permissions headline.
     @ScaledMetric(relativeTo: .largeTitle) private var headerIconSize: CGFloat = 40
     @ScaledMetric(relativeTo: .largeTitle) private var heroTitleSize: CGFloat = 30
     @ScaledMetric(relativeTo: .title2) private var sectionTitleSize: CGFloat = 24
@@ -131,21 +100,6 @@ struct OnboardingView: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    // The whole row must be the hit area. With
-                    // .buttonStyle(.plain) inside a List, hit
-                    // testing follows the label's drawn content:
-                    // the empty middle of the row and the trailing
-                    // space where the checkmark sits on the selected
-                    // row are not tappable, so on a real device most
-                    // of an unselected row swallows the tap and the
-                    // selection never changes (user report, Dec 6,
-                    // 2026: only the selected row, "Maintain",
-                    // responded). The frame makes the label span the
-                    // row and contentShape makes all of it tappable.
-                    // The vertical padding is part of the label, so
-                    // the full height of the bar selects too: the
-                    // owner's rule is that tapping any part of a
-                    // goal bar selects that goal.
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
                     .contentShape(Rectangle())
@@ -155,13 +109,6 @@ struct OnboardingView: View {
                 .accessibilityAddTraits(selected == g ? .isSelected : [])
             }
             if selected == .lose || selected == .gain {
-                // The pace is stored in kg per week, but it is
-                // shown and stepped in the user's own unit: pounds
-                // per week for a pounds user, on a quarter-pound
-                // grid, so the number on screen is always the
-                // number that gets stored (owner report, Dec 6,
-                // 2026: the screen showed "0.9 kg per week" to a
-                // pounds user). A kg user keeps the 0.05 grid.
                 let unit = profile.unit
                 let paceStep = unit == .lb ? 0.25 : 0.05
                 let paceDisplay = (WeightUnit.display(fromKg: abs(profile.rateKgPerWeek), unit: unit) / paceStep).rounded() * paceStep
@@ -173,10 +120,6 @@ struct OnboardingView: View {
                         Stepper("", value: Binding(
                             get: { paceDisplay },
                             set: {
-                                // Convert the displayed pace back to
-                                // kg exactly, clamped to the allowed
-                                // range, so what he sees is what is
-                                // stored.
                                 let kg = min(1.0, max(0.1, WeightUnit.kg(from: $0, unit: unit)))
                                 profile.rateKgPerWeek = selected == .lose ? -kg : kg
                                 // Same write-through rule as the goal
@@ -196,11 +139,6 @@ struct OnboardingView: View {
         .onAppear { if goalSelection == nil { goalSelection = profile.goal } }
     }
 
-    /// A pace value with up to two decimals and no trailing
-    /// zeros: 2 renders "2", 1.5 renders "1.5", 1.25 renders
-    /// "1.25". Quarter-pound steps need the second decimal; a
-    /// one-decimal format would show 1.25 as "1.2" while the
-    /// stepper holds 1.25.
     private func paceText(_ value: Double) -> String {
         var s = String(format: "%.2f", value)
         while s.hasSuffix("0") { s.removeLast() }
@@ -208,10 +146,6 @@ struct OnboardingView: View {
         return s
     }
 
-    /// The caption under the pace stepper describes the pace
-    /// actually selected, tiered by its size. Tiers are judged on
-    /// the kg pace the display value converts back to, so both
-    /// units land in the same tiers.
     private func paceCaption(displayPace: Double, unit: WeightUnit) -> String {
         let kg = WeightUnit.kg(from: displayPace, unit: unit)
         switch kg {
@@ -274,9 +208,6 @@ struct OnboardingView: View {
         .scrollContentBackground(.hidden)
     }
 
-    /// The parsed weight in kg, or nil when the field is empty or
-    /// holds something implausible. Accepts a comma decimal
-    /// separator, as many locales type one.
     private func parsedWeightKg(profile: UserProfile) -> Double? {
         let cleaned = weightText
             .trimmingCharacters(in: .whitespaces)
@@ -289,9 +220,6 @@ struct OnboardingView: View {
 
     private func weightIsValid(profile: UserProfile) -> Bool {
         if weightText.trimmingCharacters(in: .whitespaces).isEmpty {
-            // Empty is not an error: it means the user is skipping
-            // with Continue instead of the Skip button. Treat it as
-            // a skip so Continue never traps anyone on this screen.
             return true
         }
         guard parsedWeightKg(profile: profile) != nil else {
@@ -422,10 +350,6 @@ struct OnboardingView: View {
 
     // MARK: - Bottom bar
 
-    /// Every step: one primary action. Steps after the first get a
-    /// visible Back; every step before the last gets a visible Skip.
-    /// Back only moves the step index — all input state lives in
-    /// this view, so nothing typed is ever lost by going back.
     private func bottomBar(profile: UserProfile) -> some View {
         VStack(spacing: 8) {
             FFPrimaryButton(title: step == Self.stepCount - 1 ? "Start using FuelForm" : "Continue") {
@@ -468,9 +392,6 @@ struct OnboardingView: View {
     private func advance(profile: UserProfile) {
         switch step {
         case 0:
-            // The selection the user saw is the one that counts:
-            // write it through once more on the way out, so the
-            // checkmark and the stored goal can never disagree.
             if let goalSelection {
                 profile.goalRaw = goalSelection.rawValue
                 try? context.save()
@@ -514,10 +435,6 @@ struct OnboardingView: View {
             entry.weightKg = weightKg
             context.insert(entry)
         }
-        // Permissions were offered on step 3 of this flow, so the
-        // post-onboarding Health sheet in RootView must not ask a
-        // second time. Setting the flag before flipping
-        // onboardingComplete keeps RootView's onChange from firing it.
         profile.healthPromptShown = true
         profile.onboardingComplete = true
         try? context.save()
@@ -528,12 +445,6 @@ struct OnboardingView: View {
         offerPaywallOnceAfterOnboarding()
     }
 
-    /// The one-time post-onboarding Pro offer used to hang off the
-    /// Health sheet's dismissal in RootView. The sheet no longer
-    /// appears (permissions live in this flow now), so the offer is
-    /// made here instead — same decision function, same one-time
-    /// UserDefaults key, so the behavior is unchanged: shown once,
-    /// only to free users, never again after that.
     private func offerPaywallOnceAfterOnboarding() {
         let key = "ff.paywall.postOnboardingShown"
         let defaults = UserDefaults.standard

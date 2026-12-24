@@ -26,9 +26,6 @@ final class PhotoLogUITests: XCTestCase {
         return app
     }
 
-    /// The fresh-install onboarding walk, copied from
-    /// ReadinessUITests: Goal → Weight (180 lb) → Permissions,
-    /// ending on the tab bar with an empty log.
     private func completeOnboarding(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
@@ -48,9 +45,6 @@ final class PhotoLogUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
     }
 
-    /// Nutrition tab → "Log by photo" row (it sits in the Library
-    /// section, below the fold — same reach pattern PaywallUITests
-    /// uses).
     private func openPhotoLog(_ app: XCUIApplication) {
         XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Nutrition"].tap()
@@ -79,11 +73,6 @@ final class PhotoLogUITests: XCTestCase {
         XCTAssertTrue(el.exists, "'\(text)' must be visible", file: file, line: line)
     }
 
-    /// Describe a meal, estimate it, save the estimate, and prove
-    /// every parsed item is in Nutrition under Lunch with the
-    /// estimate's calories — the fresh persona's day total is
-    /// exactly the estimate total, 322 kcal, and Today counts the
-    /// same food (its protein line reads 15 g eaten).
     func testEstimateSaveLandsInNutrition() {
         let app = launch(["-seedNoHealth"])
         completeOnboarding(app)
@@ -94,15 +83,6 @@ final class PhotoLogUITests: XCTestCase {
         field.typeText("2 eggs, toast with butter, black coffee")
         app.buttons["Estimate"].tap()
 
-        // The estimate section renders below the description
-        // section. Tapping Estimate drops the keyboard (the app
-        // resigns the description field), so the section can be
-        // scrolled into view — build 38's recording shows the
-        // old behavior, the parsed items ghosting through the
-        // still-up keyboard while these swipes were absorbed by
-        // it. A Form only materializes rows near the visible
-        // area, so scroll the Save button into the tree before
-        // asserting on it.
         let saveEstimate = app.buttons["Save estimate"]
         var swipes = 0
         while !saveEstimate.exists && swipes < 8 {
@@ -117,11 +97,6 @@ final class PhotoLogUITests: XCTestCase {
         }
         app.buttons["Save estimate"].tap()
 
-        // The sheet dismisses back to Nutrition. The list is
-        // still scrolled to the Library section from opening the
-        // sheet, so scroll back to the top, where the day total
-        // sits: it must be the estimate total and only the
-        // estimate total (fresh persona, nothing else logged).
         let fieldGone = NSPredicate(format: "exists == false")
         expectation(for: fieldGone, evaluatedWith: app.textFields["Meal description"])
         waitForExpectations(timeout: 5)
@@ -141,10 +116,6 @@ final class PhotoLogUITests: XCTestCase {
                           "the saved entries must carry the estimate's \(kcal)")
         }
 
-        // Today consumed the same entries: the protein card's
-        // eaten figure is the estimate's 15 g (2 eggs 12 g +
-        // toast 3 g). The header renders "15 / <target> g" — the
-        // target depends on the profile, the 15 does not.
         app.tabBars.buttons["Today"].tap()
         let protein = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "15 / ")).firstMatch
@@ -157,10 +128,6 @@ final class PhotoLogUITests: XCTestCase {
                       "Today's protein line must show the saved estimate's 15 g eaten")
     }
 
-    /// Leaving the photo log with a description typed must ask
-    /// first; "Keep editing" returns to the sheet with the text
-    /// intact, and the destructive choice then dismisses without
-    /// saving anything.
     func testPhotoLogDiscardWithTextAsksFirst() {
         let app = launch(["-seedHistory"])
         openPhotoLog(app)
@@ -185,10 +152,6 @@ final class PhotoLogUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "2 eggs, toast with butter, black coffee",
                        "the typed description must survive the discard dialog")
 
-        // And the destructive path really does leave without
-        // saving: Cancel again, discard, and the sheet is gone.
-        // (The Nutrition list is still scrolled to the Library
-        // section, so scroll back up to its first section.)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.tap()

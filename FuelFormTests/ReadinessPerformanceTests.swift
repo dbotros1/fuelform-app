@@ -1,17 +1,6 @@
 import XCTest
 @testable import FuelForm
 
-/// Readiness gauntlet, performance (unit level): the heaviest
-/// pure computation in the app — summarizing a full year of energy
-/// days for the deficit hero and insights — must stay far inside
-/// the frame budget territory. The on-device budget is "no
-/// main-thread hang over 250 ms"; a year-long summarize is pure
-/// arithmetic, so in CI we assert the much stronger bound that 50
-/// full-year summaries together finish in under 2 seconds
-/// (under 40 ms each on a shared CI runner, typically far less).
-/// True on-device launch time and frame rate are measured by the
-/// salvaged PerformanceUITests and, for real numbers, need a
-/// physical device (see the launch report's could-not-test list).
 final class ReadinessPerformanceTests: XCTestCase {
 
     private func yearOfDays() -> [DayEnergy] {
@@ -25,9 +14,6 @@ final class ReadinessPerformanceTests: XCTestCase {
         }
     }
 
-    /// Correctness first: the summary over a synthetic year must
-    /// match hand-computed sums exactly, including across the
-    /// leap-day-free 2026 calendar.
     func testSummarizeYearMatchesHandComputedTotals() {
         let days = yearOfDays()
         let summary = DeficitEngine.summarize(days: days)

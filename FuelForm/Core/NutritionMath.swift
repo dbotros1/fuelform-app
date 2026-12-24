@@ -6,9 +6,6 @@ public enum NutritionMath {
 
     // MARK: - BMR / TDEE
 
-    /// Mifflin-St Jeor basal metabolic rate (kcal/day).
-    /// Male:   10*kg + 6.25*cm - 5*age + 5
-    /// Female: 10*kg + 6.25*cm - 5*age - 161
     public static func bmr(sex: SexType, weightKg: Double, heightCm: Double, age: Int) -> Double {
         let base = 10 * weightKg + 6.25 * heightCm - 5 * Double(age)
         switch sex {
@@ -37,13 +34,6 @@ public enum NutritionMath {
 
     // MARK: - Daily targets
 
-    /// Daily calorie and macro targets for a goal.
-    ///
-    /// - Calorie change: `rateKgPerWeek * 7700 / 7` kcal/day, subtracted for
-    ///   losing, added for gaining, zero for maintain and recomp.
-    /// - Protein: 2.2 g/kg for lose/recomp, 1.8 for maintain, 2.0 for gain.
-    /// - Fat: 25% of target calories. Carbs: whatever calories remain.
-    /// - Calories are never set below 1200.
     public static func dailyTargets(
         tdee: Double,
         goal: GoalType,
@@ -84,17 +74,6 @@ public enum NutritionMath {
 
     // MARK: - Adaptive adjustment
 
-    /// MacroFactor-style adaptive target update.
-    ///
-    /// Energy balance says intake - TDEE = stored change, so the estimated
-    /// true TDEE is `avgDailyIntake - observedWeightChangeKgPerWeek * 1100`
-    /// (7700 kcal per kg, spread over 7 days). The new target is that TDEE
-    /// shifted toward the goal rate, but it may move at most 150 kcal from
-    /// the current target in one week and never below 1200 kcal.
-    ///
-    /// - Parameter unit: the user's weight unit. The math is unchanged;
-    ///   only the explanation is worded in this unit, with the observed
-    ///   change converted from kg per week.
     public static func adaptiveAdjustment(
         currentTarget: Double,
         avgDailyIntake: Double,
@@ -103,9 +82,6 @@ public enum NutritionMath {
         rateKgPerWeek: Double,
         unit: WeightUnit
     ) -> (newTarget: Double, explanation: String) {
-        // Non-finite inputs must never reach the Int() conversion in
-        // formatWholeNumber (Int(NaN) traps). Treat them as "no
-        // reliable data" and leave the target unchanged.
         guard currentTarget.isFinite, avgDailyIntake.isFinite,
               observedWeightChangeKgPerWeek.isFinite, rateKgPerWeek.isFinite else {
             let safeTarget = currentTarget.isFinite ? currentTarget : 1200
@@ -167,10 +143,6 @@ public enum NutritionMath {
 
     // MARK: - Formatting
 
-    /// Formats a per-week rate with up to two decimals and no trailing
-    /// zeros, the same trimmed style the views use for paces: 1.5
-    /// renders "1.5", 0.25 renders "0.25", -0.44 renders "-0.44". A
-    /// value that rounds to zero never renders as "-0".
     private static func formatRate(_ value: Double) -> String {
         var s = String(format: "%.2f", value)
         while s.hasSuffix("0") { s.removeLast() }

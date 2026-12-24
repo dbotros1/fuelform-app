@@ -1,19 +1,3 @@
-// FuelForm WHOOP webhook receiver — DORMANT.
-//
-// WHOOP sends near-real-time events (recovery/sleep/workout updates) to a
-// registered webhook URL. This receiver is intentionally inert until:
-//   1. Danny registers a WHOOP developer app (developer.whoop.com) and
-//      registers this URL in the WHOOP dashboard, and
-//   2. The WHOOP_CLIENT_SECRET is set in the Netlify environment so the
-//      signature check below can actually verify events.
-// Until then it accepts nothing: every request gets 503 so no unverified
-// data can ever be ingested. The app itself syncs by polling the official
-// API, so webhooks are an enhancement, not a dependency.
-//
-// When the secret IS set, every event's signature is verified before the
-// event is accepted: `x-whoop-signature` must equal the hex HMAC-SHA256
-// of `${x-whoop-timestamp}.${rawBody}` keyed with the client secret,
-// compared in constant time. Unverified events get 401.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 

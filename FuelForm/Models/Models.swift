@@ -1,9 +1,6 @@
 import Foundation
 import SwiftData
 
-// SwiftData models. Designed for CloudKit private-database sync:
-// every property has a default value, relationships are optional,
-// and nothing uses a unique constraint.
 
 @Model
 public final class UserProfile {
@@ -76,11 +73,6 @@ public final class FoodEntry {
         calories = n.calories; protein = n.protein; carbs = n.carbs; fat = n.fat
         fiber = n.fiber; sugar = n.sugar; sodium = n.sodium; waterML = n.waterML
     }
-    /// A hydration log carries water and nothing else. Foods and
-    /// drinks that also contain water (black coffee carries 240 ml;
-    /// searched foods carry a water nutrient) are NOT water-only:
-    /// they belong in the meal lists even though they add to the
-    /// day's water total.
     public var isWaterOnly: Bool {
         waterML > 0 && calories == 0 && protein == 0 && carbs == 0 && fat == 0
     }
@@ -199,10 +191,6 @@ public final class SavedMeal {
     public var name: String = ""
     public var itemsJSON: String = "[]"
     public var createdAt: Date = Date()
-    /// The meal these items were captured from, so re-logging a
-    /// saved meal files it under that same meal instead of always
-    /// lunch. Defaults to lunch — the historical re-log behavior —
-    /// for meals saved before this was recorded.
     public var mealRaw: String = MealType.lunch.rawValue
 
     public init() {}
@@ -285,9 +273,6 @@ public final class WorkoutTemplate {
     }
 }
 
-/// One day of WHOOP data (cycle + recovery + sleep joined), synced from
-/// the official WHOOP API. All fields optional: unscored or partial days
-/// store what exists and nothing invented.
 @Model
 public final class WhoopDay {
     public var dayStart: Date = Date()
@@ -307,11 +292,6 @@ public final class WhoopDay {
 
     public init() {}
 
-    /// Total day burn in kcal, converted from WHOOP kilojoules.
-    /// Corrupt values (zero, negative, or absurd — the mock's bad-data
-    /// day ships kilojoules = -450) are treated as missing so they can
-    /// never poison the deficit math; the raw value stays visible in
-    /// the developer debug view.
     public var kcal: Double? {
         kilojoules.flatMap { kj in (kj > 0 && kj <= 40000) ? kj / 4.184 : nil }
     }

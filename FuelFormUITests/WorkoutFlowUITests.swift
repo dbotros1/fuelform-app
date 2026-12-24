@@ -26,9 +26,6 @@ final class WorkoutFlowUITests: XCTestCase {
         return app
     }
 
-    /// The fresh-install onboarding walk, copied from
-    /// ReadinessUITests: Goal → Weight (180 lb) → Permissions,
-    /// ending on the tab bar with an empty log.
     private func completeOnboarding(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
@@ -55,13 +52,6 @@ final class WorkoutFlowUITests: XCTestCase {
                       "the seeded Push template must be listed")
     }
 
-    /// Scrolls the live logger until the "Finish workout"
-    /// button exists. Finish sits in the list's last section;
-    /// with a template's worth of sets above it, the row is not
-    /// in the accessibility tree until the list has scrolled
-    /// near it (an empty workout's list is short enough that it
-    /// exists immediately — which is why the discard test never
-    /// needed this). Asserts with the caller's message.
     private func revealFinish(_ app: XCUIApplication, _ message: String,
                               file: StaticString = #filePath, line: UInt = #line) {
         let finish = app.buttons["Finish workout"]
@@ -74,37 +64,6 @@ final class WorkoutFlowUITests: XCTestCase {
                       file: file, line: line)
     }
 
-    /// Opens the exercise picker from the live logger, searches
-    /// "Bench", and picks the first match (the database answers in
-    /// name order). The picked exercise arrives in the draft with
-    /// one default set: 8 reps, no weight yet.
-    ///
-    /// Build 43 (largest iPhone only; standard passed): tapping the
-    /// first result while the search field still holds keyboard
-    /// focus is absorbed on that device — the discard recording's
-    /// frames before and after the tap are identical (picker up,
-    /// "Bench" focused, keyboard up), both failure hierarchies show
-    /// the picker still on top with no exercise added, and every
-    /// downstream failure follows from the pick never happening
-    /// (no Add set in the discard test; only template weight fields
-    /// in the template test, none able to take keyboard focus).
-    /// FoodSearchUITests, which passed on the same device in the
-    /// same build, ends search editing first: its runQuery taps the
-    /// keyboard's Search key after typing, keeping the filtered
-    /// results. Do the same here, then prove the picker actually
-    /// closed before going on — revealFinish's Finish check passes
-    /// vacuously while the sheet is up, because the logger sits in
-    /// the tree underneath it.
-    ///
-    /// Build 44 (same device, round-8 fix in): the Search key tap
-    /// and the row tap were both synthesized, yet the picker never
-    /// moved — the failure snapshot shows the field still Keyboard
-    /// Focused with value "Bench", so ending search editing is not
-    /// reliable in this sheet and a single row tap can still be
-    /// absorbed. FoodSearchUITests' other defence is the one that
-    /// holds on this device: a conditional second tap when the
-    /// expected result did not appear and the row is still
-    /// hittable. addBenchExercise now mirrors it.
     private func pickerDismissed(_ search: XCUIElement) -> Bool {
         let gone = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"), object: search)
@@ -143,17 +102,6 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(firstBench.waitForExistence(timeout: 10),
                       "searching 'Bench' must list bench exercises", file: file, line: line)
         firstBench.tap()
-        // The pick must actually dismiss the picker: the search
-        // field leaves the tree. On the largest iPhone the first
-        // row tap can be absorbed while the search keyboard is
-        // still up even after the Search key (builds 43 and 44:
-        // the tap was synthesized, the picker never moved, the
-        // field kept keyboard focus) — FoodSearchUITests survives
-        // the same absorption with one conditional retry, mirrored
-        // here: only if the picker is still up after 5 s AND the
-        // row is still hittable, tap it once more. A pick that
-        // never lands still fails at the assertion below, at the
-        // true cause, not downstream.
         if !pickerDismissed(search) && firstBench.isHittable {
             firstBench.tap()
         }
@@ -178,11 +126,6 @@ final class WorkoutFlowUITests: XCTestCase {
         field.typeText(text)
     }
 
-    /// Start the Push template, add a bench exercise from the
-    /// picker, give its set a weight of 60 (its 8 reps are the
-    /// picker's default), finish, and prove the save: history's
-    /// newest row is this Push session with 14 sets, and Today no
-    /// longer shows the no-workout empty state.
     func testStartTemplateLogSetFinish() {
         let app = launchFresh()
         completeOnboarding(app)
@@ -213,14 +156,6 @@ final class WorkoutFlowUITests: XCTestCase {
 
         addBenchExercise(app)
 
-        // The added exercise's set is the last one in the logger;
-        // its weight field is the last "Weight in pounds" field.
-        // Give it 60 — with the default 8 reps the set is a real,
-        // saved set (the finish path keeps sets with reps or
-        // weight, and this one has both). Anchor at the bottom of
-        // the list first: only then is the last field in the tree
-        // the added exercise's — a mid-list window would make the
-        // last visible field a template set's instead.
         let finishButton = app.buttons["Finish workout"]
         var anchorSwipes = 0
         while !finishButton.isHittable && anchorSwipes < 10 {
@@ -252,9 +187,6 @@ final class WorkoutFlowUITests: XCTestCase {
         }
         finish.tap()
 
-        // Back on the Workouts tab: the newest history row is the
-        // session just finished — Push, 14 sets (13 template sets
-        // plus the added exercise's set), logged manually.
         let setsLine = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "14 sets")).firstMatch
         XCTAssertTrue(setsLine.waitForExistence(timeout: 5),
@@ -276,10 +208,6 @@ final class WorkoutFlowUITests: XCTestCase {
                       "Today's workouts card must list the finished Push session")
     }
 
-    /// Discard path: start an empty workout, add an exercise and
-    /// a second set, then Cancel — the discard confirmation must
-    /// appear, and confirming it must leave history exactly as it
-    /// was (empty).
     func testDiscardWorkoutAsksAndLosesNothingSaved() {
         let app = launchFresh()
         completeOnboarding(app)

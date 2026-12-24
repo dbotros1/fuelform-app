@@ -28,9 +28,6 @@ final class FoodSearchUITests: XCTestCase {
         return app
     }
 
-    /// The day total at the top of the Nutrition tab ("1,770 kcal").
-    /// It is the first "N kcal" text in the list — the header row
-    /// sits above every meal section.
     private func nutritionTotalKcal(_ app: XCUIApplication) -> Int? {
         let el = app.staticTexts.matching(
             NSPredicate(format: "label MATCHES %@", "[0-9,]+ kcal")).firstMatch
@@ -40,9 +37,6 @@ final class FoodSearchUITests: XCTestCase {
             .replacingOccurrences(of: " kcal", with: ""))
     }
 
-    /// The grams currently shown beside the amount stepper on the
-    /// Add screen ("150 g"). Macro rows use one-decimal values
-    /// ("17.0 g"), so the integer-only pattern matches just this.
     private func displayedGrams(_ app: XCUIApplication) -> Int? {
         let el = app.staticTexts.matching(
             NSPredicate(format: "label MATCHES %@", "[0-9]+ g")).firstMatch
@@ -50,9 +44,6 @@ final class FoodSearchUITests: XCTestCase {
         return Int(el.label.replacingOccurrences(of: " g", with: ""))
     }
 
-    /// The "Nutrition for this amount" calorie total on the Add
-    /// screen — the exact value the save will store, computed by
-    /// the app from the unrounded per-100 g numbers.
     private func displayedCalories(_ app: XCUIApplication) -> Int? {
         let el = app.staticTexts.matching(
             NSPredicate(format: "label MATCHES %@", "[0-9,]+ kcal")).firstMatch
@@ -72,25 +63,6 @@ final class FoodSearchUITests: XCTestCase {
                       "the search sheet must present its search field")
     }
 
-    /// Leaves the search sheet, back to the Log tab.
-    /// Build 42's failure hierarchy is decisive about how this
-    /// sheet dismisses on this OS: there is NO "Cancel" button
-    /// anywhere in the tree (zero occurrences in the build 41,
-    /// build 42 early, and build 42 failure hierarchies) and no
-    /// "Search foods" navigation bar either — the sheet's only
-    /// dismissal control is the 'close' button (the ✕ beside the
-    /// search field). The old helper only ever tried Cancel
-    /// buttons and fallbacks gated on that navigation bar, so
-    /// after a successful add it never dismissed the sheet at
-    /// all: build 42's activity log shows the Cancel poll running
-    /// the full 3 s timeout, the sheet absorbing the Nutrition
-    /// tab tap, and the after-total read finding no "N kcal"
-    /// text (line 232). So: tap 'close' first, keep a Cancel
-    /// attempt for states that offer one, drag down if the field
-    /// is still up, and finally assert the sheet is actually
-    /// gone — the callers' "Search foods" existence check passes
-    /// vacuously while the sheet is up, because the Log screen
-    /// sits in the tree underneath it.
     private func dismissSearch(_ app: XCUIApplication) {
         let field = app.searchFields.firstMatch
         func sheetGone(timeout: TimeInterval) -> Bool {
@@ -131,10 +103,6 @@ final class FoodSearchUITests: XCTestCase {
         }
     }
 
-    /// The day total, read until two consecutive reads agree.
-    /// A day shift or a just-saved entry updates the header
-    /// through the accessibility tree a beat after the tap, and
-    /// a single read can catch the stale value.
     private func settledTotalKcal(_ app: XCUIApplication) -> Int? {
         var last = nutritionTotalKcal(app)
         for _ in 0..<10 {
@@ -146,24 +114,6 @@ final class FoodSearchUITests: XCTestCase {
         return last
     }
 
-    /// Search "greek yogurt", take the first result, set the
-    /// amount to 150 g on the stepper, add it, and prove the entry
-    /// landed: it is listed in Nutrition under the result's name
-    /// with the calorie total the Add screen computed, and the
-    /// day's Nutrition total rose by that amount.
-    ///
-    /// Midnight: the save files the entry under the day on the
-    /// clock when Add is tapped (AddFoodView.save stamps
-    /// Date()), while the Nutrition tab displays the day it was
-    /// first opened — its `day` is @State and survives tab
-    /// switches. This test takes ~90 s (live search plus ~25
-    /// stepper taps), so a run that starts in the last ~90 s
-    /// before midnight saves onto the next day and then reads
-    /// the total of the day still on screen: build 50 started
-    /// 23:59:31 UTC, saved at 00:00:41, and read the previous
-    /// day's unchanged 1,590. Baselines for both days are read
-    /// up front, and the final read uses the baseline of the
-    /// day the save actually landed on.
     func testSearchAddAndSeeEntry() {
         let app = launchSeeded()
         XCTAssertTrue(app.tabBars.buttons["Nutrition"].waitForExistence(timeout: 10))
@@ -173,10 +123,6 @@ final class FoodSearchUITests: XCTestCase {
         app.tabBars.buttons["Nutrition"].tap()
         let before = settledTotalKcal(app)
         XCTAssertNotNil(before, "Nutrition must show a day total before searching")
-        // Baseline for the next day too: if the save lands
-        // there (midnight crossed mid-test), that is the total
-        // the entry must rise from — read live, so any entries
-        // already on that day are accounted for.
         let nextDayButton = app.buttons["Next day"]
         XCTAssertTrue(nextDayButton.waitForExistence(timeout: 5))
         nextDayButton.tap()
@@ -202,25 +148,11 @@ final class FoodSearchUITests: XCTestCase {
         first.tap()
         if !app.navigationBars["Add food"].waitForExistence(timeout: 5),
            first.isHittable {
-            // The first tap can be absorbed while the search
-            // keyboard is still up; the row is still on screen and
-            // the Add sheet never opened, so tap it once more.
             first.tap()
         }
         XCTAssertTrue(app.navigationBars["Add food"].waitForExistence(timeout: 5),
                       "tapping a result must open the Add screen")
 
-        // Add screen: drive the grams stepper to 150 g. The
-        // stepper moves in 5 g steps from the result's serving
-        // size; if that size is not a multiple of 5, 150 is not on
-        // the lattice and the nearest reachable amount is used —
-        // the calorie assertions below read the app's own computed
-        // total, so they stay exact either way.
-        // SwiftUI composes the stepper's accessibility label from
-        // its value text and the app's label — build 39's failure
-        // snapshot shows the element as '30 g, Amount in grams' —
-        // so an exact subscript match can never find it. Match on
-        // the label containing the control's name instead.
         let stepper = app.steppers.matching(
             NSPredicate(format: "label CONTAINS %@", "Amount in grams")).firstMatch
         XCTAssertTrue(stepper.waitForExistence(timeout: 10),
@@ -252,14 +184,6 @@ final class FoodSearchUITests: XCTestCase {
         }
         XCTAssertGreaterThan(entryKcal, 0)
 
-        // The meal picker defaults to Lunch on this screen. The
-        // Add button sits in the form's last section, below the
-        // Meal picker; build 40's failure hierarchy shows the
-        // form at 0% scroll ("2 pages") with the Meal row as the
-        // last materialized cell — a SwiftUI Form does not create
-        // the rows below the fold, so the button is not in the
-        // tree until the form is scrolled. Scroll it into the
-        // tree the same way PhotoLog scrolls to Save estimate.
         let addButton = app.buttons["Add to Lunch"]
         var addSwipes = 0
         while !addButton.exists && addSwipes < 8 {
@@ -272,18 +196,6 @@ final class FoodSearchUITests: XCTestCase {
         let crossedMidnight = !Calendar.current.isDate(Date(), inSameDayAs: launchDay)
         addButton.tap()
 
-        // Adding dismisses only the Add sheet; the search sheet is
-        // still up. Cancel out of it, back to the Log tab.
-        // Build 41: do NOT check for a "Search foods" navigation
-        // bar — the sheet has none in the accessibility tree on
-        // this OS (its failure hierarchy contains only the 'Log'
-        // bar underneath, while the sheet itself is fully back:
-        // results list and search field, Add sheet gone; the
-        // activity log shows the old check polling that bar for
-        // the full 5 s and never finding it, and the recording's
-        // final frames show the results list). Prove the return
-        // by the sheet's own elements instead: its search field
-        // and a result row.
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10),
                       "adding must return to the search sheet")
         XCTAssertTrue(app.buttons.matching(
@@ -306,9 +218,6 @@ final class FoodSearchUITests: XCTestCase {
         let after = settledTotalKcal(app)
         XCTAssertNotNil(after)
         if let baseline, let after {
-            // ±1: the header total is the rounded sum of every
-            // entry's exact calories, so a rounded entry value can
-            // move the rounded total by one less than itself.
             XCTAssertLessThanOrEqual(abs(after - (baseline + entryKcal)), 1,
                                      "the day total must rise by the added \(entryKcal) kcal (was \(baseline), now \(after))")
         }
@@ -326,9 +235,6 @@ final class FoodSearchUITests: XCTestCase {
                       "the entry must show the \(entryKcal) kcal the Add screen computed")
     }
 
-    /// A nonsense query returns no results from either provider:
-    /// the designed empty-result message appears, no result rows
-    /// exist, and the searching indicator does not hang.
     func testSearchNoResultsShowsEmptyState() {
         let app = launchSeeded()
         openSearch(app)

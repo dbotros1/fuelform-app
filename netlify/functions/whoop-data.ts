@@ -1,34 +1,13 @@
-// FuelForm mock WHOOP — deterministic dataset generator.
-//
-// Generates WHOOP Developer API v2 shaped records for a fictional demo
-// persona (30-year-old female) for ANY requested date range, on demand.
-// There is no database: every record is derived from a seeded PRNG whose
-// seed comes from the date string (plus a per-stream label), so the same
-// date range always produces byte-identical output across calls, cold
-// starts, and deploys.
-//
-// Timeline anchor: day 0 = 2026-09-03. Deliberate edge cases are keyed to
-// day indexes from that anchor — see netlify/MOCK-WHOOP.md for the table.
-//
-// Units mirror the real API: energy is always kilojoules, durations are
-// milliseconds where the field name says so, keys are snake_case.
 
 export const EPOCH_DATE = "2026-09-03";
 export const MOCK_USER_ID = 1234567;
 export const HOME_TIMEZONE_OFFSET = "-05:00";
 export const TRAVEL_TIMEZONE_OFFSET = "+01:00";
 
-// Access tokens issued for the special "mock-code-expired" code carry a
-// numeric part >= this base, so whoop-api.ts can recognize them as expired
-// server-side without a shared token store (each Netlify function runs in
-// its own process). See whoop-oauth.ts.
 export const EXPIRED_TOKEN_BASE = 900_000;
 
 const DAY_MS = 86_400_000;
 
-// ---------------------------------------------------------------------------
-// Record shapes (WHOOP Developer API v2)
-// ---------------------------------------------------------------------------
 
 export interface WhoopCycle {
   id: number;
@@ -142,9 +121,6 @@ export interface DayRecords {
   sleeps: WhoopSleep[];
 }
 
-// ---------------------------------------------------------------------------
-// Seeded PRNG (mulberry32) + date helpers
-// ---------------------------------------------------------------------------
 
 function hashSeed(text: string): number {
   // FNV-1a 32-bit.
@@ -224,9 +200,6 @@ function uuidFrom(rng: () => number): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-// ---------------------------------------------------------------------------
-// Day classification (edge cases)
-// ---------------------------------------------------------------------------
 
 function isGapDay(dayIndex: number): boolean {
   // Days 12–13: device NOT WORN — no records of any kind.
@@ -247,9 +220,6 @@ function sleepIdFor(dateStr: string): string {
   return uuidFrom(rngFor(dateStr, "sleep-id"));
 }
 
-// ---------------------------------------------------------------------------
-// Workout planning — 4–6 per week, rotating types
-// ---------------------------------------------------------------------------
 
 const WORKOUT_TYPES = ["Lifting", "Running", "HIIT", "Walking"] as const;
 type WorkoutType = (typeof WORKOUT_TYPES)[number];
@@ -271,10 +241,6 @@ function workoutPlanFor(dayIndex: number, dateStr: string): WorkoutPlan[] {
   if (isGapDay(dayIndex)) return [];
 
   if (dayIndex === 20) {
-    // EDGE CASE (day 20): a 07:00–07:45 local Running workout that
-    // duplicates a typical Apple Watch entry. Tests pair this record with
-    // a manual HealthKit-side twin to exercise dedupe. It is the ONLY
-    // workout this day so the pairing is unambiguous.
     return [{ type: "Running", startMinuteOfDay: 7 * 60, durationMin: 45 }];
   }
 
@@ -411,9 +377,6 @@ function buildWorkout(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Per-day generation
-// ---------------------------------------------------------------------------
 
 export function generateDay(dateStr: string): DayRecords {
   const dayIndex = dateToIndex(dateStr);
@@ -489,9 +452,6 @@ export function generateDay(dateStr: string): DayRecords {
   const awakeMs = Math.round(inBedMs * range(sleepRng, 0.03, 0.08));
   const noDataMs = 0;
   const asleepMs = inBedMs - awakeMs - noDataMs;
-  // Draw each stage inside its target band (light ≈45–55%, SWS ≈15–22%,
-  // REM ≈18–25% of asleep time), then normalize so the three stages sum
-  // exactly to the asleep time — stage totals always reconcile.
   const lightShare = range(sleepRng, 0.5, 0.55);
   const swsShare = range(sleepRng, 0.19, 0.22);
   const remShare = range(sleepRng, 0.22, 0.25);

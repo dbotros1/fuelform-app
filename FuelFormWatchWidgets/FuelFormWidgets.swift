@@ -1,12 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-/// FuelForm complications (watchOS widget extension).
-///
-/// Self-contained: values come only from the app group
-/// "group.com.fuelform.app", written by the watch app when the phone
-/// sends new nutrition totals. Keys: ff.caloriesLeft, ff.proteinLeft,
-/// ff.caloriesGoal, ff.proteinGoal.
 
 // MARK: - Shared
 
@@ -31,9 +25,6 @@ struct FuelFormEntry: TimelineEntry {
     let proteinLeft: Double
     let caloriesGoal: Double
     let proteinGoal: Double
-    /// False until the phone/watch has written real values at least
-    /// once. A fresh install (or a cleared account) must render
-    /// "no data", never a fake-looking "0 left".
     let hasData: Bool
 
     /// Gallery/preview only — WidgetKit shows this in the widget

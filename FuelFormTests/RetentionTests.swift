@@ -1,9 +1,6 @@
 import XCTest
 @testable import FuelForm
 
-/// Retention mechanics: logging streaks and reminder fire dates.
-/// Pure date math on a fixed UTC calendar — no device clock, no
-/// notification center.
 final class RetentionTests: XCTestCase {
 
     private var utc: Calendar {

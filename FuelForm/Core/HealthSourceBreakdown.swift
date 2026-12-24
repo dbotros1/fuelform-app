@@ -1,10 +1,6 @@
 import Foundation
 import HealthKit
 
-/// Measures how much of today's HealthKit energy came from WHOOP
-/// (WHOOP writes its own samples into Apple Health). The reconciliation
-/// engine subtracts these amounts from the Watch totals so WHOOP burn
-/// is never counted twice. Uses its own HKHealthStore instance.
 public enum HealthSourceBreakdown {
 
     public struct Result: Equatable {

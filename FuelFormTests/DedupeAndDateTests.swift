@@ -20,9 +20,6 @@ final class WorkoutDedupeTests: XCTestCase {
     }
 
     func testStartWithin60SecondsIsDuplicate() {
-        // D3 (Dec 3, 2026): the merge window is 60 s. True duplicates —
-        // the same workout arriving from two sources — land inside it,
-        // including the ~45 s clock drift of a Health re-measurement.
         XCTAssertTrue(WorkoutDedupe.isDuplicate(fingerprint(), fingerprint(startOffset: 59)))
         XCTAssertTrue(WorkoutDedupe.isDuplicate(fingerprint(), fingerprint(startOffset: 60)))
         XCTAssertTrue(WorkoutDedupe.isDuplicate(fingerprint(), fingerprint(startOffset: -45)))
@@ -43,11 +40,6 @@ final class WorkoutDedupeTests: XCTestCase {
     }
 
     func testBackToBackIntervalsNinetySecondsApartDoNotMerge() {
-        // A31/D3: two genuinely distinct interval efforts of the same
-        // kind, logged on purpose 90 s apart with durations inside the
-        // 25% band (300 s vs 320 s). The old 180 s window merged them
-        // and discarded one workout's calories; the 60 s window must
-        // keep both.
         let first = fingerprint(duration: 300)
         let second = fingerprint(startOffset: 90, duration: 320)
         XCTAssertFalse(WorkoutDedupe.isDuplicate(first, second))

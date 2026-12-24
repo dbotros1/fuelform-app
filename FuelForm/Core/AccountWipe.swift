@@ -1,13 +1,6 @@
 import Foundation
 import SwiftData
 
-/// The account-deletion wipe, extracted from DeleteAccountView so
-/// the full sequence is unit-testable: every SwiftData entity,
-/// the WHOOP connection (tokens plus server-side revoke), the
-/// preference keys, scheduled reminders,
-/// the widget snapshot, and shared caches/exports. The view keeps
-/// only its own concerns (confirmation gating, notifying the
-/// Watch, inserting the fresh profile) and calls this.
 enum AccountWipe {
     static func wipeAll(context: ModelContext, whoopAPI: WhoopAPI = WhoopAPI()) async {
         try? context.delete(model: FoodEntry.self)
@@ -23,9 +16,6 @@ enum AccountWipe {
         try? context.delete(model: WhoopDay.self)
         try? context.delete(model: UserProfile.self)
         try? context.save()
-        // Awaited, not fire-and-forget: the WHOOP tokens must
-        // actually be gone (and access revoked server-side) before
-        // the account is reported as deleted.
         await whoopAPI.disconnect()
         // Preference keys the app wrote outside SwiftData.
         let standard = UserDefaults.standard

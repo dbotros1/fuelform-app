@@ -1,16 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-/// FuelForm iPhone widgets: today's deficit on the Home Screen
-/// (small + medium) and the Lock Screen (circular, rectangular,
-/// inline).
-///
-/// Self-contained: values come only from the app-group snapshot the
-/// app writes after each Today refresh (see TodaySnapshot in the
-/// app): ff.deficitKcal, ff.eatenKcal, ff.burnedKcal, ff.targetKcal,
-/// ff.snapshotDayStart (epoch seconds). A snapshot whose day is not
-/// today is never presented as today's number — the widget falls
-/// back to the "open FuelForm" state instead.
 
 // MARK: - Shared
 
@@ -34,9 +24,6 @@ struct DeficitEntry: TimelineEntry {
     let targetKcal: Double
     /// False until the app has written a snapshot dated today.
     let hasData: Bool
-    /// True while the app's WHOOP source is the mock server: the
-    /// burned/deficit numbers can be demo data and every layout
-    /// labels them "Sample data" in plain sight.
     let isSampleData: Bool
 
     /// Gallery/preview only — never shown on a real Home Screen.
@@ -94,9 +81,6 @@ struct DeficitTimelineProvider: TimelineProvider {
 struct DeficitWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: DeficitEntry
-    /// The deficit readout is a display numeral; it keeps its
-    /// design size and scales with Dynamic Type relative to
-    /// largeTitle (A29, same pattern as the app target).
     @ScaledMetric(relativeTo: .largeTitle) private var deficitNumberSize: CGFloat = 40
 
     var body: some View {

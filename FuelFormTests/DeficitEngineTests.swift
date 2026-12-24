@@ -1,10 +1,6 @@
 import XCTest
 @testable import FuelForm
 
-/// Tests for the deficit engine: summaries, end-of-day projection, the
-/// tracker-vs-scale reality check, and balance-zone classification.
-/// All expected values are hand-computed; the arithmetic is shown in
-/// comments next to each case.
 final class DeficitEngineTests: XCTestCase {
 
     // MARK: - Date helper (Calendar-based; no 86400-second math)
@@ -34,18 +30,6 @@ final class DeficitEngineTests: XCTestCase {
     // MARK: - Summarize
 
     func testSummarizeSevenDayTable() {
-        // Hand-computed table (burned, eaten, net):
-        //   2500, 2000 →  500
-        //   2400, 2100 →  300
-        //   2600, 2300 →  300
-        //   2300, 2000 →  300
-        //   2500, 2500 →    0
-        //   2700, 2200 →  500
-        //   2400, 1900 →  500
-        // totalBurned = 17400; totalEaten = 15000; net = 2400.
-        // averageDailyNet = 2400 / 7 = 342.857…
-        // estimatedFatLossLb = 2400 / 3500 = 0.6857…
-        // estimatedWeightChangeKg = −2400 / 7700 = −0.3117… (negative = loss)
         let days = makeDays([(2500, 2000), (2400, 2100), (2600, 2300), (2300, 2000),
                              (2500, 2500), (2700, 2200), (2400, 1900)])
         let summary = DeficitEngine.summarize(days: days)
@@ -93,10 +77,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testProjectionCappedAtOneAndAHalfTimesTypicalBurn() {
-        // D5 (Dec 3, 2026): the A34 case. Fraction 0.02 clamps to the
-        // 0.05 floor, so the raw extrapolation is 1200 / 0.05 = 24000 —
-        // the absurd figure this test used to enshrine. The sanity cap
-        // now holds it to 1.5 × the typical daily burn: 1.5 × 2600 = 3900.
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
                                                            typicalFractionElapsedByNow: 0.02,
                                                            typicalDailyBurn: 2600),
@@ -108,11 +88,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testProjectionCapNeverDropsBelowBurnSoFar() {
-        // A genuinely huge day in progress: 5000 kcal already burned
-        // against a 2500 kcal typical day. The raw extrapolation is
-        // 5000 / 0.5 = 10000 and the plain cap would be 3750 — below
-        // what is already recorded. The projection floors at the burn
-        // so far: 5000.
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 5000,
                                                            typicalFractionElapsedByNow: 0.5,
                                                            typicalDailyBurn: 2500),
@@ -120,10 +95,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testProjectionWithoutTypicalBurnAnchorIsUncapped() {
-        // No history to anchor to (typicalDailyBurn <= 0): the raw
-        // extrapolation stands. The app never relies on this — it
-        // always passes an anchor — but the parameter contract is
-        // pinned here.
         XCTAssertEqual(DeficitEngine.projectedEndOfDayBurn(burnSoFar: 1200,
                                                            typicalFractionElapsedByNow: 0.02,
                                                            typicalDailyBurn: 0),
@@ -170,14 +141,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testRealityCheckDetectsOverestimatedBurn() {
-        // Hand math:
-        //   predictedDeficit = 7000 (see helper above).
-        //   smoothed change −0.45 kg → actualDeficit = 0.45 × 7700 = 3465.
-        //   divergence = 7000 − 3465 = 3535, which is > 25% of 7000 (1750) → fires.
-        //   scale = (35000 − 3535) / 35000 = 31465 / 35000 = 0.899.
-        //   overestimatePercent = (1 − 0.899) × 100 = 10.1 → rounds to 10.
-        //   adjusted target = 2000 − 3535 / 14 = 2000 − 252.5 = 1747.5
-        //                   → floored at 1200 (no-op) → nearest 10 → 1750.
         let result = DeficitEngine.realityCheck(days: fourteenDeficitDays(),
                                                 smoothedWeightChangeKg: -0.45,
                                                 currentCalorieTarget: 2000)
@@ -190,9 +153,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testRealityCheckSmallDivergenceReturnsNil() {
-        // Smoothed change −0.8 kg → actualDeficit = 0.8 × 7700 = 6160.
-        // divergence = 7000 − 6160 = 840, which is <= 25% of 7000 (1750)
-        // → trackers and scale agree well enough → nil.
         let result = DeficitEngine.realityCheck(days: fourteenDeficitDays(),
                                                 smoothedWeightChangeKg: -0.8,
                                                 currentCalorieTarget: 2000)
@@ -200,11 +160,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testRealityCheckWeightGainDuringDeficitFiresHarder() {
-        // Scale went UP 0.2 kg during a tracked deficit:
-        // actualDeficit = −0.2 × 7700 = −1540; divergence = 7000 + 1540 = 8540.
-        // scale = (35000 − 8540) / 35000 = 26460 / 35000 = 0.756.
-        // percent = (1 − 0.756) × 100 = 24.4 → 24.
-        // target = 2000 − 8540 / 14 = 2000 − 610 = 1390 (already a multiple of 10).
         let result = DeficitEngine.realityCheck(days: fourteenDeficitDays(),
                                                 smoothedWeightChangeKg: 0.2,
                                                 currentCalorieTarget: 2000)
@@ -226,11 +181,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testRealityCheckAdjustedTargetFloorsAt1200() {
-        // No weight change at all during a tracked 7000 kcal deficit:
-        //   actualDeficit = 0; divergence = 7000.
-        //   scale = (35000 − 7000) / 35000 = 0.8 → percent = 20.
-        //   raw target = 1300 − 7000 / 14 = 1300 − 500 = 800
-        //              → floored at 1200 → nearest 10 → 1200.
         let result = DeficitEngine.realityCheck(days: fourteenDeficitDays(),
                                                 smoothedWeightChangeKg: 0,
                                                 currentCalorieTarget: 1300)
@@ -243,13 +193,6 @@ final class DeficitEngineTests: XCTestCase {
     }
 
     func testRealityCheckScaleFactorClampsAtOneHalf() {
-        // Extreme divergence: tiny intake logging against huge tracked
-        // burn and a big weight GAIN.
-        //   14 days × (burned 6000, eaten 1000) → predicted = 70000,
-        //   totalBurn = 84000. Smoothed change +2 kg →
-        //   actualDeficit = −15400; divergence = 85400.
-        //   raw scale = (84000 − 85400) / 84000 < 0 → clamps to 0.5.
-        //   percent = 50. target = 2500 − 85400 / 14 = 2500 − 6100 < 0 → 1200.
         let days = makeDays(Array(repeating: (burned: 6000.0, eaten: 1000.0), count: 14))
         let result = DeficitEngine.realityCheck(days: days, smoothedWeightChangeKg: 2.0,
                                                 currentCalorieTarget: 2500)

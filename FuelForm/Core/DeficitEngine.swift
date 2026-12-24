@@ -1,13 +1,5 @@
 import Foundation
 
-// MARK: - Deficit / surplus math
-//
-// Everything here works off reconciled burn numbers (see
-// Reconciliation.swift) and logged intake. The engine is deliberately
-// plain arithmetic: sums, one projection, and one "reality check" that
-// compares what the trackers predicted against what the scale actually
-// did, so a systematically optimistic wearable cannot quietly stall a
-// cut for months.
 
 /// One day's energy balance. `net` is positive in a deficit.
 public struct DayEnergy: Equatable {
@@ -31,22 +23,10 @@ public struct DeficitSummary: Equatable {
     /// Cumulative deficit (+) or surplus (−), in kcal.
     public var netKcal: Double
     public var averageDailyNet: Double
-    /// −(capped net) / 7700, so a deficit yields a NEGATIVE change (a
-    /// loss). 7700 kcal ≈ 1 kg of body mass — an approximation, used
-    /// for direction and rough magnitude only. The net feeding this
-    /// estimate is sanity-capped per day (see
-    /// DeficitEngine.maxPlausibleDailyNetKcal).
     public var estimatedWeightChangeKg: Double
-    /// (capped net) / 3500 (positive when in deficit). 3500 kcal ≈
-    /// 1 lb of fat is the classic rule of thumb; the UI labels this
-    /// an estimate. Same per-day sanity cap as
-    /// estimatedWeightChangeKg.
     public var estimatedFatLossLb: Double
 }
 
-/// The result of comparing tracked deficit against measured weight
-/// change. Produced only when the trackers look meaningfully optimistic
-/// during a sustained deficit (see `realityCheck`).
 public struct RealityCheck: Equatable {
     /// Multiply tracked burn by this to match reality (e.g. 0.88).
     public var trackedBurnScaleFactor: Double
@@ -58,30 +38,12 @@ public struct RealityCheck: Equatable {
     public var message: String
 }
 
-/// Balance zones for coloring a day or period. The names describe the
-/// ENERGY BALANCE itself, not goal progress: `.deficit` always means
-/// burned noticeably more than eaten, `.surplus` the reverse — even for
-/// a gain goal, where a surplus is the aim. Keeping one meaning per
-/// name lets the same colors be reused on every screen.
 public enum DeficitZone: String, Equatable { case deficit, maintenance, surplus }
 
 public enum DeficitEngine {
 
-    /// Per-day sanity cap for the derived body-mass estimates: one
-    /// day can contribute at most this much net (in either direction)
-    /// to a fat/weight-change estimate. 2,000 kcal of net in a day is
-    /// already an extreme outlier; anything beyond it is a data
-    /// problem, not physiology.
     public static let maxPlausibleDailyNetKcal: Double = 2000
 
-    /// Straightforward sums over the given days. Empty input yields an
-    /// all-zero summary (no division by zero, no NaN).
-    ///
-    /// netKcal and averageDailyNet always report the true sums. The
-    /// derived estimates (estimatedFatLossLb, estimatedWeightChangeKg)
-    /// are computed from the net clamped to ±days ×
-    /// maxPlausibleDailyNetKcal, so a short or partial period can
-    /// never extrapolate to a physiologically impossible fat change.
     public static func summarize(days: [DayEnergy]) -> DeficitSummary {
         let totalBurned = days.reduce(0) { $0 + $1.burned }
         let totalEaten = days.reduce(0) { $0 + $1.eaten }
@@ -99,34 +61,11 @@ public enum DeficitEngine {
             estimatedFatLossLb: estimateNet / 3500)
     }
 
-    /// The body-fat equivalent of an energy balance, at the
-    /// standard 3,500 kcal per pound of body fat. Sign follows the
-    /// balance: a positive net (deficit) returns positive fat lost,
-    /// a negative net (surplus) returns negative values — callers
-    /// take the absolute value and word the direction themselves.
-    /// Grams are the same quantity at 453.592 g per pound, so the
-    /// two units can never disagree.
     public static func fatEquivalent(netKcal: Double) -> (pounds: Double, grams: Double) {
         let pounds = netKcal / 3500
         return (pounds, pounds * 453.592)
     }
 
-    /// Projects the full-day burn from the burn so far, given the
-    /// fraction of the day's typical burn that has usually elapsed by
-    /// now (from the user's history). The fraction is clamped to
-    /// 0.05...1 to prevent divide-by-near-zero explosions; a zero
-    /// burn so far projects zero.
-    ///
-    /// The raw extrapolation is then sanity-capped (D5, Dec 3, 2026;
-    /// audit A34): at most 1.5× the user's typical daily burn, so an
-    /// early-morning check can never project an absurd total (the
-    /// fraction floor alone allowed 24,000 kcal from 1,200 kcal by
-    /// 5 AM). The cap never drops the projection below the burn
-    /// already recorded — a genuinely huge day in progress projects
-    /// at least itself. A non-positive or non-finite
-    /// `typicalDailyBurn` means "no history to anchor to" and leaves
-    /// the projection uncapped; the app always passes an anchor
-    /// (trailing WHOOP average, TDEE estimate before any history).
     public static func projectedEndOfDayBurn(burnSoFar: Double,
                                              typicalFractionElapsedByNow: Double,
                                              typicalDailyBurn: Double) -> Double {
@@ -139,20 +78,6 @@ public enum DeficitEngine {
         return min(raw, cap)
     }
 
-    /// Compares the tracked deficit with the deficit implied by the
-    /// (smoothed) scale trend. Returns nil unless there is something
-    /// worth correcting:
-    ///  - fewer than 14 days of data — too noisy to judge;
-    ///  - no tracked deficit (predictedDeficit <= 0) — the correction
-    ///    only addresses overestimated burn DURING a deficit;
-    ///  - the gap between predicted and actual is at most 25% of the
-    ///    predicted deficit — trackers and scale agree well enough.
-    ///
-    /// When it does fire, the whole divergence is attributed to burn
-    /// overestimation (intake logging is the user's own record; burn is
-    /// the device estimate), giving a scale factor for tracked burn and
-    /// a calorie target lowered by the average daily divergence,
-    /// floored at 1200 kcal and rounded to the nearest 10.
     public static func realityCheck(days: [DayEnergy], smoothedWeightChangeKg: Double,
                                     currentCalorieTarget: Double) -> RealityCheck? {
         guard days.count >= 14 else { return nil }
@@ -180,11 +105,6 @@ public enum DeficitEngine {
                             message: message)
     }
 
-    /// Classifies a net balance for display. Thresholds: ±100 kcal for
-    /// lose / recomp / gain, ±150 kcal for maintain (a wider "close
-    /// enough" band, since maintenance is the goal itself there).
-    /// Gain intentionally uses the same balance semantics as lose —
-    /// see the note on `DeficitZone`.
     public static func deficitColor(net: Double, goal: GoalType) -> DeficitZone {
         let threshold: Double = goal == .maintain ? 150 : 100
         if net > threshold { return .deficit }

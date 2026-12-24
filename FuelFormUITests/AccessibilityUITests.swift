@@ -1,9 +1,5 @@
 import XCTest
 
-/// Accessibility pass (day-one readiness): at the largest Dynamic
-/// Type the primary action on every main screen must exist and be
-/// hittable, and no button on any main screen may have an empty
-/// accessibility label (a VoiceOver user hears nothing for those).
 final class AccessibilityUITests: XCTestCase {
 
     override func setUpWithError() throws {

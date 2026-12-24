@@ -38,17 +38,6 @@ public struct ImportedWorkout: Equatable {
     }
 }
 
-/// Bookkeeping for the HealthKit samples this app writes (A35).
-///
-/// HealthKit only lets an app delete samples it created, and only
-/// by UUID. Workout UUIDs also live on the WorkoutSession, but food,
-/// water, and weight samples have no model object to hang an ID on,
-/// so every successful write registers its sample UUIDs here.
-/// Account deletion removes exactly these samples from Apple
-/// Health — nothing FuelForm did not write, and nothing written by
-/// the Watch app (a different HealthKit source). Entries are
-/// removed from the registry only after HealthKit confirms the
-/// deletion, so a failed attempt can be retried by deleting again.
 public enum HealthWriteRegistry {
     /// UserDefaults key holding one "typeIdentifier|uuid" string
     /// per written sample.
@@ -363,12 +352,6 @@ public final class HealthKitManager: ObservableObject {
 
     // MARK: - Deletion of own writes (A35)
 
-    /// Deletes the HealthKit workouts with the given UUID strings.
-    /// Used at account deletion for workouts logged on this phone:
-    /// their UUIDs live on the WorkoutSession (externalID), including
-    /// workouts written before the write registry existed. HealthKit
-    /// refuses to delete samples written by other apps, so passing
-    /// an imported workout's UUID is a no-op, never a data loss.
     public func deleteWorkouts(uuidStrings: [String]) async {
         guard isAvailable else { return }
         let uuids = Set(uuidStrings.compactMap { UUID(uuidString: $0) })
@@ -378,10 +361,6 @@ public final class HealthKitManager: ObservableObject {
         }
     }
 
-    /// Deletes every HealthKit sample in the write registry — the
-    /// food, water, weight, and workout samples this app wrote and
-    /// recorded. Registry entries are dropped only for types whose
-    /// deletion HealthKit confirmed.
     public func deleteOwnHealthData() async {
         guard isAvailable else { return }
         let entries = HealthWriteRegistry.entries()

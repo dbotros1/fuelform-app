@@ -25,12 +25,6 @@ public final class ExerciseDatabase {
         if let g = muscleGroup {
             results = results.filter { $0.muscleGroup == g }
         }
-        // Word-by-word matching: every word the user typed must
-        // appear somewhere in the exercise name, in any order.
-        // A single substring match missed obvious hits — "incline
-        // bench" found only the Smith Machine entry, never
-        // "Incline Barbell Bench Press", because the words are
-        // not consecutive in that name.
         let tokens = query.lowercased().split(whereSeparator: { $0.isWhitespace })
         guard !tokens.isEmpty else { return results }
         return results.filter { info in

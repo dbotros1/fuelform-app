@@ -1,13 +1,5 @@
 import XCTest
 
-/// Readiness gauntlet (UI level): the abuse a real first-week user
-/// applies without thinking — flicking between tabs as fast as
-/// the phone allows and spamming controls. The app must stay
-/// responsive and must never create data the user did not ask
-/// for. First-run personas live in the salvaged FirstRunUITests;
-/// largest-text and label
-/// sweeps in the salvaged AccessibilityUITests; this file covers
-/// the interaction-abuse cases those do not.
 final class ReadinessUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -21,9 +13,6 @@ final class ReadinessUITests: XCTestCase {
         return app
     }
 
-    /// Walks a fresh install through the 3-step onboarding
-    /// (Goal, Weight, Permissions) exactly as FirstRunUITests
-    /// does, ending on the tab bar.
     private func completeOnboarding(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
@@ -43,9 +32,6 @@ final class ReadinessUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
     }
 
-    /// Rapid tab switching: two fast laps through all five tabs,
-    /// then verify each tab's anchor content actually rendered —
-    /// a blank or stuck tab is a failure, not a pass.
     func testRapidTabSwitchingNeverBlanks() {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
@@ -75,10 +61,6 @@ final class ReadinessUITests: XCTestCase {
         XCTAssertTrue(healthRow.exists, "Profile must render after rapid switching")
     }
 
-    /// Smallest Dynamic Type: the mirror of the largest-text
-    /// tests — at the smallest size Today's primary action must
-    /// still render and be hittable (tiny text must not collapse
-    /// the layout into overlap).
     func testSmallestDynamicTypeTodayRenders() {
         let app = launch(["-seedHistory",
                           "-UIPreferredContentSizeCategoryName",

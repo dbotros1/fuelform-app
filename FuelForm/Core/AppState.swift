@@ -110,9 +110,6 @@ public final class AppState: ObservableObject {
 
     // MARK: - HealthKit import
 
-    /// Imports recent workouts from Apple Health that are not already in
-    /// the local store (matched by HealthKit UUID first, then by the
-    /// time/type fingerprint so Watch and manual logs never duplicate).
     public func importHealthWorkouts() async {
         guard let context = modelContext else { return }
         let imported = await health.recentWorkouts(limit: 50)

@@ -41,9 +41,6 @@ public enum FoodAPIError: Error {
 
 public enum FoodAPI {
 
-    /// USDA FoodData Central API key.
-    /// "DEMO_KEY" is rate-limited and shared — Danny will replace it with a
-    /// free personal key from https://fdc.nal.usda.gov/api-key-signup.html
     public static let usdaAPIKey = "DEMO_KEY"
 
     private static let usdaSearchEndpoint = "https://api.nal.usda.gov/fdc/v1/foods/search"
@@ -54,24 +51,6 @@ public enum FoodAPI {
 
     // MARK: Search
 
-    /// Searches USDA FoodData Central and Open Food Facts concurrently.
-    /// USDA results come first; duplicates (same lowercase name + brand) are dropped.
-    /// If one source fails, results from the other are still returned.
-    /// Throws only when both sources fail.
-    ///
-    /// Round 11 (build 46 evidence): a both-sources-failed round is
-    /// retried up to 3 attempts total (2 s, then 4 s between rounds)
-    /// before throwing. Build 46's FoodSearchUITests both ended on
-    /// the "Search failed" error text — both providers had thrown on
-    /// the single attempt: Open Food Facts now intermittently answers
-    /// search with an HTTP 503 account-wall page instead of JSON
-    /// (proven live: roughly half of identical requests), and USDA's
-    /// shared DEMO_KEY is per-IP rate-limited, so a shared CI egress
-    /// IP can be throttled at the same moment. One unlucky round made
-    /// search look dead; a successful round — including a genuinely
-    /// empty one — still returns immediately, one source down still
-    /// returns the other's results, and persistently-down sources
-    /// still throw after the last attempt.
     public static func search(query: String) async throws -> [FoodSearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
@@ -121,9 +100,6 @@ public enum FoodAPI {
 
     // MARK: Barcode lookup
 
-    /// Looks up a barcode on Open Food Facts first.
-    /// Falls back to a USDA search by GTIN/UPC when OFF has no usable product.
-    /// Throws `.notFound` when neither source knows the code.
     public static func lookupBarcode(_ code: String) async throws -> FoodSearchResult {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw FoodAPIError.notFound }
@@ -220,9 +196,6 @@ public enum FoodAPI {
         )
     }
 
-    /// Serving weight in grams. "g" and "ml" are used directly (ml treated as
-    /// grams); "oz" is converted; any other unit falls back to the raw numeric
-    /// serving size so per-serving label values can still be scaled.
     private static func usdaServingGrams(_ food: USDAFood) -> Double? {
         guard let size = food.servingSize, size > 0 else { return nil }
         switch (food.servingSizeUnit ?? "").lowercased() {
@@ -387,10 +360,6 @@ public enum FoodAPI {
 
     // MARK: - Networking
 
-    /// Test seam: unit tests substitute a session backed by a mock
-    /// protocol to prove lookup-failure behavior (both providers
-    /// down throws; one down still returns the other's results).
-    /// Production always uses .shared.
     public static var session: URLSession = .shared
 
     private static func fetchJSON<T: Decodable>(url: URL) async throws -> T {

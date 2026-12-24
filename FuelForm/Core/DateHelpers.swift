@@ -1,8 +1,5 @@
 import Foundation
 
-/// Day-level date helpers built entirely on `Calendar` arithmetic, so they
-/// stay correct across daylight-saving changes (a calendar day is not
-/// always 86400 seconds long).
 public enum DateHelpers {
 
     /// The start (midnight, local to the calendar) of the day containing `d`.
@@ -10,9 +7,6 @@ public enum DateHelpers {
         return calendar.startOfDay(for: d)
     }
 
-    /// The same wall-clock time `n` calendar days after `d` (negative values
-    /// move backwards). Across a DST transition the wall-clock time is kept,
-    /// so the absolute interval may be 23 or 25 hours instead of 24.
     public static func addDays(_ n: Int, to d: Date, calendar: Calendar = .current) -> Date {
         return calendar.date(byAdding: .day, value: n, to: d) ?? d
     }

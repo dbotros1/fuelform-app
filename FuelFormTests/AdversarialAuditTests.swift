@@ -159,16 +159,8 @@ final class AdversarialAuditTests: XCTestCase {
         }
     }
 
-    // MARK: - Corrupt WHOOP payloads: DECODER level
-    //
-    // WhoopAPITests covers a malformed record (lossy skip) and absurd
-    // kilojoules decoding as-is. It does NOT cover HRV 0, the mock's
-    // actual -450 kJ corrupt day, or end-before-start workouts.
 
     func testDecoderPreservesHRVZeroForDownstreamFiltering() throws {
-        // HRV 0 must survive decoding (the filter lives downstream in
-        // AppState.syncWhoop, which is private and ModelContext-bound,
-        // so it has no pure seam — this test pins the decoder half).
         let page = try WhoopJSON.makeDecoder().decode(
             WhoopPage<WhoopRecovery>.self,
             from: Data(AuditFixtures.corruptRecoveryPage.utf8))
@@ -181,11 +173,6 @@ final class AdversarialAuditTests: XCTestCase {
             WhoopPage<WhoopCycle>.self,
             from: Data(AuditFixtures.corruptCyclePage.utf8))
         XCTAssertEqual(page.records[0].score?.kilojoules ?? 0, -450, accuracy: 0.001)
-        // FIXED during the adversarial audit: the raw corrupt value
-        // still decodes (above), but WhoopCycle.kcal now applies the
-        // same (0, 40000] sanity rule as WhoopDay.kcal, so a corrupt
-        // day yields NO kcal at the bundle level instead of a
-        // negative burn figure.
         XCTAssertNil(page.records[0].kcal)
     }
 
@@ -201,11 +188,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertEqual(workout.end.timeIntervalSince(workout.start), -3600, accuracy: 0.001)
     }
 
-    // MARK: - Corrupt WHOOP payloads: ENGINE level
-    //
-    // The launch report claims "corrupt values can never enter the
-    // math". The guards live in WhoopDay.kcal and Reconciliation.clean;
-    // neither had a single test before this file.
 
     func testWhoopDayKcalRejectsCorruptKilojoules() {
         func kcal(forKJ kj: Double?) -> Double? {
@@ -246,15 +228,6 @@ final class AdversarialAuditTests: XCTestCase {
         }
     }
 
-    // MARK: - Duplicate flood + watch dual-path delivery
-    //
-    // Existing dedupe tests are strictly pairwise. The phone receives
-    // every watch workout TWICE by design (sendMessage +
-    // transferUserInfo, WatchConnectivityManager.sendToPhone) and both
-    // callbacks funnel into the private AppState.ingestWatchWorkout,
-    // whose only guard is WorkoutDedupe.isDuplicate over fingerprints
-    // built exactly as below. These tests pin that predicate at flood
-    // scale and for the dual-delivery fingerprint pair.
 
     private let floodBase = Date(timeIntervalSince1970: 1_700_000_000)
 
@@ -304,9 +277,6 @@ final class AdversarialAuditTests: XCTestCase {
             kind: "running", source: "watch")
         XCTAssertTrue(WorkoutDedupe.isDuplicate(viaMessage, viaUserInfo))
 
-        // Second delivery re-measured by Health with small clock drift
-        // (start +45 s, duration -30 s) and the title-derived kind the
-        // Health-import path uses: still one workout, not two.
         let viaHealth = WorkoutFingerprint(
             start: start.addingTimeInterval(45),
             durationSec: 2670,
@@ -315,11 +285,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertEqual(AppState.kind(forTitle: "Running"), "running")
     }
 
-    // MARK: - WHOOP token revocation (mid-sync and at refresh)
-    //
-    // Existing coverage: one 401 -> refresh -> success. Nothing covers
-    // the refresh itself being rejected (revoked grant) or a second
-    // 401 after a successful refresh.
 
     func testRevokedRefreshTokenFailsBeforeAnyDataRequest() async {
         // Expired access token forces refreshIfNeeded first; the token
@@ -345,11 +310,6 @@ final class AdversarialAuditTests: XCTestCase {
     }
 
     func testRevokedRefreshClearsStoredTokens() async {
-        // FIXED during the adversarial audit: when the token endpoint
-        // rejects the refresh (revoked grant), doRefresh clears the
-        // stored pair instead of leaving dead tokens behind that
-        // every later sync would retry. After the failure the API
-        // must report "not connected".
         await seedTokens(expiry: Date().addingTimeInterval(-3600))
         MockURLProtocol.handler = { request in
             MockURLProtocol.response(request, status: 401, json: "{}")
@@ -368,9 +328,6 @@ final class AdversarialAuditTests: XCTestCase {
     }
 
     func testSecond401AfterRefreshThrowsMidSync() async {
-        // Fresh token, data request 401s, refresh succeeds, the retry
-        // 401s again (access revoked server-side mid-sync): exactly one
-        // refresh and exactly two data attempts, then .http(401).
         await seedTokens()
         MockURLProtocol.handler = { request in
             let path = request.url?.path ?? ""
@@ -398,12 +355,6 @@ final class AdversarialAuditTests: XCTestCase {
         await tokenStore.clear()
     }
 
-    // MARK: - WHOOP 429 handling
-    //
-    // Existing coverage: persistent 429 exhausts backoff and throws.
-    // Missing: recovery after a single 429, and any Retry-After use.
-    // WhoopAPI.authorizedGET never reads the Retry-After header — it
-    // always sleeps its fixed 1s/2s/4s ladder.
 
     func testRateLimitRecoversAfterSingle429() async throws {
         await seedTokens()
@@ -428,11 +379,6 @@ final class AdversarialAuditTests: XCTestCase {
     }
 
     func testRetryAfterHeaderIsHonored() async throws {
-        // FIXED during the adversarial audit: authorizedGET now reads
-        // the Retry-After header (capped at 30 s) instead of always
-        // sleeping its fixed ladder. The server asks for an immediate
-        // retry (Retry-After: 0), so the whole fetch must finish in
-        // well under the old 1 s first ladder step.
         await seedTokens()
         MockURLProtocol.handler = { request in
             let path = request.url?.path ?? ""
@@ -460,12 +406,6 @@ final class AdversarialAuditTests: XCTestCase {
         await tokenStore.clear()
     }
 
-    // MARK: - Account deletion removes WHOOP tokens
-    //
-    // DeleteAccountView.deleteAll is a private View method (no seam),
-    // but its token half is exactly WhoopAPI.disconnect(): best-effort
-    // server revocation, then guaranteed local clearing. That contract
-    // had no test. The SwiftData half of deleteAll remains untested.
 
     func testDisconnectClearsTokensEvenWhenRevocationFails() async {
         await seedTokens()
@@ -503,10 +443,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertNil(access)
     }
 
-    // MARK: - Day bucketing: midnight rollover + timezone travel
-    //
-    // WhoopAPI takes an injected Calendar — the bucketing seam. The
-    // existing suite only ever injects UTC and only queries midday.
 
     func testFetchDayBucketsCycleBeforeMidnightToItsOwnDay() async throws {
         await seedTokens()
@@ -522,9 +458,6 @@ final class AdversarialAuditTests: XCTestCase {
     }
 
     func testFetchDayBucketingFollowsCalendarTimezone() async throws {
-        // Same instant, two calendars: 02:30 UTC is Sep 2 in New York
-        // and Sep 3 in Berlin. The bundle must land on each calendar's
-        // own day — travel must not shift a day onto the wrong date.
         await seedTokens()
         installHandler(cycleJSON: AuditFixtures.travelCyclePage)
 
@@ -546,12 +479,6 @@ final class AdversarialAuditTests: XCTestCase {
         await tokenStore.clear()
     }
 
-    // MARK: - DST in deficit summaries
-    //
-    // DateHelpers DST is covered; DeficitEngine DST is not.
-    // DeficitEngine.summarize is date-agnostic arithmetic, so the
-    // risk is day COUNTING around DST: a 23-hour and a 25-hour day
-    // must each count as exactly one day in averages.
 
     func testSummarizeAcrossDSTTransitionsCountsCalendarDays() {
         var newYork = Calendar(identifier: .gregorian)
@@ -579,13 +506,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertEqual(fallSummary.averageDailyNet, -300, accuracy: 0.001)
     }
 
-    // MARK: - HealthKit denied AFTER some use (engine-level seam)
-    //
-    // The only persona test is the fresh -seedNoHealth UI test.
-    // HealthKitManager itself needs a device, so the testable claim
-    // is the engine's: a user whose Watch values drop to zero (access
-    // revoked after months of use) still gets a correct day from
-    // WHOOP + manual data — history is not required for today to work.
 
     func testBurnWorksOnWhoopAndManualWhenWatchValuesVanish() {
         let inputs = BurnInputs(whoopTotalKcal: 2500, whoopCoverageFraction: 1.0,
@@ -601,10 +521,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertEqual(watchMode.totalKcal, 350, accuracy: 0.001)
     }
 
-    // MARK: - Conservative mode never touches resting calories
-    //
-    // Covered for fractions 0.75/0.8 in ReconciliationTests. The
-    // hostile edges — fraction 0 and NaN — were not covered.
 
     func testConservativeZeroFractionZeroesActiveButNotResting() {
         let inputs = BurnInputs(watchActiveKcal: 800, watchRestingKcal: 1600)
@@ -623,11 +539,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertFalse(result.breakdown.contains { $0.label == "Conservative adjustment" })
     }
 
-    // MARK: - Adaptive adjustment clamps at extremes
-    //
-    // Covered for ordinary overshoots in NutritionMathTests. Extreme
-    // observed changes / intakes must still respect the ±150 cap and
-    // the 1200 floor.
 
     func testAdaptiveClampHoldsAtExtremeInputs() {
         let wild = NutritionMath.adaptiveAdjustment(
@@ -643,13 +554,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(zeroIntake.newTarget, 1200)
     }
 
-    // MARK: - Insights 14-day gate (13 hidden, 14 shown)
-    //
-    // DeficitEngine.realityCheck's 14-day gate is tested; the
-    // computeInsights gate in AppState+Energy had NO tests at all.
-    // Seam: an in-memory ModelContainer wired into AppState.shared.
-    // Only the protein insight can fire here (strain and
-    // sleepPerformance are left nil, disabling the other two paths).
 
     private func makeInsightsContainer() throws -> ModelContainer {
         let schema = Schema([
@@ -716,11 +620,6 @@ final class AdversarialAuditTests: XCTestCase {
                       "14 paired days must produce the protein insight, got \(insights.map(\.title))")
     }
 
-    // MARK: - CSV export content correctness
-    //
-    // CSVExport had NO tests in any file. These pin the header, the
-    // sort order, the escaping, and the rounding — content, not just
-    // "a string was produced".
 
     func testFoodCSVHeaderSortingEscapingAndRounding() {
         let later = FoodEntry()
@@ -807,13 +706,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertTrue(lines[2].contains(",81.5,0.18"), lines[2])
     }
 
-    // MARK: - Saved-meal re-log must not double-multiply servings
-    //
-    // The fixed bug (launch report #7): entry nutrients are already
-    // totals; SavedMealsView.saveMeal stores servings = 1 and
-    // logMeal re-applies `nutrients * servings`. The View methods are
-    // private, so these pin the model-level math both rely on:
-    // SavedMeal.totalNutrients and the `* servings` re-log expression.
 
     func testSavedMealTotalsDoNotDoubleMultiply() {
         // One logged entry: 2 servings were already folded into its
@@ -843,10 +735,6 @@ final class AdversarialAuditTests: XCTestCase {
         XCTAssertEqual(meal.totalNutrients.calories, 140, accuracy: 0.001)
     }
 
-    // MARK: - Parser absurd inputs
-    //
-    // FoodParser absurdity: a 10,000-char input must survive with
-    // finite numbers throughout (no clamp exists there at all).
 
     func testFoodParserSurvivesTenThousandCharacters() {
         let long = String(String(repeating: "rice, ", count: 1700).prefix(10000))
@@ -860,11 +748,6 @@ final class AdversarialAuditTests: XCTestCase {
     }
 
     func testFoodParserAbsurdQuantityIsClamped() {
-        // FIXED during the adversarial audit: FoodParser clamps the
-        // parsed quantity to a 999 ceiling, so "99999 eggs" logs at
-        // most 999 x the per-egg nutrients (999 x 70 kcal) instead of
-        // a seven-million-calorie entry. The confirm screen shows the
-        // clamped amount for editing.
         let items = FoodParser.parse("99999 eggs")
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items[0].quantity, 999, accuracy: 0.001)

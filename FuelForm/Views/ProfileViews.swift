@@ -4,11 +4,6 @@ import Charts
 import AuthenticationServices
 import PhotosUI
 
-/// Build-flavor gate for developer features. The WHOOP data-source
-/// toggle is visible only in DEBUG or TestFlight builds (sandbox
-/// receipt), and even then only after tapping the version row five
-/// times. App Store release builds can never show it, and their data
-/// source defaults to Live.
 enum DeveloperGate {
     static var isTestBuild: Bool {
         #if DEBUG
@@ -58,10 +53,6 @@ struct ProNavRow<Destination: View>: View {
         }
     }
 
-    /// Analytics source token for this row's feature. The taxonomy
-    /// has a fixed token vocabulary; features without their own
-    /// token count as Profile entry points, since the row lives in
-    /// Profile.
     private static func paywallSource(for feature: ProFeature) -> String {
         switch feature {
         case .whoop: return "whoop"
@@ -117,12 +108,6 @@ struct ProfileView: View {
                         ProNavRow(title: "WHOOP",
                                   systemImage: "waveform.path.ecg",
                                   feature: .whoop) { WhoopConnectView(profile: profile) }
-                        // The HealthKit re-request path: the
-                        // onboarding permission screen promises
-                        // "connect later in Settings", and this row
-                        // is that path inside the app — it presents
-                        // the same permission view (plain explanation
-                        // plus the request), never an error code.
                         Button {
                             showingHealthPermission = true
                         } label: {
@@ -394,16 +379,10 @@ struct GoalsEditorView: View {
                 }
                 if profile.goal != .maintain {
                     HStack {
-                        // The rate is stored in kg per week but
-                        // shown and typed in the user's own unit,
-                        // like every other weight in the app.
                         Text("Rate (\(profile.unit == .lb ? "lb" : "kg")/week)")
                         Spacer()
                         TextField("0.5", value: Binding(
                             get: {
-                                // Rounded to two decimals so a
-                                // pounds user sees 1.1, not the raw
-                                // conversion of the stored kg value.
                                 (WeightUnit.display(fromKg: abs(profile.rateKgPerWeek), unit: profile.unit) * 100).rounded() / 100
                             },
                             set: {
@@ -472,13 +451,6 @@ struct GoalsEditorView: View {
                 }
             }
         }
-        // Every control above binds straight to the profile, and
-        // nothing else in this view ever saved: an edit lived only
-        // in memory until some unrelated save happened to land, and
-        // on the CloudKit-backed store a sync pass could reconcile
-        // an unsaved edit away entirely — the same failure as the
-        // onboarding goal bug. Write-through: persist each change
-        // as it is made.
         .onChange(of: profile.age) { _, _ in try? context.save() }
         .onChange(of: profile.sexRaw) { _, _ in try? context.save() }
         .onChange(of: profile.heightCm) { _, _ in try? context.save() }
@@ -555,10 +527,6 @@ struct BurnSettingsView: View {
                 }
             }
         }
-        // Write-through saves, the same rule as GoalsEditorView:
-        // this view previously never saved at all, so a burn-source
-        // or conservative-mode change could be lost — or reconciled
-        // away by a store sync — before any later save landed.
         .onChange(of: profile.burnSourceModeRaw) { _, _ in try? context.save() }
         .onChange(of: profile.conservativeEnabled) { _, _ in try? context.save() }
         .onChange(of: profile.conservativePercent) { _, _ in try? context.save() }
@@ -917,12 +885,6 @@ struct WeeklyReportView: View {
     }
 }
 
-/// Reminder settings. All reminders are off by default, the times
-/// are the user's, and notification permission is requested only
-/// when a toggle is turned on — never at first launch. The daily
-/// and weekly settings live on the profile; the water and
-/// affirmation settings live in user defaults, with the same
-/// off-by-default rule.
 struct RemindersView: View {
     @Bindable var profile: UserProfile
     @Environment(\.modelContext) private var context
@@ -1225,20 +1187,11 @@ struct DeleteAccountView: View {
     }
 
     private func deleteAll() async {
-        // A35: remove what FuelForm wrote into Apple Health before
-        // the local wipe. Workouts logged on this phone (typed or
-        // manual) carry their HealthKit UUID on the session, which
-        // also covers workouts written before the write registry
-        // existed; the registry covers the food, water, and weight
-        // samples, which have no model object to hold an ID.
         let ownWorkoutIDs = sessions
             .filter { $0.source == "typed" || $0.source == "manual" }
             .compactMap(\.externalID)
         await appState.health.deleteWorkouts(uuidStrings: ownWorkoutIDs)
         await appState.health.deleteOwnHealthData()
-        // The wipe itself lives in AccountWipe so it is covered by
-        // unit tests; what stays here is view/AppState business:
-        // telling the Watch, and starting over with a fresh profile.
         await AccountWipe.wipeAll(context: context)
         // Clear the shared nutrition values and the Watch's copies.
         appState.phoneLink.sendAccountDeletedContext()
@@ -1252,9 +1205,6 @@ struct DeleteAccountView: View {
 }
 
 
-/// Crash and hang reports MetricKit delivered to the app, kept on
-/// the device (see CrashDiagnostics.swift). The count and a share
-/// option live here; nothing is sent anywhere automatically.
 struct DiagnosticsView: View {
     @State private var payloadURLs: [URL] = CrashLogStore.savedPayloadURLs()
 

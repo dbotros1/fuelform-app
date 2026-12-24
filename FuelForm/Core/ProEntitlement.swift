@@ -1,13 +1,5 @@
 import Foundation
 
-// FuelForm Pro entitlement logic — pure value types and decision
-// functions, deliberately free of StoreKit so every rule is unit
-// testable without a purchase sandbox. EntitlementManager feeds real
-// StoreKit data through these types; tests feed snapshots.
-//
-// One paid tier: FuelForm Pro. Free keeps food logging, workout
-// logging, Apple Health sync, and the basic Today screen. Pro unlocks
-// everything in ProFeature.
 
 // MARK: - Features
 
@@ -65,9 +57,6 @@ public enum EntitlementStatus: Equatable, Sendable {
     case free
     /// Inside the free introductory trial; expires on the date.
     case trial(expires: Date)
-    /// Paid and current. Expiry is nil for non-renewing or lifetime
-    /// style transactions, which these products never produce, but
-    /// the resolver stays honest if one appears.
     case subscribed(expires: Date?)
     /// Payment failed but Apple is holding the subscription open
     /// during the billing grace period. Access continues.
@@ -93,9 +82,6 @@ public struct TransactionSnapshot: Equatable, Sendable {
     public var productID: String
     public var expirationDate: Date?
     public var revocationDate: Date?
-    /// True when the transaction came from an introductory offer.
-    /// This app's only introductory offer is the 14-day free trial,
-    /// so introductory here means in-trial.
     public var isTrial: Bool
     public var isInGracePeriod: Bool
 
@@ -124,13 +110,6 @@ public enum EntitlementResolver {
     public static let yearlyProductID = "com.fuelformapp.app.pro.yearly"
     public static let proProductIDs: [String] = [monthlyProductID, yearlyProductID]
 
-    /// Maps transaction snapshots to one entitlement status.
-    /// An active transaction always wins over expired or revoked
-    /// ones (a user can hold an old revoked monthly and a current
-    /// yearly). Among active ones the longest-running wins, and
-    /// grace period outranks trial outranks plain subscribed,
-    /// because that is the order in which the user needs to hear
-    /// about them.
     public static func status(from snapshots: [TransactionSnapshot], now: Date) -> EntitlementStatus {
         let pro = snapshots.filter { proProductIDs.contains($0.productID) }
         guard !pro.isEmpty else { return .free }
@@ -172,9 +151,6 @@ public enum ProGate {
         calendar.startOfDay(for: date) >= freeHistoryCutoff(now: now, calendar: calendar)
     }
 
-    /// Whether the post-onboarding paywall should be shown: once per
-    /// install, only to someone who is not already Pro, and only at
-    /// the moment onboarding completes (the caller supplies that).
     public static func shouldShowPostOnboardingPaywall(
         isPro: Bool, alreadyShown: Bool
     ) -> Bool {
@@ -185,9 +161,6 @@ public enum ProGate {
 // MARK: - Paywall copy helpers
 
 public enum ProTerms {
-    /// The renewal line shown under the subscribe button. Plain,
-    /// complete, and identical in structure for both plans: what the
-    /// trial costs, what renewal costs, how to cancel.
     public static func renewalText(price: String, periodLabel: String, trialDays: Int?) -> String {
         let cancel = "Renews automatically until cancelled. Cancel anytime in Settings."
         if let trialDays, trialDays > 0 {

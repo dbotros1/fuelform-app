@@ -8,19 +8,6 @@ public struct AppUpdateInfo: Equatable, Identifiable {
     public var id: String { storeVersion }
 }
 
-/// Checks the App Store lookup for this bundle ID and reports when
-/// the store version is newer than the running build.
-///
-/// Deliberate no-ops (returns nil, shows nothing):
-/// - TestFlight and debug builds (sandbox receipt): beta users are
-///   on their own update channel, and prompting them to "update" to
-///   an older store build would be wrong.
-/// - Simulator and other receipt-less builds.
-/// - XCTest launches.
-/// - Offline or any lookup failure: a version check must never
-///   surface an error to the user.
-/// - The store version is not actually newer (string compare is
-///   numeric per component, so 1.10 > 1.9).
 public enum AppVersionChecker {
 
     public static let bundleID = "com.fuelformapp.app"
@@ -29,9 +16,6 @@ public enum AppVersionChecker {
     /// At most one prompt a week, however often the app launches.
     public static let minimumDaysBetweenPrompts = 7
 
-    /// True when this build did not come from the App Store
-    /// (TestFlight, debug, simulator, CI). Version prompts are
-    /// meaningless for all of them.
     public static var isStoreBuild: Bool {
         guard let receipt = Bundle.main.appStoreReceiptURL,
               receipt.lastPathComponent == "receipt" else { return false }
@@ -76,9 +60,6 @@ public enum AppVersionChecker {
         return false
     }
 
-    /// Whether enough time has passed since the last prompt. The
-    /// prompt date is recorded when a prompt is shown, not when the
-    /// check runs, so checks stay free to run on every launch.
     public static func shouldPrompt(now: Date = Date(),
                                     defaults: UserDefaults = .standard) -> Bool {
         guard let last = defaults.object(forKey: lastPromptKey) as? Date else { return true }
@@ -142,9 +123,6 @@ public struct UpdateAvailableView: View {
 }
 
 public extension View {
-    /// Attach to the root view: runs one lookup per appearance and
-    /// presents UpdateAvailableView at most once a week, only on
-    /// App Store builds. See AppVersionChecker for the no-op cases.
     func ffUpdateCheck() -> some View {
         modifier(UpdateCheckModifier())
     }

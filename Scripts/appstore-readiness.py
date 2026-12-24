@@ -425,12 +425,6 @@ def check_release_hygiene(root, pbxproj, code_blob, per_folder):
                              "#if DEBUG gated"
                              % (os.path.relpath(path, root), lineno))
 
-    # -- Fresh-install honesty tripwires. These guard the rules that
-    #    a fresh install starts EMPTY (Dec 3, 2026: build 1.0 (2)
-    #    showed a fictional Recovery 11% and a fabricated −24.1 lb
-    #    month). They are deliberately textual: if a future refactor
-    #    removes the rule, it must remove the marker too, and this
-    #    check then fails the upload until a human re-audits.
     energy = read(os.path.join(root, "FuelForm/Core/AppState+Energy.swift"))
     if "REAL-DATA RULE" not in energy:
         fail("fresh install: AppState+Energy.swift no longer carries "
@@ -463,11 +457,6 @@ def check_release_hygiene(root, pbxproj, code_blob, per_folder):
              "and read by the phone widgets so Home Screen numbers "
              "are labeled 'Sample data' in mock mode")
 
-    # -- Trial length: App Store Connect carries a 14-day free trial
-    #    on both Pro products. The paywall derives its trial text
-    #    from the StoreKit product (dynamic), but hardcoded strings
-    #    elsewhere once said 7 days in three places. Any recurrence
-    #    fails the upload.
     for dirpath, _dirs, files in os.walk(os.path.join(root, "FuelForm")):
         for name in files:
             if not (name.endswith(".swift") or name.endswith(".md")):

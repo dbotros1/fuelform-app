@@ -67,11 +67,6 @@ struct WatchWorkoutView: View {
                 .padding(.top, 4)
 
                 Button {
-                    // Close only leaves this screen. The workout
-                    // keeps running in LiveWorkoutManager (it owns
-                    // the HKWorkoutSession, not this view), and the
-                    // home screen's "Workout in progress" button
-                    // brings this screen back.
                     dismiss()
                 } label: {
                     Text("Close")

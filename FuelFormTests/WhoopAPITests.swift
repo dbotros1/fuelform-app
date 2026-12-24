@@ -1,19 +1,6 @@
 import XCTest
 @testable import FuelForm
 
-// MARK: - Mock URL protocol
-//
-// Stubs the network at the URLProtocol layer so WhoopAPI runs its
-// real request-building, decoding, retry and pagination code against
-// canned responses. Handlers are installed per test.
-//
-// Most stubbed traffic targets the MOCK data source endpoints
-// (https://fuelform-app.netlify.app/api/whoop/...) — the tests set
-// WhoopConfig.dataSource = .mock — which proves the mock server only
-// needs to mirror the live path shapes under its /api/whoop prefix.
-// The live-mode tests instead stub the Cloudflare relay endpoints
-// (WhoopConfig.relayBaseURL) and assert the relay request shape:
-// JSON, no client secret anywhere.
 
 final class MockURLProtocol: URLProtocol {
 
@@ -103,10 +90,6 @@ private func jsonBody(_ request: URLRequest) -> [String: String] {
     return dict
 }
 
-// MARK: - Fixtures
-//
-// One physiological day: 2026-09-03 (UTC). Cycle kilojoules 10460
-// → exactly 2500.0 kcal. Sleep stages sum to exactly 7.5 h asleep.
 
 private enum Fixtures {
 
@@ -502,10 +485,6 @@ final class WhoopAPITests: XCTestCase {
     }
 
     func testScoredCoverageOpenCycleFreezesAtLastUpdate() {
-        // The stale-cycle case: the cycle is still open and WHOOP
-        // last scored it 6 hours in. Twenty hours after the start,
-        // coverage reflects the 6 scored hours (0.25), not the 20
-        // hours of wall clock the old span-to-now formula reported.
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         let cycle = makeCycle(start: start, end: nil,
                               updatedAt: start.addingTimeInterval(6 * 3600))
@@ -631,12 +610,6 @@ final class WhoopAPITests: XCTestCase {
         await tokenStore.clear()
     }
 
-    // MARK: Live relay exchange / refresh
-    //
-    // Live mode no longer reads any in-app secret: token calls go to
-    // the Cloudflare relay as JSON with no client_id / client_secret
-    // fields at all — the relay adds both server-side. These tests
-    // pin that request shape and the error mapping.
 
     func testLiveExchangeGoesToRelayWithoutSecret() async throws {
         WhoopConfig.dataSource = .live
@@ -894,12 +867,6 @@ final class WhoopAPITests: XCTestCase {
     }
 }
 
-// MARK: - 90-day mock dataset generator
-//
-// Builds 90 days of plausible WHOOP data programmatically for tests
-// and previews. Fully deterministic: a seeded LCG drives every
-// pseudo-random value and the base date is fixed at 2026-09-03 —
-// no Date() / Double.random anywhere.
 
 public enum WhoopMockData {
 

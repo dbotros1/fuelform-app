@@ -92,21 +92,12 @@ public enum Affirmations {
         "You deserve the same patience you give others.",
     ]
 
-    /// The affirmation for a given day. The rotation is by day
-    /// number, so it is stable: the same day always shows the same
-    /// line, and refreshing the schedule never shuffles the order.
     public static func text(on date: Date, calendar: Calendar = .current) -> String {
         let day = calendar.ordinality(of: .day, in: .era, for: date) ?? 0
         return all[day % all.count]
     }
 }
 
-/// Owns the local notifications FuelForm can send: the daily
-/// logging reminder, the weekly report reminder, water reminders
-/// through the day, and a daily affirmation. All are off by default
-/// and exist only because the user turned them on in
-/// Profile → Reminders; authorization is requested at that moment,
-/// never at first launch.
 @MainActor
 public final class ReminderManager: ObservableObject {
     public static let shared = ReminderManager()
@@ -118,11 +109,6 @@ public final class ReminderManager: ObservableObject {
     /// Water reminders get one request per fire time; the interval
     /// settings can produce at most this many in a day.
     public static let maxWaterSlots = 16
-    /// A repeating trigger cannot change its text, so affirmations
-    /// are scheduled as one-shot requests this many days ahead and
-    /// topped up whenever the reminder settings are applied or
-    /// opened. Together with the water slots and the two repeating
-    /// reminders this stays under the system's pending limit.
     public static let affirmationDaysAhead = 30
 
     private static var waterIdentifiers: [String] {
@@ -184,9 +170,6 @@ public final class ReminderManager: ObservableObject {
                                          content: content, trigger: trigger))
     }
 
-    /// Water reminders through the waking hours the user picked:
-    /// one repeating request per fire time from
-    /// `ReminderSchedule.waterTimes`.
     public func applyWaterReminders(enabled: Bool, startHour: Int, startMinute: Int,
                                     endHour: Int, endMinute: Int, intervalHours: Int) {
         let center = UNUserNotificationCenter.current()
@@ -210,10 +193,6 @@ public final class ReminderManager: ObservableObject {
         }
     }
 
-    /// The daily affirmation: one notification a day at the user's
-    /// time, with the text rotating by day. Scheduled as one-shot
-    /// requests `affirmationDaysAhead` days out, because a repeating
-    /// trigger always shows the same text.
     public func applyAffirmationReminder(enabled: Bool, hour: Int, minute: Int) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: Self.affirmationIdentifiers)

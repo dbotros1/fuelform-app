@@ -19,9 +19,6 @@ final class WaterFlowUITests: XCTestCase {
         return app
     }
 
-    /// The fresh-install onboarding walk, copied from
-    /// ReadinessUITests: Goal → Weight (180 lb) → Permissions,
-    /// ending on the tab bar with an empty log.
     private func completeOnboarding(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
@@ -54,9 +51,6 @@ final class WaterFlowUITests: XCTestCase {
         XCTAssertTrue(el.exists, "Today must show '\(text)'", file: file, line: line)
     }
 
-    /// The water sheet's own readout: an "N ml" text that is not
-    /// Today's card behind the sheet (which reads "0 ml" until
-    /// the add lands). Nil when the sheet shows no amount yet.
     private func sheetReadoutMl(_ app: XCUIApplication) -> Int? {
         let texts = app.staticTexts.matching(
             NSPredicate(format: "label MATCHES %@", "[0-9]+ ml"))
@@ -86,25 +80,6 @@ final class WaterFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Water"].waitForExistence(timeout: 5),
                       "the water sheet must open")
 
-        // The slider spans 50–1000 ml in 50 ml steps, so 500 ml
-        // sits at (500 − 50) / 950 of its travel; the sheet's own
-        // readout confirms the amount before anything is saved.
-        //
-        // Build 38's screen recording shows why the old
-        // correct-by-the-full-remaining-distance loop diverged:
-        // the synthesized adjust drag overshoots by exactly one
-        // step (50 ml) in the direction of travel — the readout
-        // walked 250 → 550 → 400 → 600 around the target without
-        // ever landing on it, because each full-distance
-        // correction converted a one-step landing error into a
-        // two-step swing. So approach 500 from below aiming one
-        // step SHORT (450): the overshoot lands on 500. If an
-        // adjust ever lands exactly instead, the next attempt
-        // aims at 500 itself. Above the target, drop to a low
-        // anchor first and re-approach from below — a one-step
-        // drag down aimed short of 500 would barely move and
-        // prove nothing. Every landing is verified against the
-        // sheet's own readout before anything is saved.
         let slider = app.sliders["Water amount in milliliters"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5),
                       "the water sheet must offer its amount slider")

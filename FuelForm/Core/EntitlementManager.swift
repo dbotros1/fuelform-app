@@ -2,21 +2,6 @@ import Foundation
 import Combine
 import StoreKit
 
-// StoreKit 2 entitlement management for FuelForm Pro.
-//
-// EntitlementManager owns the live status, the loaded products, the
-// paywall presentation flag, and the purchase flow. All decisions run
-// through EntitlementResolver on TransactionSnapshots, so the rules
-// are unit-testable with a fake source and no sandbox.
-//
-// Data sources:
-// - Transaction.currentEntitlements for what is active now.
-// - Each Pro product's subscription status for states the
-//   entitlements stream no longer reports (grace period, expired,
-//   revoked), so the status can say "expired" instead of silently
-//   flipping to "free".
-// - Transaction.updates for renewals, refunds, and revocations that
-//   land while the app is running.
 
 /// Supplies entitlement snapshots and a stream of replacements.
 /// The live implementation reads StoreKit; tests inject a fake.
@@ -31,9 +16,6 @@ public struct StoreKitEntitlementSource: EntitlementSource {
     public init() {}
 
     public func currentSnapshots() async -> [TransactionSnapshot] {
-        // Subscription statuses first: they are the only place grace
-        // period, expired, and revoked states remain visible once a
-        // transaction leaves currentEntitlements.
         var byTransactionID: [UInt64: TransactionSnapshot] = [:]
         var graceProductIDs: Set<String> = []
 
@@ -164,14 +146,6 @@ public final class EntitlementManager: ObservableObject {
         applyStatus(from: snapshots)
     }
 
-    /// Applies a resolver status computed from StoreKit snapshots
-    /// and reports subscription lifecycle transitions to Analytics:
-    /// a trial starting from a resolved free/expired/revoked state,
-    /// a direct subscription starting the same way, and a trial
-    /// converting to paid. The initial resolution from `.unknown`
-    /// reports nothing — it is the app learning the state, not a
-    /// transition — and the persona-override paths assign `status`
-    /// directly, so test builds never reach here.
     private func applyStatus(from snapshots: [TransactionSnapshot]) {
         let newStatus = EntitlementResolver.status(from: snapshots, now: Date())
         if let plan = Self.planToken(from: snapshots) {
@@ -302,14 +276,6 @@ public final class EntitlementManager: ObservableObject {
 
     // MARK: Test persona seam
 
-    /// XCTest-only persona override, mirroring the model-container
-    /// seam in FuelFormApp: UI tests launch with -seedHistory and run
-    /// as Pro subscribers (they exercise Pro surfaces), unless they
-    /// pass -ffFreeTier to run as a free user. Production launches
-    /// contain neither the XCTest environment nor these arguments,
-    /// so production always resolves from real StoreKit state.
-    /// Only the shared instance applies this (unit tests inject fake
-    /// sources into their own instances and are never overridden).
     public static func testPersonaOverride() -> EntitlementStatus? {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-ffFreeTier") { return .free }

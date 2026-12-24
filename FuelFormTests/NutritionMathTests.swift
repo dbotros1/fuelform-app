@@ -36,10 +36,6 @@ final class NutritionMathTests: XCTestCase {
     // MARK: - Daily targets
 
     func testDailyTargetsLose() {
-        // Delta: 0.5 kg/week * 7700 / 7 = 550 kcal/day -> 2759 - 550 = 2209
-        // Protein: 2.2 * 80 = 176 g
-        // Fat: 25% of 2209 = 552.25 kcal / 9 = 61.36 g
-        // Carbs: (2209 - 176*4 - 552.25) / 4 = 952.75 / 4 = 238.1875 g
         let targets = NutritionMath.dailyTargets(tdee: 2759, goal: .lose, rateKgPerWeek: 0.5, weightKg: 80)
         XCTAssertEqual(targets.calories, 2209, accuracy: 0.01)
         XCTAssertEqual(targets.protein, 176, accuracy: 0.01)
@@ -70,10 +66,6 @@ final class NutritionMathTests: XCTestCase {
 
     // MARK: - Profile goal storage (Dec 5, 2026 tester report)
 
-    /// The onboarding goal step stores the choice as a raw string
-    /// on the profile; the computed goal must round-trip for every
-    /// option, so a stored "gain" can never silently read back as
-    /// the Maintain default.
     func testProfileGoalRoundTripsForEveryOption() {
         let profile = UserProfile()
         for goal in GoalType.allCases {
@@ -86,11 +78,6 @@ final class NutritionMathTests: XCTestCase {
         XCTAssertEqual(profile.goal, .maintain)
     }
 
-    /// The exact write-through the onboarding step performs per
-    /// option (goal plus signed rate), fed through
-    /// AppState.targets — the function Today and Profile actually
-    /// use. Gain must land above the Maintain target, Lose below
-    /// it, and Recomp on it with higher protein.
     @MainActor
     func testTargetsFollowTheStoredGoalForEveryOption() {
         let profile = UserProfile()   // male, 30, 178 cm, moderate
@@ -137,9 +124,6 @@ final class NutritionMathTests: XCTestCase {
     // MARK: - Adaptive adjustment
 
     func testAdaptiveLoseMovesTargetDownByAtMost150() {
-        // Estimated TDEE = 2400 - (-0.2 * 1100) = 2620.
-        // Desired for losing 0.5/week = 2620 - 550 = 2070.
-        // Change from 2500 is -430, clamped to -150 -> 2350.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2500, avgDailyIntake: 2400,
             observedWeightChangeKgPerWeek: -0.2, goal: .lose, rateKgPerWeek: 0.5, unit: .kg
@@ -150,9 +134,6 @@ final class NutritionMathTests: XCTestCase {
     }
 
     func testAdaptiveGainMovesTargetUpByAtMost150() {
-        // Estimated TDEE = 3000 - (0.1 * 1100) = 2890.
-        // Desired for gaining 0.25/week = 2890 + 275 = 3165.
-        // Change from 2800 is +365, clamped to +150 -> 2950.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2800, avgDailyIntake: 3000,
             observedWeightChangeKgPerWeek: 0.1, goal: .gain, rateKgPerWeek: 0.25, unit: .kg
@@ -162,9 +143,6 @@ final class NutritionMathTests: XCTestCase {
     }
 
     func testAdaptiveSignForWeightGainWhileLosing() {
-        // Gaining 0.3/week on 2400 kcal means TDEE is below intake:
-        // estimated TDEE = 2400 - 330 = 2070, so a lose target must drop.
-        // Desired = 2070 - 550 = 1520; change from 2000 is -480 -> clamp -150 -> 1850.
         let result = NutritionMath.adaptiveAdjustment(
             currentTarget: 2000, avgDailyIntake: 2400,
             observedWeightChangeKgPerWeek: 0.3, goal: .lose, rateKgPerWeek: 0.5, unit: .kg
@@ -271,9 +249,6 @@ final class NutritionMathTests: XCTestCase {
     }
 
     func testTenSampleDaysTotals() {
-        // Each day is breakfast, lunch, dinner. Expected totals were summed
-        // by hand from the rows, e.g. Day 1 calories: 500 + 600 + 700 = 1800,
-        // protein: 30 + 40 + 45 = 115, sodium: 400 + 500 + 600 = 1500.
         let days: [[NutrientSet]] = [
             [n(500, 30, 50, 20, 5, 10, 400, 250), n(600, 40, 60, 25, 6, 12, 500, 250), n(700, 45, 70, 30, 7, 14, 600, 500)],
             [n(450, 25, 55, 18, 4, 20, 300, 240), n(650, 42, 58, 28, 5, 8, 700, 240), n(800, 50, 80, 32, 8, 10, 800, 480)],
@@ -302,9 +277,6 @@ final class NutritionMathTests: XCTestCase {
         for (index, day) in days.enumerated() {
             XCTAssertEqual(sum(day), expectedDays[index], "Day \(index + 1) totals")
         }
-        // Grand total across all ten days, summed from the day totals above:
-        // calories 1800+1900+1820+1780+1810+1900+1830+1790+1815+1920 = 18365,
-        // protein 115+117+117+113+116+119+118+112+115+119 = 1161, etc.
         let grand = days.flatMap { $0 }.reduce(NutrientSet(), add)
         XCTAssertEqual(grand, n(18365, 1161, 1862, 765, 168, 354, 16625, 9800))
     }

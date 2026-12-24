@@ -1,24 +1,10 @@
 import Foundation
 import MetricKit
 
-/// Crash and hang diagnostics, Apple's way: MetricKit delivers
-/// MXDiagnosticPayloads (crashes, hangs, CPU exceptions) to the app
-/// on a later launch. FuelForm persists each payload as a JSON file
-/// in the app group container and counts them for the Profile
-/// Diagnostics row, where the user can share them out. No
-/// third-party SDK, no network: payloads never leave the device
-/// unless the user shares them.
-///
-/// MetricKit only delivers on real devices (the simulator never
-/// produces payloads), so on CI hardware the count simply stays 0 —
-/// the store, counting, and sharing paths are unit-tested directly.
 enum CrashLogStore {
     static let directoryName = "CrashDiagnostics"
     static let filePrefix = "diagnostic-"
 
-    /// Where payload files live: the app group container when it is
-    /// available, Application Support otherwise (unsigned simulator
-    /// builds may not resolve the group container).
     static func directory(fileManager: FileManager = .default) -> URL {
         let base = fileManager.containerURL(
             forSecurityApplicationGroupIdentifier: "group.com.fuelform.app")
@@ -58,9 +44,6 @@ enum CrashLogStore {
     }
 }
 
-/// The MXMetricManager subscriber. Registered once at app startup;
-/// deliveries arrive on a background queue, so the store is plain
-/// file I/O with no shared mutable state.
 final class CrashDiagnosticsSubscriber: NSObject, MXMetricManagerSubscriber {
     static let shared = CrashDiagnosticsSubscriber()
 

@@ -1,12 +1,5 @@
 import Foundation
 
-/// Parses free-text food logs ("2 eggs and toast", "1/2 cup rice",
-/// "200g chicken breast") into items with nutrient totals.
-///
-/// Nutrients come from a small built-in table of common foods with
-/// USDA-typical values per standard portion. Foods that are not in the
-/// table are returned with zero nutrients and confidence 0 — the parser
-/// never invents numbers for a food it does not know.
 public enum FoodParser {
 
     // MARK: - Public API
@@ -256,9 +249,6 @@ public enum FoodParser {
         let phrase = working.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !phrase.isEmpty else { return nil }
 
-        // Clamp absurd quantities ("99999 eggs") to a sane ceiling so
-        // a typo cannot create a seven-million-calorie log entry; the
-        // confirm screen still shows the clamped amount for editing.
         let quantityValue = min(quantity ?? 1, 999)
 
         guard let food = matchFood(phrase) else {
@@ -349,9 +339,6 @@ public enum FoodParser {
         return (value, unitText == "ml" ? "ml" : "g", range)
     }
 
-    /// Parses a quantity at the very start of the text: a mixed fraction
-    /// ("1 1/2"), a fraction ("1/2"), a number ("2", "1.5"), or a word
-    /// ("a", "an", "half", "two", "dozen").
     private static func leadingQuantity(in text: String) -> (value: Double, range: Range<String.Index>)? {
         let patterns: [(pattern: String, value: (NSTextCheckingResult, NSString) -> Double?)] = [
             ("^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)", { match, nsText in

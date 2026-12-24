@@ -1,25 +1,3 @@
-// FuelForm mock WHOOP — OAuth 2.0 endpoints.
-//
-// Mirrors the official WHOOP OAuth flow so the app can run its identical
-// live code path against the mock:
-//   GET  /api/whoop/oauth/oauth2/auth   (real: https://api.prod.whoop.com/oauth/oauth2/auth)
-//   POST /api/whoop/oauth/oauth2/token  (real: https://api.prod.whoop.com/oauth/oauth2/token)
-//
-// Demo credentials (see netlify/MOCK-WHOOP.md):
-//   client_id     fuelform-mock-client
-//   client_secret fuelform-mock-secret
-//   redirect_uri  fuelform://whoop-callback
-//   demo user     sara.demo@example.com
-//
-// The consent page issues codes of the form mock-code-<state>. Using
-// state=expired therefore yields the special code "mock-code-expired",
-// which exchanges successfully but issues an already-expired access token
-// (expires_in: 1) so clients are forced through the refresh path.
-//
-// Note on state: Netlify runs each function in its own process, so token
-// issuance counters and the code→scope map below are per-function-instance
-// conveniences only. The API function validates tokens structurally (see
-// whoop-api.ts), which keeps the mock working across cold starts.
 
 export const MOCK_CLIENT_ID = "fuelform-mock-client";
 export const MOCK_CLIENT_SECRET = "fuelform-mock-secret";
@@ -65,9 +43,6 @@ function issueTokenPair(scope: string, expired: boolean): Response {
   });
 }
 
-// ---------------------------------------------------------------------------
-// GET /oauth/oauth2/auth — mock consent page
-// ---------------------------------------------------------------------------
 
 function handleAuth(url: URL): Response {
   const params = url.searchParams;
@@ -132,9 +107,6 @@ function handleAuth(url: URL): Response {
   });
 }
 
-// ---------------------------------------------------------------------------
-// POST /oauth/oauth2/token — code exchange + refresh
-// ---------------------------------------------------------------------------
 
 async function handleToken(req: Request): Promise<Response> {
   const form = new URLSearchParams(await req.text());
@@ -194,9 +166,6 @@ async function handleToken(req: Request): Promise<Response> {
   return json({ error: "unsupported_grant_type" }, 400);
 }
 
-// ---------------------------------------------------------------------------
-// Entry point — route by path suffix
-// ---------------------------------------------------------------------------
 
 export default async (req: Request): Promise<Response> => {
   const url = new URL(req.url);

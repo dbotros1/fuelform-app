@@ -1,9 +1,5 @@
 import XCTest
 
-/// Core-flow UI tests. Personas are seeded via launch arguments:
-/// -seedHistory (90 days of data, onboarding complete) and the default
-/// empty store (brand-new user). Screenshots are attached for the
-/// launch report.
 final class FuelFormUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -78,12 +74,6 @@ final class FuelFormUITests: XCTestCase {
     func testProfileShowsWhoopAndBurnSettings() {
         let app = launch(["-seedHistory"])
         app.tabBars.buttons["Profile"].tap()
-        // The premium FuelForm Pro section sits above Calorie burn in
-        // Profile (for a Pro user it carries both the active-status
-        // row and Manage subscription), so the WHOOP row can start
-        // below the fold and is not in the accessibility hierarchy
-        // until the list scrolls. Scroll it into view first; the
-        // assertion itself is unchanged.
         var attempts = 0
         while !app.staticTexts["WHOOP"].exists && attempts < 8 {
             app.swipeUp()

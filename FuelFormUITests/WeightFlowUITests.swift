@@ -42,9 +42,6 @@ final class WeightFlowUITests: XCTestCase {
                       "the Log weight sheet must present its weight field")
     }
 
-    /// Save 179.5 lb from the Log tab: the sheet dismisses (the
-    /// save path is the only way out without the discard dialog),
-    /// and Trends renders the weight chart with its default range.
     func testSaveWeightUpdatesTrendsGraph() {
         let app = launchSeeded()
         openLogWeight(app)
@@ -78,23 +75,12 @@ final class WeightFlowUITests: XCTestCase {
                       "Trends must offer the 30d range")
         XCTAssertTrue(range30.isSelected,
                       "the 30d range is the Trends default and must start selected")
-        // The chart itself: 90 seeded days plus today's saved
-        // entry are more than the two points it needs to draw.
-        // NOTE: the chart exposes no text for individual points,
-        // so this proves the graph renders with the new entry in
-        // its data — the exact 179.5 value is not readable from
-        // this screen (no label carries it).
         let chart = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Smoothed weight trend")).firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 5),
                       "Trends must draw the smoothed weight chart")
     }
 
-    /// Invalid entry: 0 is outside the sheet's only rule
-    /// (0 < value < 1000), so saving must show the inline error,
-    /// keep the sheet open, and store nothing — leaving takes the
-    /// discard dialog, which is itself proof the failed save did
-    /// not dismiss or commit anything.
     func testLogWeightInvalidShowsError() {
         let app = launchSeeded()
         openLogWeight(app)
@@ -109,9 +95,6 @@ final class WeightFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save weight"].exists,
                       "the sheet must stay open after a failed save")
 
-        // Nothing was saved: the only way out is Cancel, and
-        // because the field still holds the rejected input, even
-        // that asks first.
         app.buttons["Cancel"].tap()
         let discard = app.buttons["Discard entry"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5),

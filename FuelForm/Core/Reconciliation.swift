@@ -1,23 +1,5 @@
 import Foundation
 
-// MARK: - Burn source reconciliation
-//
-// FuelForm can learn about the same calories from three places at once:
-// WHOOP's own cycle total, HealthKit (which itself contains samples that
-// WHOOP wrote into HealthKit), and manual workout logs. Counting any of
-// them twice inflates the burn, inflates the allowed intake, and quietly
-// erases a deficit — so this file is the single place where the three
-// streams are merged, and its prime directive is: never double-count.
-//
-// The rules, in order:
-//  1. HealthKit totals are netted first: the portion whose source is
-//     WHOOP is subtracted, because WHOOP's own numbers already cover it.
-//  2. Exactly one primary source (or one explicit blend) produces the
-//     resting + active split for the day.
-//  3. Manual workouts are added only to the extent they cannot already
-//     be inside the primary source (see the per-mode notes below).
-//  4. The optional conservative fraction discounts the ACTIVE portion
-//     only — resting burn is physiology, not a device estimate.
 
 /// Which device (or blend) is trusted for the day's burn.
 public enum BurnSourceMode: String, CaseIterable, Codable {
@@ -42,11 +24,6 @@ public struct BurnInputs: Equatable {
     public var watchActiveKcal: Double = 0
     /// HealthKit basal energy total across ALL sources (including WHOOP).
     public var watchRestingKcal: Double = 0
-    /// Portion of `watchActiveKcal` whose HealthKit source is WHOOP.
-    /// Always excluded from the Watch numbers — WHOOP's own total, when
-    /// used, already contains it, and when WHOOP is not used the samples
-    /// still describe the same activity the net Watch total should carry
-    /// only once via the non-WHOOP remainder.
     public var healthWhoopActiveKcal: Double = 0
     /// Portion of `watchRestingKcal` sourced from WHOOP.
     public var healthWhoopRestingKcal: Double = 0
@@ -112,14 +89,6 @@ public enum Reconciliation {
         return kj / 4.184
     }
 
-    /// Merges WHOOP, Watch/HealthKit and manual logs into one day's burn.
-    ///
-    /// - Parameter conservativeFraction: in (0, 1]; 1 means off. Values
-    ///   outside the range are clamped. When < 1 it discounts only the
-    ///   active portion (device active-energy estimates run high;
-    ///   resting burn does not), and the discount appears in the
-    ///   breakdown as a negative "Conservative adjustment" line so the
-    ///   lines still sum to the total.
     public static func dailyBurn(_ inputs: BurnInputs, mode: BurnSourceMode,
                                  conservativeFraction: Double) -> BurnResult {
         // Net Watch values first: WHOOP-sourced HealthKit samples are
@@ -153,15 +122,6 @@ public enum Reconciliation {
             }
         }
 
-        // WHOOP-total math, shared by .whoop mode and by Smart Blend's
-        // full-coverage branch. WHOOP reports one combined total, so the
-        // resting share is estimated from BMR and the rest is active.
-        //
-        // Manual workouts are added ONLY when coverage < 0.5: if WHOOP
-        // was unworn for more than half the day, a manually logged
-        // workout most likely happened while it was off and is not in
-        // WHOOP's total either. At coverage >= 0.5 the workout was
-        // probably captured by WHOOP, so adding it would double-count.
         func useWhoopTotal(_ total: Double, label: String) {
             let includeManual = coverage < 0.5
             let combined = total + (includeManual ? manual : 0)
@@ -197,10 +157,6 @@ public enum Reconciliation {
                 // Watch numbers describe the same day and are ignored.
                 useWhoopTotal(total, label: "Smart Blend · WHOOP")
             } else if let total = whoopTotal, coverage > 0 {
-                // Partial day: WHOOP covers the worn share; the Watch
-                // (already netted of WHOOP samples) and the unmatched
-                // manual logs fill only the unworn gap, scaled by
-                // (1 − coverage) so the worn hours are never paid twice.
                 let gap = 1 - coverage
                 let watchGap = (netActive + netResting) * gap
                 let manualGap = manual * gap
@@ -218,9 +174,6 @@ public enum Reconciliation {
                     breakdown.append(BurnBreakdownLine(label: "Manual workouts (gap share)", kcal: manualGap))
                 }
             } else {
-                // WHOOP absent — or reporting zero coverage, in which
-                // case its total is disregarded entirely so a stale
-                // total can never stack on top of a full Watch day.
                 useWatchMath("Smart Blend · Apple Watch")
             }
         }

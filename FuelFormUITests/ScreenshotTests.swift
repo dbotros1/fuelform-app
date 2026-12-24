@@ -1,21 +1,5 @@
 import XCTest
 
-/// App Store screenshot captures. These tests exist to produce the
-/// listing images, in the order APPSTORE-METADATA.md lists them;
-/// each capture is attached with lifetime .keepAlways so CI keeps
-/// the PNGs as build artifacts.
-///
-/// Device sizes come from the CI device matrix, not from the test:
-/// run this suite on the largest cell (iPhone Pro Max class) for
-/// the 6.9 inch set and on a 6.5 inch device for the second set —
-/// the test itself is size-agnostic and simply captures whatever
-/// device it runs on. Names are stable across sizes so the two sets
-/// line up file-for-file.
-///
-/// The functional assertions in here are deliberately light (the
-/// real suites cover behavior); these tests fail loudly only when a
-/// screen cannot be reached at all, which would make the capture
-/// worthless anyway.
 final class ScreenshotTests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -41,10 +25,6 @@ final class ScreenshotTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// The rebuilt three-screen onboarding: goal, weight,
-    /// permissions — then straight into the app. Also serves as the
-    /// smoke test that the whole flow is skippable and lands on
-    /// Today.
     func testCaptureOnboarding() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["What is your goal?"].waitForExistence(timeout: 10))
@@ -111,9 +91,6 @@ final class ScreenshotTests: XCTestCase {
         capture(app, "AppStore-05-Workouts")
     }
 
-    /// Listing shot 6: the paywall, from the free persona, with both
-    /// plans and the trial terms loaded from the StoreKit
-    /// configuration.
     func testCapturePaywall() {
         let app = launch(["-seedHistory", "-ffFreeTier"])
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))

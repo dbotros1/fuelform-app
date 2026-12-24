@@ -7,10 +7,6 @@ extension AppState {
 
     // MARK: - WHOOP sync
 
-    /// Pulls the last `days` days from the WHOOP API (when configured and
-    /// connected), upserts WhoopDay rows, and imports WHOOP workouts —
-    /// merging them into existing entries when they duplicate a Watch or
-    /// manual log of the same workout.
     public func syncWhoop(days: Int = 30) async {
         await syncWhoop(days: days, api: WhoopAPI())
     }
@@ -20,10 +16,6 @@ extension AppState {
     /// atomicity, retry dedupe). Production always uses the public
     /// entry point above, which builds the real API.
     func syncWhoop(days: Int, api: WhoopAPI) async {
-        // WHOOP is a FuelForm Pro feature: for free users nothing is
-        // fetched, merged, or stored. If the entitlement has not
-        // resolved yet (cold launch), resolve it first so a Pro user
-        // is never skipped by a race.
         if EntitlementManager.shared.status == .unknown {
             await EntitlementManager.shared.refresh()
         }
@@ -45,11 +37,6 @@ extension AppState {
             row.strain = bundle.cycle.score?.strain
             row.kilojoules = bundle.cycle.score?.kilojoules
             let c = bundle.cycle
-            // D4 (Dec 3, 2026): coverage is derived from the hours
-            // WHOOP actually scored, not the raw cycle span — see
-            // WhoopCycle.scoredCoverageFraction. An unscored cycle
-            // stores 0, and a stale open cycle's coverage freezes at
-            // its last score instead of growing to "now".
             row.coverageFraction = c.scoredCoverageFraction(now: Date())
             row.recoveryScore = bundle.recovery?.score?.recoveryScore
             // An HRV of exactly 0 is corrupt data, not physiology.
@@ -109,11 +96,6 @@ extension AppState {
         let snap = health.snapshot
         let breakdown = await HealthSourceBreakdown.todayWhoopEnergy()
         let today = Calendar.current.startOfDay(for: Date())
-        // Free users get the basic Today number: Apple Health and
-        // manual logs only. The WHOOP day total joins the math only
-        // for Pro, so a lapsed subscription visibly returns the app
-        // to the free burn (Health-side WHOOP sample handling inside
-        // the reconciliation engine is unchanged).
         let whoopDay = EntitlementManager.shared.isUnlocked(.whoop)
             ? (try? context.fetch(FetchDescriptor<WhoopDay>()))?
                 .first { Calendar.current.isDate($0.dayStart, inSameDayAs: today) }
@@ -163,20 +145,6 @@ extension AppState {
 
     // MARK: - Day energy series (week / month / reality check)
 
-    /// Burn for past days, REAL-DATA RULE: a past day enters the
-    /// series only when something real was recorded for it — a WHOOP
-    /// day with a valid measured burn, or food the user actually
-    /// logged that day. Days with neither are omitted entirely.
-    /// Filling them with a TDEE estimate and zero eaten (the old
-    /// behavior) fabricated history out of thin air: a fresh install
-    /// showed "This month +84,471 kcal, est. fat change −24.1 lb"
-    /// before the user had recorded a single thing. A logged day
-    /// with no measured burn still uses the TDEE estimate as its
-    /// burn (labeled "Estimate" in Sources) — the eaten side is
-    /// real, and the estimate is the same one the rest of the app
-    /// uses for unmeasured days. Today is never emitted here:
-    /// callers add the live reconciled today themselves, so it can
-    /// never be double-counted.
     public func dayEnergySeries(days: Int, profile: UserProfile,
                                 currentWeightKg: Double) -> [(day: DayEnergy, source: String)] {
         guard let context = modelContext else { return [] }

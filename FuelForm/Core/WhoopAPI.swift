@@ -5,9 +5,6 @@ import os
 // MARK: - Errors
 
 public enum WhoopError: Error, Equatable {
-    /// The active data source has no usable credentials. Live mode
-    /// is always configured (public client ID compiled in, secret in
-    /// the relay), so in practice this guards the mock path.
     case notConfigured
     /// No token in the Keychain — the user has not connected WHOOP.
     case notConnected
@@ -67,16 +64,6 @@ public actor WhoopTokenStore {
 
     // MARK: Keychain primitives
 
-    /// Process-local fallback, used ONLY when the Keychain itself is
-    /// unavailable in the current process. SecItem calls fail with
-    /// errSecMissingEntitlement (-34018) when the binary carries no
-    /// application identifier — exactly the case in CI, where the
-    /// test workflow builds with CODE_SIGNING_ALLOWED=NO. Silently
-    /// dropping the write there made every stored token read back as
-    /// nil and surfaced downstream as a misleading "not connected".
-    /// On any signed build (device, TestFlight, App Store) the
-    /// Keychain works, the fallback is never written, and tokens
-    /// remain Keychain-only.
     private var memoryFallback: [String: String] = [:]
 
     private func baseQuery(account: String) -> [String: Any] {
@@ -152,12 +139,6 @@ private struct WhoopTokenResponse: Decodable {
 
 // MARK: - API client
 
-/// WHOOP Developer API v2 client. All base URLs and credentials come
-/// from WhoopConfig (live vs mock data source) — this class contains
-/// no hosts or secrets of its own.
-///
-/// The URLSession is injectable so tests can stub the network with a
-/// URLProtocol; production uses .shared.
 public final class WhoopAPI: @unchecked Sendable {
 
     private let session: URLSession
@@ -165,14 +146,6 @@ public final class WhoopAPI: @unchecked Sendable {
     private let decoder = WhoopJSON.makeDecoder()
     private let calendar: Calendar
 
-    /// Serializes token refreshes: WHOOP invalidates the previous
-    /// access/refresh pair on every refresh, so two concurrent
-    /// refreshes would break the second one. The in-flight task is
-    /// held in an OSAllocatedUnfairLock because NSLock's lock/unlock
-    /// are unavailable from async contexts (a warning now, an error
-    /// in the Swift 6 language mode); the unfair lock is only ever
-    /// held inside the synchronous withLock closure, never across an
-    /// await, so the coalescing behavior is identical.
     private let refreshState = OSAllocatedUnfairLock<Task<Void, Error>?>(initialState: nil)
 
     public init(session: URLSession = .shared,
@@ -191,14 +164,6 @@ public final class WhoopAPI: @unchecked Sendable {
 
     // MARK: OAuth
 
-    /// Exchanges an authorization code (from WhoopAuthCoordinator)
-    /// for access + refresh tokens and stores them in the Keychain.
-    ///
-    /// Mock mode posts the form (with the fake demo credentials)
-    /// straight to the mock server, exactly as before. Live mode
-    /// posts JSON to the Cloudflare relay instead: grant_type, code,
-    /// redirect_uri, and the PKCE code_verifier — and NO client
-    /// secret, which the relay adds server-side.
     public func exchangeCode(_ code: String, codeVerifier: String? = nil) async throws {
         let response: WhoopTokenResponse
         switch WhoopConfig.dataSource {
@@ -233,9 +198,6 @@ public final class WhoopAPI: @unchecked Sendable {
         await store(response)
     }
 
-    /// Refreshes the access token when it expires within 60 seconds
-    /// (or is already expired). No-op when the stored token is fresh
-    /// or when no token is stored.
     public func refreshIfNeeded() async throws {
         guard await tokenStore.loadAccessToken() != nil else { return }
         let expiry = await tokenStore.loadExpiry()
@@ -254,9 +216,6 @@ public final class WhoopAPI: @unchecked Sendable {
         let task: Task<Void, Error> = refreshState.withLock { state in
             if let existing = state { return existing }
             let created = Task<Void, Error> { [self] in
-                // Clear the in-flight slot on success AND failure —
-                // otherwise a failed refresh would be replayed
-                // forever instead of retried.
                 defer { self.refreshState.withLock { $0 = nil } }
                 try await self.doRefresh()
             }
@@ -289,9 +248,6 @@ public final class WhoopAPI: @unchecked Sendable {
                 ]
                 response = try await postTokenForm(fields: fields)
             case .live:
-                // Relay refresh: just the grant and the refresh
-                // token. The relay adds client_id + client_secret
-                // server-side; the app never sends a secret.
                 response = try await postTokenRelay(
                     endpoint: WhoopConfig.refreshEndpoint,
                     payload: [
@@ -300,11 +256,6 @@ public final class WhoopAPI: @unchecked Sendable {
                     ])
             }
         } catch let error as WhoopError {
-            // A 400/401 from the token endpoint means the refresh
-            // token itself is dead (revoked or lapsed for good).
-            // Clear the stored pair so the app stops retrying a
-            // doomed refresh on every sync and instead surfaces
-            // "not connected", prompting a fresh sign-in.
             if case .http(let status) = error, status == 400 || status == 401 {
                 await tokenStore.clear()
             }
@@ -320,9 +271,6 @@ public final class WhoopAPI: @unchecked Sendable {
                               expiry: expiry)
     }
 
-    /// Form-encoded token POST to the mock server's token endpoint
-    /// (mock mode only — the mock requires the fake demo
-    /// credentials in the form, as before).
     private func postTokenForm(fields: [(String, String)]) async throws -> WhoopTokenResponse {
         var request = URLRequest(url: WhoopConfig.tokenEndpoint)
         request.httpMethod = "POST"
@@ -336,12 +284,6 @@ public final class WhoopAPI: @unchecked Sendable {
         return try decodeTokenResponse(data: data, response: response)
     }
 
-    /// JSON token POST to the Cloudflare relay (live mode). The
-    /// payload carries only what the app legitimately knows —
-    /// grant_type, code or refresh_token, redirect_uri, and the
-    /// PKCE code_verifier. There is deliberately no client_secret
-    /// (and no client_id; the relay owns the app's identity): the
-    /// relay adds both server-side before calling WHOOP.
     private func postTokenRelay(endpoint: URL,
                                 payload: [String: String]) async throws -> WhoopTokenResponse {
         var request = URLRequest(url: endpoint)
@@ -358,12 +300,6 @@ public final class WhoopAPI: @unchecked Sendable {
         return try decodeTokenResponse(data: data, response: response)
     }
 
-    /// Shared token-response handling for both transports, so mock
-    /// and relay errors map identically (429 → rateLimited, other
-    /// non-200 → http(status), bad body → decoding). A relay 400/401
-    /// on refresh therefore clears the stored pair in doRefresh
-    /// exactly like a direct WHOOP 400/401 did, which is what
-    /// surfaces the "Reconnect WHOOP" state upstream.
     private func decodeTokenResponse(data: Data, response: URLResponse) throws -> WhoopTokenResponse {
         guard let http = response as? HTTPURLResponse else { throw WhoopError.network }
         if http.statusCode == 429 { throw WhoopError.rateLimited }
@@ -375,14 +311,6 @@ public final class WhoopAPI: @unchecked Sendable {
         }
     }
 
-    /// Disconnects WHOOP: best-effort server-side revocation, then the
-    /// local tokens are always cleared.
-    ///
-    /// WHOOP's documented revocation for v2 is
-    /// DELETE /developer/v2/user/access with the user's Bearer token
-    /// (the "revokeUserAccess" operation); there is no public
-    /// /oauth/oauth2/revoke endpoint in the v2 docs, so we use the
-    /// DELETE and fall back to local-only clearing if it fails.
     public func disconnect() async {
         if let token = await tokenStore.loadAccessToken() {
             var request = URLRequest(
@@ -409,10 +337,6 @@ public final class WhoopAPI: @unchecked Sendable {
         return bundles.first { calendar.isDate($0.date, inSameDayAs: date) }
     }
 
-    /// Bundles for every cycle whose start falls in [start, end).
-    /// Fetches the cycle, recovery, sleep, and workout collections
-    /// for the range (following next_token pagination) and joins them
-    /// by day.
     public func fetchDays(start: Date, end: Date) async throws -> [WhoopDayBundle] {
         try await refreshIfNeeded()
         guard await tokenStore.loadAccessToken() != nil else {
@@ -487,9 +411,6 @@ public final class WhoopAPI: @unchecked Sendable {
 
     // MARK: Collection fetching with pagination
 
-    /// Fetches all pages of a collection (at most 10 pages of 25,
-    /// WHOOP's max page size). Records decode lossily — a malformed
-    /// record is skipped, never fatal.
     private func fetchCollection<Element: Decodable & Equatable>(
         path: String, start: Date, end: Date, as type: Element.Type
     ) async throws -> [Element] {
@@ -502,9 +423,6 @@ public final class WhoopAPI: @unchecked Sendable {
                 ("end", WhoopDateParser.string(from: end)),
                 ("limit", "25"),
             ]
-            // WHOOP v2 is asymmetric here: the response field is
-            // "next_token" (see WhoopPage), but the request query
-            // parameter that consumes it is "nextToken".
             if let nextToken { query.append(("nextToken", nextToken)) }
             let data = try await authorizedGET(path: path, query: query)
             let page: WhoopPage<Element>
@@ -559,9 +477,6 @@ public final class WhoopAPI: @unchecked Sendable {
                 try await performRefresh()
                 continue
             case 429 where rateLimitRetries < 3:
-                // Honor the server's Retry-After when it sends one
-                // (capped at 30s); otherwise fall back to the
-                // exponential ladder 1s, 2s, 4s — then give up.
                 let ladder = UInt64(1 << rateLimitRetries)
                 let headerSeconds = http.value(forHTTPHeaderField: "Retry-After")
                     .flatMap { UInt64($0.trimmingCharacters(in: .whitespaces)) }

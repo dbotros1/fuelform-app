@@ -4,11 +4,6 @@ import Foundation
 /// Pure date math — the caller passes the day starts it has.
 public enum Streaks {
 
-    /// Consecutive days with at least one logged entry, counting
-    /// back from today. If today has nothing logged yet the streak
-    /// is measured through yesterday: the day is not over, so the
-    /// streak is not broken. If neither today nor yesterday has an
-    /// entry, the streak is 0. Future-dated entries never count.
     public static func currentStreak(dayStarts: [Date], now: Date,
                                      calendar: Calendar = .current) -> Int {
         let days = Set(dayStarts.map { calendar.startOfDay(for: $0) })

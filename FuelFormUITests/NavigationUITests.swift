@@ -1,11 +1,5 @@
 import XCTest
 
-/// Navigation audit tests (Dec 2, 2026): every presented view must
-/// have a visible back/dismiss control, and leaving an entry sheet
-/// with typed input must ask before discarding. Covers the screens
-/// that failed the audit: the water log sheet (no control at all)
-/// and onboarding (no Back on later steps). The Watch workout Close control has no UI test
-/// target here (watch UI tests are not in this scheme).
 final class NavigationUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -19,11 +13,6 @@ final class NavigationUITests: XCTestCase {
         return app
     }
 
-    /// Onboarding: the goal step has no Back (nowhere to go back
-    /// to); step 2 (Weight) shows one, and tapping it returns to
-    /// step 1 — with the weight typed on step 2 still in the field
-    /// when the user comes forward again (all step state lives in
-    /// OnboardingView, so Back never deletes input).
     func testOnboardingBackButtonAppearsAfterFirstStepAndReturns() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["Know your deficit."].waitForExistence(timeout: 10))
@@ -50,10 +39,6 @@ final class NavigationUITests: XCTestCase {
                        "Weight typed before Back must still be in the field")
     }
 
-    /// Water log sheet (opened from Quick Log): before the fix it
-    /// had no dismiss control at all. It must show Cancel, and
-    /// Cancel must return to the Quick Log sheet (which itself has
-    /// Close, not Cancel).
     func testWaterLogSheetHasCancelControl() {
         let app = launch(["-seedHistory"])
         XCTAssertTrue(app.buttons["Quick log"].waitForExistence(timeout: 10))

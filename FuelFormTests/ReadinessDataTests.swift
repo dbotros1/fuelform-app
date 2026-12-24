@@ -2,13 +2,6 @@ import XCTest
 import SwiftData
 @testable import FuelForm
 
-/// Readiness gauntlet, data safety and calendar edges (unit
-/// level): a deletion wipe that is safe to run twice, the widget
-/// snapshot round trip, and the calendar boundaries the salvaged
-/// DayOneReadinessTests do not cover (leap day, year boundary).
-/// The on-disk store reopen test and the full wipe verification
-/// live in the salvaged suite; this file fills the gaps around
-/// them.
 final class ReadinessDataTests: XCTestCase {
 
     private var suiteName: String!
@@ -47,10 +40,6 @@ final class ReadinessDataTests: XCTestCase {
                         calendar: Calendar(identifier: .gregorian))
     }
 
-    /// Deleting an already-deleted account (double tap, retry after
-    /// a crash mid-wipe, support asking the user to try again) must
-    /// be a safe no-op: the second wipe runs clean and the store is
-    /// still empty.
     @MainActor
     func testWipeIsIdempotent() async throws {
         MockURLProtocol.reset()
@@ -80,11 +69,6 @@ final class ReadinessDataTests: XCTestCase {
 
     // MARK: - Widget snapshot round trip
 
-    /// Write then clear must leave no keys behind in the app-group
-    /// suite. On unsigned CI builds the group container may not
-    /// resolve at all; the salvaged wipe test guards the same way,
-    /// so when the suite is unavailable this test records that
-    /// instead of pretending to verify.
     func testSnapshotWriteThenClearLeavesNoKeys() {
         guard let suite = UserDefaults(suiteName: TodaySnapshot.suiteName) else {
             return
@@ -118,9 +102,6 @@ final class ReadinessDataTests: XCTestCase {
                        "the same span in a non-leap year is one day")
     }
 
-    /// The year boundary is an ordinary day boundary: Dec 31 to
-    /// Jan 1 is one day, and a streak must not reset or double
-    /// count across it.
     func testYearBoundaryIsOneDay() {
         let cal = utcCalendar()
         let dec31 = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12))!

@@ -1,14 +1,6 @@
 import XCTest
 @testable import FuelForm
 
-/// Readiness gauntlet, input abuse (unit level): the texts a real
-/// user can actually produce — empty fields, emoji-only entries,
-/// stray punctuation, negative numbers — must never crash the
-/// parsers and must never invent calories or weights. Companion to
-/// the salvaged DayOneReadinessTests InputAbuseTests, which covers
-/// comma decimals, emoji around food, quantity clamps, and
-/// 500-character names; this file covers the cases that suite does
-/// not.
 final class ReadinessInputTests: XCTestCase {
 
     /// Empty text is an explicit parser guard: no items, no crash.
@@ -43,9 +35,6 @@ final class ReadinessInputTests: XCTestCase {
         XCTAssertEqual(items.first?.name, "Egg")
     }
 
-    /// A 500-item comma list parses fully: no truncation and no
-    /// quadratic blow-up (the whole list is one paste away from a
-    /// real user's meal-prep note).
     func testFiveHundredItemListParsesFully() {
         let text = Array(repeating: "egg", count: 500).joined(separator: ", ")
         let items = FoodParser.parse(text)

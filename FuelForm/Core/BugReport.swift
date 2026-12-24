@@ -56,11 +56,6 @@ public enum BugReport {
         """
     }
 
-    /// Captures the key window's current contents. Call this at the
-    /// moment the user asks for a report (before any report UI is
-    /// presented) so the image shows the screen they were looking
-    /// at. Returns nil when no window is available; the report then
-    /// goes out as text only.
     @MainActor
     public static func captureScreenshot() -> UIImage? {
         let scene = UIApplication.shared.connectedScenes
@@ -74,9 +69,6 @@ public enum BugReport {
         }
     }
 
-    /// The hardware identifier ("iPhone18,2"), from uname. This is
-    /// a model string, not a device identifier — it names the model
-    /// line, never the individual device.
     private static func machineIdentifier() -> String {
         var systemInfo = utsname()
         uname(&systemInfo)
@@ -87,9 +79,6 @@ public enum BugReport {
         }
     }
 
-    /// Friendly names for recent model lines. Unknown identifiers
-    /// fall back to the raw identifier, which still tells support
-    /// exactly which hardware it is.
     private static func friendlyModelName(for identifier: String) -> String {
         let known: [String: String] = [
             "iPhone18,1": "iPhone 17 Pro",

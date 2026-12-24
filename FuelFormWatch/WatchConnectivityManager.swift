@@ -2,19 +2,6 @@ import Foundation
 import WatchConnectivity
 import WidgetKit
 
-/// Receives today's nutrition totals from the iPhone and forwards finished
-/// workouts back to it.
-///
-/// Message contract (shared with the iOS app, nothing else is shared):
-/// - Phone -> Watch (application context / message):
-///   "caloriesLeft", "proteinLeft", "caloriesGoal", "proteinGoal" as Double.
-/// - Watch -> Phone (message / user info):
-///   "type": "workout", "start" / "end" as timeIntervalSince1970 Double,
-///   "activeCalories" Double, "activityName" String, "kind" String,
-///   "sets": [[String: Any]] with "exercise" / "reps" / "weightKg".
-///
-/// Received nutrition values are mirrored into the app group
-/// "group.com.fuelform.app" so the complications can read them.
 @MainActor
 final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDelegate {
 
@@ -28,13 +15,6 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
 
     // MARK: - Received application context
 
-    /// The most recent application context received from the phone.
-    /// WCSession has no readable "latest context" property: on watchOS
-    /// the newest context only ever arrives through
-    /// `session(_:didReceiveApplicationContext:)`, so that callback
-    /// stores it here and the activation handler reads it back.
-    /// WCSession delivers its delegate callbacks serially, so the
-    /// writer and reader never run at the same time.
     nonisolated(unsafe) private var lastReceivedApplicationContext: [String: Any] = [:]
 
     // MARK: - Published nutrition
@@ -122,10 +102,6 @@ final class WatchConnectivityManager: NSObject, ObservableObject, WCSessionDeleg
         (payload["type"] as? String) == "accountDeleted"
     }
 
-    /// Account deletion on the phone: drop the mirrored nutrition
-    /// values (published + app group) and cancel queued workout
-    /// transfers so a deleted account's workout cannot be delivered
-    /// afterwards and re-created on the phone.
     func clearAfterAccountDeletion() {
         caloriesLeft = nil
         proteinLeft = nil

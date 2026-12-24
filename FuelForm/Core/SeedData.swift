@@ -1,12 +1,6 @@
 import Foundation
 import SwiftData
 
-/// Test fixtures and first-run content.
-/// - First run: seeds Push / Pull / Legs workout templates.
-/// - Launch argument "-seedHistory": generates 90 days of deterministic
-///   history (persona: existing user). Used by UI tests and previews.
-/// - Launch argument "-seedNewUser": no-op marker (persona: brand-new
-///   user is simply an empty store with onboarding incomplete).
 public enum SeedData {
 
     public static func seedTemplatesIfNeeded(context: ModelContext) {
@@ -122,10 +116,6 @@ public enum SeedData {
             water.source = "manual"
             context.insert(water)
 
-            // WHOOP days mirroring the mock service's persona ranges, so
-            // the Today deficit hero, morning card, and Sources view run
-            // on WHOOP data in simulator tests. Every 17th day is a
-            // not-worn gap (no row), like the mock's gap days.
             if offset % 17 != 0 {
                 let wd = WhoopDay()
                 wd.dayStart = day

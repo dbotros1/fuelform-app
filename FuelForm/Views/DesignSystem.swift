@@ -34,16 +34,6 @@ public extension Color {
 }
 
 public extension Font {
-    /// FuelForm type tokens (A29). All app text goes through this
-    /// helper and lands on a Dynamic Type text style, so text scales
-    /// with the user's preferred content size instead of sitting at a
-    /// fixed point size. Mapping from the old fixed sizes:
-    /// 13 → footnote, 14/15 → subheadline, 16 → callout,
-    /// 17 → body (17 semibold → headline), 20 → title3,
-    /// 22 → title2, 28 → title. Large numeric readouts (the hero
-    /// deficit number, the rest timer, the water amount) keep their
-    /// display sizes through @ScaledMetric relative to a text style
-    /// at the call site, which scales the same way.
     static func ff(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> Font {
         let base = Font.system(style)
         guard let weight else { return base }
@@ -51,9 +41,6 @@ public extension Font {
     }
 }
 
-/// Spacing tokens on the 8 pt grid (A29). Stack spacings and
-/// paddings use these values (with 2/4 as the sub-grid steps for
-/// tight text pairings) instead of ad-hoc numbers.
 public enum FFSpacing {
     public static let xs: CGFloat = 4
     public static let sm: CGFloat = 8
@@ -75,11 +62,6 @@ public struct FFCard<Content: View>: View {
     }
 }
 
-/// The visible label every screen carrying WHOOP-derived numbers
-/// must show while the WHOOP source is the mock server: demo data
-/// must never pass as the user's own numbers. Shown only when
-/// WhoopConfig.dataSource == .mock; in App Store builds the source
-/// is always Live, so the banner never appears there.
 public struct SampleDataBanner: View {
     public init() {}
     public var body: some View {

@@ -1,12 +1,5 @@
 import XCTest
 
-/// Regression coverage for the Dec 5, 2026 tester report: on the
-/// onboarding goal step, tapping "Gain muscle" did not move the
-/// selection — "Maintain" stayed checked. Every goal option is
-/// tapped in turn and the visible selection is asserted after each
-/// tap; the flow then finishes onboarding with "Gain muscle"
-/// chosen and asserts the stored profile goal in Profile → Goals,
-/// which is the value the daily calorie target is computed from.
 final class OnboardingGoalUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -17,10 +10,6 @@ final class OnboardingGoalUITests: XCTestCase {
         app.buttons["onboarding.goal.\(id)"]
     }
 
-    /// Exactly one goal row may report itself selected, and it must
-    /// be `id`. The rows expose the selection through the
-    /// accessibility selected trait (the checkmark image itself is
-    /// decorative and hidden from accessibility).
     private func assertSelected(_ app: XCUIApplication, _ id: String,
                                 file: StaticString = #filePath, line: UInt = #line) {
         for other in ["lose", "maintain", "gain", "recomp"] {
@@ -38,29 +27,12 @@ final class OnboardingGoalUITests: XCTestCase {
         }
     }
 
-    /// The editor's goal picker, however the system exposes it.
-    /// Build 38's screen recording shows the picker sitting on
-    /// the editor's first screen — "Goal" row, "Gain muscle"
-    /// value, menu chevron — while a query for a button named
-    /// exactly "Goal" never matched in two consecutive builds.
-    /// A menu picker's button can carry the label alone ("Goal"),
-    /// label and value together ("Goal, Gain muscle"), or just
-    /// the current value, so match every shape; callers assert on
-    /// the text the found element carries.
     private func goalPicker(_ app: XCUIApplication, showing value: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(
             format: "label == 'Goal' OR label BEGINSWITH 'Goal,' OR label == %@",
             value)).firstMatch
     }
 
-    /// Waits for the picker WITHOUT scrolling down first: the
-    /// editor opens at the top with the Goal section on the first
-    /// screen (build 38's recording, ~1 s after the row tap). The
-    /// old swipe-up loop raced the push — its checks ran while
-    /// the editor was still off-screen, then its swipes scrolled
-    /// the picker off the top before any later check could see
-    /// it. If the picker is not found, settle back toward the
-    /// top; never scroll down.
     private func revealGoalPicker(_ app: XCUIApplication, showing value: String,
                                   _ message: String,
                                   file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
@@ -125,9 +97,6 @@ final class OnboardingGoalUITests: XCTestCase {
             app.buttons["Close"].tap()
         }
 
-        // Profile → Goal and targets: the picker holds the goal the
-        // user selected in onboarding — the stored value targets
-        // are computed from, not the Maintain default.
         XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Profile"].tap()
         let goalsRow = app.buttons["Goal and targets"]
@@ -147,11 +116,6 @@ final class OnboardingGoalUITests: XCTestCase {
         XCTAssertTrue(pickerText.contains("Gain muscle") || app.staticTexts["Gain muscle"].exists,
                       "stored goal must be Gain muscle after onboarding, picker shows: \(pickerText)")
 
-        // The editor must be able to CHANGE the goal, and the
-        // change must stick (the write-through save): switch to
-        // Maintain here, leave, reopen the editor, and the picker
-        // must still read Maintain — the stored value, re-read
-        // from the profile, not a leftover of this visit.
         picker.tap()
         let maintainOption = app.buttons["Maintain"]
         if maintainOption.waitForExistence(timeout: 3) {
@@ -162,18 +126,6 @@ final class OnboardingGoalUITests: XCTestCase {
                           "the goal picker menu must offer Maintain")
             menuItem.tap()
         }
-        // Build 41: neither the re-query (build 40) nor waiting
-        // for that element's label to settle (build 41) fixed the
-        // read — the OR-predicate firstMatch proxy still reads
-        // back an empty label/value and this assertion still
-        // failed with "shows: ", while build 41's own activity
-        // log shows the system resolving `Find the "Goal,
-        // Maintain" Button` at that same moment and its recording
-        // shows the editor settled on Goal = Maintain, 2765 kcal.
-        // The app is correct; the element proxy is not readable.
-        // Assert the change with a direct query for the picker
-        // button under its full label — the query the activity
-        // log proves resolves — instead of reading the proxy.
         _ = revealGoalPicker(app, showing: "Maintain",
                              "the Goals editor must show the goal picker after changing it")
         XCTAssertTrue(app.buttons["Goal, Maintain"].waitForExistence(timeout: 10),
@@ -193,10 +145,6 @@ final class OnboardingGoalUITests: XCTestCase {
                       "tapping the row must reopen the Goals editor")
         _ = revealGoalPicker(app, showing: "Maintain",
                              "the reopened Goals editor must show the goal picker")
-        // Same direct query as the change leg above: the element
-        // proxy's label/value read back empty in builds 40 and 41
-        // even while the editor showed the value, so persistence
-        // is asserted on the picker button's full label directly.
         XCTAssertTrue(app.buttons["Goal, Maintain"].waitForExistence(timeout: 10),
                       "the changed goal must persist across leaving and reopening the editor")
     }

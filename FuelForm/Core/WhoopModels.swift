@@ -1,19 +1,5 @@
 import Foundation
 
-// MARK: - WHOOP API v2 models
-//
-// Decodable structs for the WHOOP Developer API v2
-// (https://developer.whoop.com). Collection endpoints wrap records as
-// { "records": [...], "next_token": "..." } and use snake_case keys.
-//
-// Corrupt-data tolerance: collection decoding is LOSSY (see WhoopPage).
-// One malformed record never fails a whole page — it is skipped.
-// Numeric sanity is NOT enforced here: negative or absurd kilojoules
-// (the mock server deliberately serves some) decode as-is; clamping
-// happens later in the app's reconciliation layer, not at decode time.
-//
-// All `score` objects are optional: unscored records
-// (score_state PENDING_SCORE / UNSCORABLE) carry a null score.
 
 // MARK: Flexible decoding helpers
 
@@ -39,9 +25,6 @@ public enum WhoopJSON {
     }
 }
 
-/// Parses ISO-8601 timestamps with or without fractional seconds,
-/// e.g. "2026-09-03T04:31:12.123Z" and "2026-09-03T04:31:12Z",
-/// including numeric offsets such as "+05:00".
 public enum WhoopDateParser {
     private static let fractionalFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -90,9 +73,6 @@ private struct LossyElement<Element: Decodable>: Decodable {
     }
 }
 
-/// One page of a WHOOP collection response:
-/// { "records": [...], "next_token": "..." }.
-/// Records decode element-wise; malformed records are skipped.
 public struct WhoopPage<Element: Decodable & Equatable>: Decodable, Equatable {
     public let records: [Element]
     public let nextToken: String?
@@ -154,14 +134,6 @@ public struct WhoopCycle: Decodable, Equatable {
         self.score = score
     }
 
-    /// Energy for the day in kcal, converted from the cycle's
-    /// kilojoules. Nil when the cycle has no score yet — unscored
-    /// days contribute no energy figure. Also nil for corrupt
-    /// kilojoules (zero, negative, or absurd): the same (0, 40000]
-    /// sanity rule WhoopDay.kcal applies, enforced here too so no
-    /// consumer of the API bundle can receive a negative or absurd
-    /// burn figure. The raw value stays on the score itself for the
-    /// developer debug view.
     public var kcal: Double? {
         score.flatMap { s in
             (s.kilojoules > 0 && s.kilojoules <= 40000)
@@ -170,20 +142,6 @@ public struct WhoopCycle: Decodable, Equatable {
         }
     }
 
-    /// Fraction of the day (0...1) covered by hours WHOOP actually
-    /// scored — the scored span ÷ 24 (D4, Dec 3, 2026; audit A32).
-    ///
-    /// This replaces the old "cycle span ÷ 24" coverage, which counted
-    /// time WHOOP had not scored yet and so almost never let Smart
-    /// Blend's Watch gap-fill engage. The rules:
-    ///  - An unscored cycle (no score, or score_state other than
-    ///    "SCORED") covers nothing: 0.
-    ///  - A closed cycle is scored over its span, start to end.
-    ///  - A still-open cycle is scored only up to its last update
-    ///    (`updatedAt`): hours since then are unscored, so a stale
-    ///    in-progress total cannot inflate coverage as the day goes
-    ///    on — its coverage freezes at the last score.
-    ///  - The scored span never extends past `now`.
     public func scoredCoverageFraction(now: Date) -> Double {
         guard scoreState == "SCORED", score != nil else { return 0 }
         let scoredEnd = min(end ?? updatedAt, now)
@@ -200,9 +158,6 @@ public struct CycleScore: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case strain, kilojoules
-        // The mock server spells the energy field "kilojoule"
-        // (singular); the live API uses "kilojoules". Accept both —
-        // same dual-spelling tolerance as WorkoutScore's zone keys.
         case kilojoule
         case averageHeartRate = "average_heart_rate"
         case maxHeartRate = "max_heart_rate"
@@ -354,9 +309,6 @@ public struct WorkoutScore: Decodable, Equatable {
     public let kilojoules: Double
     public let averageHeartRate: Int
     public let maxHeartRate: Int
-    /// Raw heart-rate zone durations in milliseconds, keyed by WHOOP's
-    /// zone names (e.g. "zone_zero_milli" … "zone_five_milli"). Kept
-    /// raw: zone semantics are a display concern, not a model concern.
     public let zoneDurations: [String: Int]
 
     private enum CodingKeys: String, CodingKey {

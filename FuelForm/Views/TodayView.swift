@@ -44,10 +44,6 @@ struct TodayView: View {
     }
 
     private var todayWhoop: WhoopDay? {
-        // WHOOP recovery, strain, and sleep are Pro surfaces: for
-        // free users the morning card falls back to the Apple Health
-        // estimates, even if WHOOP rows from an earlier subscription
-        // are still stored.
         guard entitlements.isUnlocked(.whoop) else { return nil }
         return whoopDays.first { Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
     }
@@ -81,28 +77,17 @@ struct TodayView: View {
                         }
                     }
                 }
-                // Extra bottom room so the last card can always scroll
-                // clear of the floating quick-log (+) button, which
-                // overlays the lower-right of the tab and used to cover
-                // the "This month" card's estimate text.
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 100)
             }
             .ffScreen()
             .navigationTitle("Today")
-            // Solid bar background: with a translucent bar the top
-            // card rendered clipped underneath the "Today / Sources"
-            // header on device.
             .toolbarBackground(Color.ffBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Sources") {
-                        // The reconciliation breakdown is the True
-                        // Deficit feature: Pro sees it, free users get
-                        // the paywall. The button (and its accessibility
-                        // label) stays identical either way.
                         if entitlements.isUnlocked(.trueDeficit) {
                             showSources = true
                         } else {
@@ -404,10 +389,6 @@ struct TodayView: View {
     /// one tap to the paywall. No nagging elsewhere.
     private func proUpsellCard() -> some View {
         Button {
-            // The taxonomy's fixed vocabulary has no generic Today
-            // token; the card is Today's Pro entry point and leads
-            // with the True Deficit pitch, so it counts under
-            // todaySources.
             Analytics.track(.paywallViewed(source: "todaySources"))
             entitlements.presentPaywall()
         } label: {
@@ -465,11 +446,6 @@ struct TodayView: View {
         return min(0.98, max(0.05, linear * 0.92 + 0.04))
     }
 
-    /// The anchor for the projection's sanity cap (D5): the average
-    /// total burn of the most recent 14 past WHOOP days. Before any
-    /// WHOOP history exists, the profile's TDEE estimate stands in —
-    /// the same estimate the day series uses for logged days that
-    /// have no measured burn.
     private func typicalDailyBurn(profile: UserProfile) -> Double {
         let pastKcal = whoopDays
             .filter { !Calendar.current.isDate($0.dayStart, inSameDayAs: todayStart) }
@@ -508,14 +484,6 @@ struct TodayView: View {
         let month = appState.dayEnergySeries(days: 30, profile: profile, currentWeightKg: currentWeightKg)
         if let b = burn {
             let todayEnergy = DayEnergy(date: todayStart, burned: b.totalKcal, eaten: eaten.calories)
-            // Today joins the period totals only when something real
-            // was recorded today: food or a workout logged, a
-            // measured WHOOP burn, or real Apple Health energy. An
-            // estimate-only today (fresh install, nothing connected,
-            // nothing logged) must not mint week/month "history" out
-            // of one projection — with no real days at all, the
-            // summaries stay at zero days and the cards show their
-            // "Not enough data yet" state.
             let snap = appState.health.snapshot
             let todayHasRealData = !todayFood.isEmpty || !todayWorkouts.isEmpty
                 || (todayWhoop?.kcal != nil)
@@ -534,9 +502,6 @@ struct TodayView: View {
                 proteinLeft: max(0, appState.targets(profile: profile, currentWeightKg: currentWeightKg).protein - eaten.protein),
                 caloriesGoal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).calories,
                 proteinGoal: appState.targets(profile: profile, currentWeightKg: currentWeightKg).protein)
-            // The iPhone widgets read this snapshot (app group). It
-            // is the day-1 value moment on the Home Screen: today's
-            // deficit, one glance, no app open required.
             TodaySnapshot.write(
                 deficitKcal: b.totalKcal - eaten.calories,
                 eatenKcal: eaten.calories,

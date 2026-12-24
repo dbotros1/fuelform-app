@@ -1,15 +1,8 @@
 import XCTest
 @testable import FuelForm
 
-/// EntitlementManager state handling against a fake snapshot source:
-/// refresh maps snapshots through the resolver, and the updates
-/// stream moves the status live (renewal, expiry, revocation)
-/// without any StoreKit involvement.
 final class EntitlementManagerTests: XCTestCase {
 
-    /// In-memory EntitlementSource. `set` swaps the current snapshots
-    /// and pushes them to any live updates subscriber, the way a
-    /// Transaction.updates event would.
     private final class FakeSource: EntitlementSource, @unchecked Sendable {
         private let lock = NSLock()
         private var snapshots: [TransactionSnapshot]
@@ -31,11 +24,6 @@ final class EntitlementManagerTests: XCTestCase {
             lockedSnapshots()
         }
 
-        /// The locked read, in a synchronous helper: NSLock must
-        /// not be locked or unlocked from an async context, so the
-        /// async protocol requirement above forwards here. The
-        /// lock protects exactly the same `snapshots` read as
-        /// before.
         private func lockedSnapshots() -> [TransactionSnapshot] {
             lock.lock()
             defer { lock.unlock() }

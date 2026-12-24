@@ -27,9 +27,6 @@ struct WatchWorkoutSummary {
     let kind: String
 }
 
-/// Runs a live workout on the watch with HKWorkoutSession +
-/// HKLiveWorkoutBuilder, publishing heart rate, active calories and
-/// elapsed time for the live workout screen.
 @MainActor
 final class LiveWorkoutManager: NSObject, ObservableObject {
 
@@ -61,10 +58,6 @@ final class LiveWorkoutManager: NSObject, ObservableObject {
 
     // MARK: - Health authorization
 
-    /// Requests permission to save workouts and read heart rate and active
-    /// energy on the watch. Always calls `completion`, even when HealthKit
-    /// is unavailable or permission is denied, so the workout timer can
-    /// still run.
     func requestHealthAuthorization(completion: @escaping () -> Void) {
         guard HKHealthStore.isHealthDataAvailable() else {
             completion()
