@@ -17,12 +17,6 @@ public enum WhoopJSON {
         }
         return decoder
     }
-
-    public static func makeEncoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }
 }
 
 public enum WhoopDateParser {

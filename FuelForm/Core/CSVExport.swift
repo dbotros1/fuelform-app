@@ -86,11 +86,3 @@ public enum CSVExport {
     }
 }
 
-public final class SubscriptionManager: ObservableObject {
-    public static let shared = SubscriptionManager()
-    @Published public private(set) var hasPremium: Bool = false
-    private init() {}
-    public func refreshEntitlements() async {
-        // Intentionally a no-op while subscriptions are off.
-    }
-}

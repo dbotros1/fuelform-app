@@ -395,20 +395,6 @@ public final class WhoopAPI: @unchecked Sendable {
         .sorted { $0.date < $1.date }
     }
 
-    // MARK: Profile / body
-
-    public func fetchProfile() async throws -> WhoopProfile {
-        let data = try await authorizedGET(path: "user/profile/basic")
-        do { return try decoder.decode(WhoopProfile.self, from: data) }
-        catch { throw WhoopError.decoding }
-    }
-
-    public func fetchBody() async throws -> WhoopBody {
-        let data = try await authorizedGET(path: "user/measurement/body")
-        do { return try decoder.decode(WhoopBody.self, from: data) }
-        catch { throw WhoopError.decoding }
-    }
-
     // MARK: Collection fetching with pagination
 
     private func fetchCollection<Element: Decodable & Equatable>(
